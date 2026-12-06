@@ -19,7 +19,8 @@ Este projeto integra o **Beeline Moto II** ao Waze para Android por Bluetooth Lo
 
 ### Busca e locais salvos
 
-Durante uma rota, o **menu de busca** do Moto II permite escolher entre **Postos**, **Estacionamentos** e **Locais salvos**. Ao abrir o menu pelo comando de confirmação, use anterior e próximo para alternar entre categorias ou resultados. Confirme o resultado para adicioná-lo como parada. Se a rota já tiver uma parada, o visor pede confirmação antes de trocá-la.
+Durante a navegação, **segure o botão esquerdo** do Moto II para abrir o **menu de busca**. O menu oferece **Postos**, **Estacionamentos** e **Locais salvos**. Use os botões esquerdo e direito para alternar entre categorias ou resultados. Confirme o resultado segurando o botão esquerdo para adicioná-lo como parada. Se a rota já tiver uma parada, o visor pede confirmação antes de trocá-la. Confirme segurando novamente o botão esquerdo.
+Para sair do menu, não pressione nada por alguns segundos.
 
 A **tela integrada de locais salvos** do Moto II é um fluxo separado. A integração sincroniza a lista do Waze com o aparelho quando detecta firmware a partir da versão **4.3**. Escolher um destino nessa tela solicita ao Waze que inicie a rota.
 
@@ -83,7 +84,7 @@ adb logcat -v threadtime Moto2Ble:I Moto2Render:I Moto2Radar:I Moto2Police:I '*:
 ```
 
 - **Histórico automático.** Durante uma navegação com a Moto II conectada e posição GPS disponível, o app guarda até 50 quadros recentes do minimapa em `moto2-render`.
-- **Captura manual.** Durante a navegação, com o menu de busca fechado, pressione o botão direito da Moto II (evento BLE `04 05 05 06 02`). O app salva até 20 quadros recentes da rota em `moto2-debug` e mostra **Registro salvo** no visor após a gravação.
+- **Captura manual.** Durante a navegação, com o menu de busca fechado, dê **um toque no botão direito** da Moto II (evento BLE `04 05 05 06 02`). O app salva até 20 quadros recentes da rota em `moto2-debug` e mostra **Registro salvo** no visor após a gravação.
 - **Envio bruto por ADB.** Com o Waze aberto e a Moto II conectada, passe de 1 a 20 bytes no parâmetro `hex`. O app envia os bytes em uma única escrita BLE, na ordem fornecida. O exemplo abaixo envia `26 03 00 FF 00 03 00` para acionar três piscadas verdes.
 
 ```bash

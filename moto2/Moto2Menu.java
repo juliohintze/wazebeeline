@@ -79,8 +79,7 @@ public final class Moto2Menu implements AutoCloseable {
                     moveStop(1);
                 }
             }
-        }, () -> moveStop(-1), this::confirmSearchItem,
-                () -> Moto2Waze.navigateHome(() -> pulseLed(false)));
+        }, () -> moveStop(-1), this::confirmSearchItem);
         navigation = new Moto2Navigation(gatt, clearPreviousRideOnConnect);
     }
 

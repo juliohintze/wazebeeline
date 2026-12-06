@@ -1,10 +1,8 @@
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
-import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanResult;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -15,7 +13,6 @@ import android.location.Location;
 import android.os.Build;
 import android.os.SystemClock;
 import android.widget.Toast;
-import android.widget.ArrayAdapter;
 import java.util.ArrayList;
 import java.util.Optional;
 
@@ -38,7 +35,6 @@ public final class Moto2Waze {
         }
     };
     private static Activity owner;
-    private static Moto2Button shortcut;
     private static Moto2Menu controls;
     private static BluetoothDevice selectedDevice;
     private static int attempts;
@@ -46,7 +42,6 @@ public final class Moto2Waze {
     private static boolean automaticAttempt;
     private static boolean autoConnectPaused;
     private static final java.util.WeakHashMap<Runnable, Boolean> beelineObservers = new java.util.WeakHashMap<>();
-    private static boolean scanning;
     private static final Runnable retry = Moto2Waze::attemptConnection;
     private static final Runnable autoRetry = Moto2Waze::attemptAutoConnection;
     private static final BroadcastReceiver bluetoothReceiver = new BroadcastReceiver() {
@@ -54,7 +49,6 @@ public final class Moto2Waze {
             scheduleAutoConnection();
         }
     };
-    private static AlertDialog deviceDialog;
     private static BroadcastReceiver bondReceiver;
     private static final Runnable bondTimeout = Moto2Waze::clearBondReceiver;
     private static Optional<Moto2Navigation.Instruction> instruction = Optional.empty();
@@ -127,55 +121,12 @@ public final class Moto2Waze {
         scheduleAutoConnection();
     }
 
-    public static android.view.View createMapButton(Context context) {
-        return new Moto2Button(context);
-    }
-
-    static void mapButtonAttached(Moto2Button button) {
-        shortcut = button;
-        button.setOnClickListener(view -> {
-            if (owner != null) {
-                onShortcut(owner);
-            }
-        });
-        updateShortcut();
-    }
-
-    static void mapButtonDetached(Moto2Button button) {
-        if (shortcut == button) {
-            shortcut = null;
-        }
-        button.setConnectionState(false, false);
-    }
-
-    private static void onShortcut(Activity activity) {
-        if (connecting || bondReceiver != null || deviceDialog != null) {
-            return;
-        }
-        if (controls != null && controls.isReady()) {
-            closeControls();
-            updateShortcut();
-            scheduleAutoConnection();
-            return;
-        }
-        var devices = pairedDevices(activity);
-        if (devices.isEmpty()) {
-            discoverDevices(activity);
-        } else if (devices.contains(selectedDevice)) {
-            connect(activity, selectedDevice);
-        } else if (devices.size() == 1) {
-            connect(activity, devices.get(0));
-        } else {
-            chooseDevice(activity, devices);
-        }
-    }
-
     public static android.view.View createPairingList(Context context) {
         return new Moto2PairingList(context, owner);
     }
 
     static void selectPairingDevice(Activity activity, BluetoothDevice device, Runnable onPaired) {
-        if (owner != activity || connecting || bondReceiver != null || deviceDialog != null) {
+        if (owner != activity || connecting || bondReceiver != null) {
             return;
         }
         if (device.equals(selectedDevice) && controls != null && controls.isReady()) {
@@ -212,7 +163,7 @@ public final class Moto2Waze {
 
     public static void bindPairedDeviceConnection(android.view.View row, BluetoothDevice device) {
         row.setOnClickListener(view -> {
-            if (owner == null || connecting || scanning || bondReceiver != null || deviceDialog != null
+            if (owner == null || connecting || bondReceiver != null
                     || (controls != null && controls.isReady()) || !pairedDevices(owner).contains(device)) {
                 return;
             }
@@ -284,7 +235,7 @@ public final class Moto2Waze {
             autoConnectPaused = true;
             main.removeCallbacks(autoRetry);
             closeControls();
-            updateShortcut();
+            beelineChanged();
             owner.onBackPressed();
         });
     }
@@ -305,85 +256,6 @@ public final class Moto2Waze {
             }
         }
         return devices;
-    }
-
-    private static void discoverDevices(Activity activity) {
-        if (!hasPermission(activity, Manifest.permission.BLUETOOTH_CONNECT)
-                || !hasPermission(activity, Manifest.permission.BLUETOOTH_SCAN)) {
-            activity.requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT,
-                    Manifest.permission.BLUETOOTH_SCAN}, PERMISSION_REQUEST);
-            Toast.makeText(activity, "Autorize o Bluetooth e toque novamente.", Toast.LENGTH_LONG).show();
-            return;
-        }
-        var manager = activity.getSystemService(BluetoothManager.class);
-        var adapter = manager == null ? null : manager.getAdapter();
-        var scanner = adapter == null ? null : adapter.getBluetoothLeScanner();
-        if (scanner == null) {
-            Toast.makeText(activity, "Ative o Bluetooth.", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        var devices = new ArrayList<BluetoothDevice>();
-        var labels = new ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1);
-        var dialog = new AlertDialog.Builder(activity).setTitle("Procurando Moto II…")
-                .setAdapter(labels, (clicked, index) -> pairAndConnect(activity, devices.get(index), null))
-                .setNegativeButton("Fechar", null).create();
-        var callback = new ScanCallback() {
-            @Override public void onScanResult(int type, ScanResult result) {
-                if (!dialog.isShowing() || !scanning) {
-                    return;
-                }
-                try {
-                    var device = result.getDevice();
-                    String name = scanName(result);
-                    if (isMoto2(name) && device.getBondState() == BluetoothDevice.BOND_NONE
-                            && !devices.contains(device)) {
-                        devices.add(device);
-                        labels.add(name + " " + device.getAddress());
-                    }
-                } catch (SecurityException error) {
-                    dialog.dismiss();
-                }
-            }
-
-            @Override public void onScanFailed(int errorCode) {
-                if (dialog.isShowing()) {
-                    dialog.setTitle("Não foi possível procurar dispositivos");
-                    scanning = false;
-                    updateShortcut();
-                }
-            }
-        };
-        Runnable stopScan = () -> {
-            try {
-                scanner.stopScan(callback);
-            } catch (SecurityException ignored) {
-                // Android can revoke Bluetooth access while the dialog is open.
-            }
-        };
-        Runnable finishScan = () -> {
-            if (!scanning) {
-                return;
-            }
-            stopScan.run();
-            scanning = false;
-            updateShortcut();
-            dialog.setTitle(devices.isEmpty() ? "Nenhum Moto II encontrado" : "Selecione o Moto II");
-        };
-        showDeviceDialog(dialog, () -> {
-            main.removeCallbacks(finishScan);
-            stopScan.run();
-            scanning = false;
-            updateShortcut();
-        });
-        try {
-            scanner.startScan(callback);
-            scanning = true;
-            updateShortcut();
-            main.postDelayed(finishScan, 12_000);
-        } catch (SecurityException error) {
-            dialog.dismiss();
-            Toast.makeText(activity, "Autorize o Bluetooth para procurar aparelhos.", Toast.LENGTH_LONG).show();
-        }
     }
 
     private static void pairAndConnect(Activity activity, BluetoothDevice device, Runnable onPaired) {
@@ -417,7 +289,7 @@ public final class Moto2Waze {
                 finishPairing(activity, device, onPaired);
             } else if (device.createBond()) {
                 main.postDelayed(bondTimeout, 120_000);
-                updateShortcut();
+                beelineChanged();
             } else {
                 clearBondReceiver();
                 Toast.makeText(activity, "O Android não iniciou o pareamento.", Toast.LENGTH_LONG).show();
@@ -442,28 +314,8 @@ public final class Moto2Waze {
             owner.unregisterReceiver(bondReceiver);
             bondReceiver = null;
         }
-        updateShortcut();
+        beelineChanged();
         scheduleAutoConnection();
-    }
-
-    private static void chooseDevice(Activity activity, ArrayList<BluetoothDevice> devices) {
-        String[] labels = devices.stream().map(device -> device.getName() + " " + device.getAddress())
-                .toArray(String[]::new);
-        var dialog = new AlertDialog.Builder(activity).setTitle("Selecione o Moto II")
-                .setItems(labels, (clicked, index) -> connect(activity, devices.get(index))).create();
-        showDeviceDialog(dialog, () -> {});
-    }
-
-    private static void showDeviceDialog(AlertDialog dialog, Runnable onDismiss) {
-        deviceDialog = dialog;
-        dialog.setOnDismissListener(dismissed -> {
-            if (deviceDialog == dialog) {
-                deviceDialog = null;
-            }
-            onDismiss.run();
-            scheduleAutoConnection();
-        });
-        dialog.show();
     }
 
     private static void connect(Activity activity, BluetoothDevice device) {
@@ -481,7 +333,7 @@ public final class Moto2Waze {
     }
 
     private static ArrayList<BluetoothDevice> autoConnectDevices() {
-        if (owner == null || autoConnectPaused || connecting || scanning || deviceDialog != null || bondReceiver != null
+        if (owner == null || autoConnectPaused || connecting || bondReceiver != null
                 || (controls != null && controls.isReady())
                 || !Moto2Settings.read(owner, Moto2Settings.AUTO_CONNECT)) {
             return new ArrayList<>();
@@ -517,7 +369,7 @@ public final class Moto2Waze {
         automaticAttempt = automatic;
         attempts = automatic ? 1 : 3;
         connecting = true;
-        updateShortcut();
+        beelineChanged();
         attemptConnection();
     }
 
@@ -532,7 +384,7 @@ public final class Moto2Waze {
             attempts = 0;
             connecting = false;
             closeControls();
-            updateShortcut();
+            beelineChanged();
             if (!automaticAttempt) {
                 Toast.makeText(owner, "Autorize o Bluetooth para conectar.", Toast.LENGTH_LONG).show();
             }
@@ -558,7 +410,7 @@ public final class Moto2Waze {
             closeControls();
         }
         connecting = false;
-        updateShortcut();
+        beelineChanged();
         scheduleAutoConnection();
     }
 
@@ -568,14 +420,6 @@ public final class Moto2Waze {
         if (previous != null) {
             previous.close();
         }
-    }
-
-    private static void updateShortcut() {
-        if (shortcut != null) {
-            shortcut.setConnectionState(controls != null && controls.isReady(),
-                    scanning || bondReceiver != null || connecting);
-        }
-        beelineChanged();
     }
 
     public static void detach(Activity activity) {
@@ -588,17 +432,8 @@ public final class Moto2Waze {
         main.removeCallbacks(retry);
         attempts = 0;
         connecting = false;
-        scanning = false;
         clearBondReceiver();
-        if (deviceDialog != null) {
-            deviceDialog.dismiss();
-            deviceDialog = null;
-        }
         closeControls();
-        if (shortcut != null) {
-            shortcut.setConnectionState(false, false);
-            shortcut = null;
-        }
         selectedDevice = null;
         owner = null;
         autoConnectPaused = false;
@@ -631,15 +466,6 @@ public final class Moto2Waze {
                     .getMethod("request").invoke(null);
         } catch (ReflectiveOperationException error) {
             android.util.Log.e("Moto2Ble", "Failed to request navigation stop", error);
-        }
-    }
-
-    static void navigateHome(Runnable onMissingHome) {
-        try {
-            Class.forName("com.waze.navigate.Moto2NavigateHome")
-                    .getMethod("request", Runnable.class).invoke(null, onMissingHome);
-        } catch (ReflectiveOperationException error) {
-            android.util.Log.e("Moto2Ble", "Failed to request navigation home", error);
         }
     }
 

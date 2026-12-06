@@ -32,12 +32,10 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
     private final Runnable nextSearchItem;
     private final Runnable previousSearchItem;
     private final Runnable confirmSearchItem;
-    private final Runnable navigateHome;
     static final String CAPTURE_MINIMAP_HEX = "0405050602";
     private static final byte[] NEXT_SEARCH_ITEM = {0x04, 0x05, 0x05, 0x06, 0x02};
     private static final byte[] PREVIOUS_SEARCH_ITEM = {0x04, 0x05, 0x05, 0x06, 0x08};
     private static final byte[] CONFIRM_SEARCH_ITEM = {0x04, 0x06, 0x05, 0x06, 0x08};
-    private static final byte[] NAVIGATE_HOME = {0x04, 0x06, 0x01, 0x01, 0x02};
     private static final UUID CLOCK = standardUuid("1805");
     private static final UUID CURRENT_TIME = standardUuid("2a2b");
     private static final UUID LOCAL_TIME = standardUuid("2a0f");
@@ -72,7 +70,7 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
 
     public Moto2Gatt(Context context, BluetoothDevice device, Runnable stateChanged,
             Runnable stopNavigation, Runnable removeWaypoint, Runnable nextSearchItem,
-            Runnable previousSearchItem, Runnable confirmSearchItem, Runnable navigateHome) {
+            Runnable previousSearchItem, Runnable confirmSearchItem) {
         this.context = context.getApplicationContext();
         this.device = device;
         this.stateChanged = stateChanged;
@@ -81,7 +79,6 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
         this.nextSearchItem = nextSearchItem;
         this.previousSearchItem = previousSearchItem;
         this.confirmSearchItem = confirmSearchItem;
-        this.navigateHome = navigateHome;
     }
 
     private static UUID uuid(String suffix) {
@@ -484,8 +481,6 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
                         previousSearchItem.run();
                     } else if (Arrays.equals(value, CONFIRM_SEARCH_ITEM)) {
                         confirmSearchItem.run();
-                    } else if (Arrays.equals(value, NAVIGATE_HOME)) {
-                        navigateHome.run();
                     } else if (value.length == 5 && value[0] == 0x04
                             && value[1] == 0x0b && value[2] == 0x02) {
                         startSavedPlaceRoute(((value[3] & 0xff) << 8) | (value[4] & 0xff));

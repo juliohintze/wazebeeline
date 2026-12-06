@@ -14,31 +14,6 @@ final class Moto2TileProbe {
     private static final byte[] SQLITE = "SQLite format 3\0".getBytes(StandardCharsets.US_ASCII);
     private static volatile File tileDatabase;
 
-    static void start(Context context, long tileId) {
-        Context app = context.getApplicationContext();
-        new Thread(() -> export(app, tileId), TAG).start();
-    }
-
-    private static void export(Context context, long tileId) {
-        try {
-            byte[] tile = readCachedTile(context, tileId);
-            if (tile == null) {
-                Log.i(TAG, "Tile " + tileId + " was not found in the SQLite cache");
-                return;
-            }
-            File directory = context.getExternalFilesDir(null);
-            if (directory == null) {
-                Log.w(TAG, "External files directory unavailable");
-                return;
-            }
-            File output = new File(directory, "moto2-tile-" + tileId + ".bin");
-            Files.write(output.toPath(), tile);
-            Log.i(TAG, "Exported " + output.getName() + " bytes=" + tile.length);
-        } catch (IOException error) {
-            Log.w(TAG, "Could not export tile " + tileId, error);
-        }
-    }
-
     static byte[] readCachedTile(Context context, long tileId) {
         File database = tileDatabase;
         if (database != null && database.isFile()) {

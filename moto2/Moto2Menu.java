@@ -45,7 +45,7 @@ public final class Moto2Menu implements AutoCloseable {
     private static final SearchOption[] SEARCH_OPTIONS = SearchOption.values();
     private final Runnable closeStopMenu = this::closeStopMenu;
     private final Runnable stopCalculationTimeout = () -> finishStopCalculation(false);
-    private final Runnable policeLedStep = this::advancePoliceLedTest;
+    private final Runnable policeLedStep = this::advancePoliceLedAlert;
     private final Runnable clearCaptureSaved = this::clearCaptureSaved;
     private final Runnable tick = () -> {
         tickScheduled = false;
@@ -278,37 +278,25 @@ public final class Moto2Menu implements AutoCloseable {
         return gatt.isConnecting();
     }
 
-    boolean blinkLed() {
+    boolean sendRawBle(byte[] payload) {
         if (!gatt.isReady()) {
             return false;
         }
-        gatt.enqueue(new byte[]{0x26, 0x03, 0x00, (byte) 0xff, 0x00, 0x03, 0x00});
+        gatt.enqueue(payload);
         return true;
     }
 
-    boolean testPoliceLed() {
+    private boolean alertPolice() {
         if (!gatt.isReady()) {
             return false;
         }
         main.removeCallbacks(policeLedStep);
         ledStep = 0;
-        advancePoliceLedTest();
+        advancePoliceLedAlert();
         return true;
     }
 
-    boolean testMapIcons() {
-        if (!gatt.isReady()) {
-            return false;
-        }
-        nextMapFrame = SystemClock.elapsedRealtime() + 60_000;
-        gatt.enqueue(new byte[]{0x0d, 0x05, 0x06});
-        for (byte[] packet : Moto2Route.iconTestFrame()) {
-            gatt.enqueue(packet);
-        }
-        return true;
-    }
-
-    private void advancePoliceLedTest() {
+    private void advancePoliceLedAlert() {
         if (!gatt.isReady()) {
             return;
         }
@@ -372,7 +360,7 @@ public final class Moto2Menu implements AutoCloseable {
                 nextAlert = now + 1_000;
                 return true;
             }, () -> {
-                if (now < nextAlert || now < ledPulseUntil || !testPoliceLed()) {
+                if (now < nextAlert || now < ledPulseUntil || !alertPolice()) {
                     return false;
                 }
                 nextAlert = now + 4_500;

@@ -20,16 +20,20 @@ import java.util.Optional;
 public final class Moto2Waze {
     static final int PERMISSION_REQUEST = 0x4d32;
     private static final long RETRY_DELAY_MS = 5_000;
-    private static final String BLINK_LED_ACTION = "com.waze.moto2.BLINK_LED";
-    private static final String TEST_POLICE_LED_ACTION = "com.waze.moto2.TEST_POLICE_LED";
-    private static final String TEST_MAP_ICONS_ACTION = "com.waze.moto2.TEST_MAP_ICONS";
-    private static final BroadcastReceiver blinkLedReceiver = new BroadcastReceiver() {
+    private static final String SEND_BLE_ACTION = "com.waze.moto2.SEND_BLE";
+    private static final BroadcastReceiver sendBleReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            boolean queued = controls != null && switch (intent.getAction()) {
-                case TEST_MAP_ICONS_ACTION -> controls.testMapIcons();
-                case TEST_POLICE_LED_ACTION -> controls.testPoliceLed();
-                default -> controls.blinkLed();
-            };
+            String hex = intent.getStringExtra("hex");
+            if (hex == null || !hex.matches("\\s*(?:[0-9A-Fa-f]{2}\\s*){1,20}")) {
+                setResult(Activity.RESULT_CANCELED, "provide 1 to 20 hex bytes in hex", null);
+                return;
+            }
+            String compact = hex.replaceAll("\\s+", "");
+            byte[] payload = new byte[compact.length() / 2];
+            for (int i = 0; i < payload.length; i++) {
+                payload[i] = (byte) Integer.parseInt(compact.substring(i * 2, i * 2 + 2), 16);
+            }
+            boolean queued = controls != null && controls.sendRawBle(payload);
             setResult(queued ? Activity.RESULT_OK : Activity.RESULT_CANCELED,
                     queued ? "queued" : "Moto II disconnected", null);
         }
@@ -109,15 +113,11 @@ public final class Moto2Waze {
             detach(owner);
         }
         owner = activity;
-        IntentFilter ledActions = new IntentFilter(BLINK_LED_ACTION);
-        ledActions.addAction(TEST_POLICE_LED_ACTION);
-        ledActions.addAction(TEST_MAP_ICONS_ACTION);
-        activity.registerReceiver(blinkLedReceiver, ledActions,
+        activity.registerReceiver(sendBleReceiver, new IntentFilter(SEND_BLE_ACTION),
                 Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
         var bluetoothActions = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
         bluetoothActions.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
         activity.registerReceiver(bluetoothReceiver, bluetoothActions, Context.RECEIVER_EXPORTED);
-        Moto2RoadProbe.attach(activity);
         scheduleAutoConnection();
     }
 
@@ -426,9 +426,8 @@ public final class Moto2Waze {
         if (activity != owner) {
             return;
         }
-        activity.unregisterReceiver(blinkLedReceiver);
+        activity.unregisterReceiver(sendBleReceiver);
         activity.unregisterReceiver(bluetoothReceiver);
-        Moto2RoadProbe.detach(activity);
         main.removeCallbacks(retry);
         attempts = 0;
         connecting = false;

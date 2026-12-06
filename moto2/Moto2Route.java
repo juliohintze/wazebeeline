@@ -603,19 +603,6 @@ public final class Moto2Route {
         }
     }
 
-    static List<byte[]> iconTestFrame() {
-        var packets = new ArrayList<byte[]>();
-        packets.add(new byte[]{0x12, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00});
-        packets.add(new byte[]{0x1f, 0x00, 0x18, 0x0a});
-        for (int i = 0; i < 8; i++) {
-            int x = -175 + i * 50;
-            addMarker(packets, CAMERA - 4 + i, new Point(x, -15));
-            addMarker(packets, FIRST_STOP + i, new Point(x, 15));
-        }
-        packets.add(new byte[]{0x1f, 0x20, 0x08, 0x01});
-        return packets;
-    }
-
     static boolean isCameraRecord(byte[] packet) {
         return packet.length >= 14 && packet[0] == 0x1f && packet[1] == 0x10
                 && packet[2] == 0x08 && (packet[3] & 0xff) == 0xd0;

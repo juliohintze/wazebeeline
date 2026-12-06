@@ -5,9 +5,7 @@ import java.util.List;
 /** Builds one minimap frame from Waze coordinates in millionths of a degree. */
 public final class Moto2Route {
     private static final double METERS_PER_DEGREE = 111_195;
-    private static final int WINDOW_METERS = 300;
-    private static final int LINE_RADIUS_METERS = 280;
-    private static final int LINE_CENTER_AHEAD_METERS = 30;
+    private static final int POLICE_ALERT_DISTANCE_METERS = 300;
     private static final double BRANCH_HALF_WIDTH_METERS = 3;
     private static final double BRANCH_DRAW_LENGTH_METERS = 30;
     private static final double BRANCH_MIN_ANGLE = Math.toRadians(30);
@@ -165,6 +163,121 @@ public final class Moto2Route {
 
         Point interpolate(Point other, double fraction) {
             return new Point(x + (other.x - x) * fraction, y + (other.y - y) * fraction);
+        }
+    }
+
+    // Beeline's a82 profiles are selected by GPS speed before clipping in screen space.
+    private record MapProfile(double verticalScale, double verticalOffset,
+            double perspective, double depthOffset, double radius) {
+        private static final MapProfile STOPPED = new MapProfile(1, 0, 0, 0.7282, 412);
+        private static final MapProfile SLOW = new MapProfile(0.8137, -40.3883, 0.0010, 0.7767, 309);
+        private static final MapProfile MEDIUM = new MapProfile(0.6988, -49.2233, 0.0013, 0.9466, 280);
+        private static final MapProfile FAST = new MapProfile(0.6332, -64.3689, 0.0014, 1.2379, 250);
+    }
+
+    private record MapPoint(double x, double y, double depth) {
+        Point screen() {
+            return new Point(x / depth, y / depth);
+        }
+    }
+
+    static final class MapViewport {
+        private static final double MIN_DEPTH = 0.1;
+        private static final double MAX_SEGMENT_PIXELS = 51;
+        private static final Point SCREEN_CENTER = new Point(0, 0);
+        private final MapProfile profile;
+        private final double sin;
+        private final double cos;
+
+        MapViewport(int heading, long speedCmPerSecond) {
+            profile = speedCmPerSecond >= 1861 ? MapProfile.FAST
+                    : speedCmPerSecond >= 750 ? MapProfile.MEDIUM
+                    : speedCmPerSecond >= 194 ? MapProfile.SLOW : MapProfile.STOPPED;
+            sin = Math.sin(Math.toRadians(heading));
+            cos = Math.cos(Math.toRadians(heading));
+        }
+
+        private MapPoint project(Point point) {
+            double right = point.x * cos - point.y * sin;
+            double forward = point.x * sin + point.y * cos;
+            return new MapPoint(right, forward * profile.verticalScale + profile.verticalOffset,
+                    forward * profile.perspective + profile.depthOffset);
+        }
+
+        boolean contains(double east, double north) {
+            MapPoint projected = project(new Point(east, north));
+            return projected.depth >= MIN_DEPTH && projected.screen().distanceTo(SCREEN_CENTER) < profile.radius;
+        }
+
+        private record Segment(Point start, Point end, MapPoint projectedStart, MapPoint projectedEnd) {
+            // Perspective divides by depth, so screen fractions need converting back to ground fractions.
+            Point groundAt(double screenFraction) {
+                double startWeight = (1 - screenFraction) * projectedEnd.depth;
+                double endWeight = screenFraction * projectedStart.depth;
+                return start.interpolate(end, endWeight / (startWeight + endWeight));
+            }
+        }
+
+        private enum ClipResult { OUTSIDE, EXITS, ENDS_INSIDE }
+
+        boolean intersects(double east, double north, double otherEast, double otherNorth) {
+            return clip(new Point(east, north), new Point(otherEast, otherNorth), null, false)
+                    != ClipResult.OUTSIDE;
+        }
+
+        private ClipResult clip(Point start, Point end, List<Point> run, boolean subdivide) {
+            MapPoint startProjection = project(start);
+            MapPoint endProjection = project(end);
+            if (startProjection.depth < MIN_DEPTH && endProjection.depth < MIN_DEPTH) {
+                return ClipResult.OUTSIDE;
+            }
+            boolean endsBeforeHorizon = endProjection.depth < MIN_DEPTH;
+            if (startProjection.depth < MIN_DEPTH) {
+                start = start.interpolate(end, (MIN_DEPTH - startProjection.depth)
+                        / (endProjection.depth - startProjection.depth));
+                startProjection = project(start);
+            } else if (endsBeforeHorizon) {
+                end = start.interpolate(end, (MIN_DEPTH - startProjection.depth)
+                        / (endProjection.depth - startProjection.depth));
+                endProjection = project(end);
+            }
+
+            Point screenStart = startProjection.screen();
+            Point screenEnd = endProjection.screen();
+            double dx = screenEnd.x - screenStart.x;
+            double dy = screenEnd.y - screenStart.y;
+            double lengthSquared = dx * dx + dy * dy;
+            if (lengthSquared == 0) {
+                return ClipResult.OUTSIDE;
+            }
+            double center = -(screenStart.x * dx + screenStart.y * dy) / lengthSquared;
+            double cross = screenStart.x * dy - screenStart.y * dx;
+            double margin = profile.radius * profile.radius - cross * cross / lengthSquared;
+            if (margin <= 0) {
+                return ClipResult.OUTSIDE;
+            }
+            double halfWidth = Math.sqrt(margin / lengthSquared);
+            double from = Math.max(0, center - halfWidth);
+            double to = Math.min(1, center + halfWidth);
+            if (from >= to) {
+                return ClipResult.OUTSIDE;
+            }
+            if (run != null) {
+                var segment = new Segment(start, end, startProjection, endProjection);
+                if (run.isEmpty()) {
+                    run.add(segment.groundAt(from));
+                }
+                // The official app subdivides long segments in projected space before encoding meters.
+                int parts = 1;
+                double pixels = Math.sqrt(lengthSquared) * (to - from);
+                while (subdivide && pixels / parts > MAX_SEGMENT_PIXELS) {
+                    parts *= 2;
+                }
+                for (int i = 1; i <= parts; i++) {
+                    run.add(segment.groundAt(from + (to - from) * i / parts));
+                }
+            }
+            return to == 1 && !endsBeforeHorizon ? ClipResult.ENDS_INSIDE : ClipResult.EXITS;
         }
     }
 
@@ -378,16 +491,17 @@ public final class Moto2Route {
             int distanceRemainingMeters, java.util.function.Consumer<Camera> radarAhead,
             List<int[]> branches, List<Police> policeOnRoute,
             java.util.function.ObjIntConsumer<Police> policeAhead) {
-        return frame(route, markers, latitude, longitude, bearing, moving ? 556L : 0L,
+        long speed = moving ? 556L : 0L;
+        return frame(route, markers, latitude, longitude, bearing, speed,
                 camerasOnRoute, cameraAlert, distanceRemainingMeters, radarAhead, branches, policeOnRoute,
-                policeAhead);
+                policeAhead, new MapViewport(Math.floorMod(Math.round(bearing), 360), speed));
     }
 
     static List<byte[]> frame(int[] route, Markers markers, double latitude, double longitude,
             float bearing, long speedCmPerSecond, List<Camera> camerasOnRoute, Camera cameraAlert,
             int distanceRemainingMeters, java.util.function.Consumer<Camera> radarAhead,
             List<int[]> branches, List<Police> policeOnRoute,
-            java.util.function.ObjIntConsumer<Police> policeAhead) {
+            java.util.function.ObjIntConsumer<Police> policeAhead, MapViewport viewport) {
         var packets = new ArrayList<byte[]>();
         int heading = Math.floorMod(Math.round(bearing), 360);
         packets.add(new byte[]{0x12, (byte) (heading >>> 8), (byte) heading, 0x00, 0x01,
@@ -438,90 +552,83 @@ public final class Moto2Route {
                 }
                 nearest = Math.hypot(split.x, split.y);
             }
-            if (nearest <= LINE_RADIUS_METERS + LINE_CENTER_AHEAD_METERS) {
-                double radians = Math.toRadians(heading);
-                var center = new Point(LINE_CENTER_AHEAD_METERS * Math.sin(radians),
-                        LINE_CENTER_AHEAD_METERS * Math.cos(radians));
-                for (int[] branch : branches) {
-                    // The Moto II can display intermediate branch vertices as white dots.
-                    Point start = project(branch[0], branch[1], latitude, longitude, eastScale);
-                    int endIndex = branch.length - 2;
-                    Point end = project(branch[endIndex], branch[endIndex + 1],
-                            latitude, longitude, eastScale);
-                    double length = start.distanceTo(end);
-                    if (length == 0) {
+            for (int[] branch : branches) {
+                // The Moto II can display intermediate branch vertices as white dots.
+                Point start = project(branch[0], branch[1], latitude, longitude, eastScale);
+                int endIndex = branch.length - 2;
+                Point end = project(branch[endIndex], branch[endIndex + 1],
+                        latitude, longitude, eastScale);
+                double length = start.distanceTo(end);
+                if (length == 0) {
+                    continue;
+                }
+                double branchHeading = branchHeading(points, start, end);
+                double directionX = Math.cos(branchHeading);
+                double directionY = Math.sin(branchHeading);
+                end = new Point(start.x + directionX * BRANCH_DRAW_LENGTH_METERS,
+                        start.y + directionY * BRANCH_DRAW_LENGTH_METERS);
+                double offsetX = -directionY * BRANCH_HALF_WIDTH_METERS;
+                double offsetY = directionX * BRANCH_HALF_WIDTH_METERS;
+                Point leftStart = new Point(start.x + offsetX, start.y + offsetY);
+                Point rightStart = new Point(start.x - offsetX, start.y - offsetY);
+                Point leftEnd = new Point(end.x + offsetX, end.y + offsetY);
+                Point rightEnd = new Point(end.x - offsetX, end.y - offsetY);
+                addClippedLines(packets, 3, new Point[] {leftStart, leftEnd}, leftStart, 1, 1, viewport);
+                addClippedLines(packets, 3, new Point[] {rightStart, rightEnd}, rightStart, 1, 1, viewport);
+            }
+            // Draw the traveled line first so the remaining route can cover it where they overlap.
+            addClippedLines(packets, 2, points, split, segment, -1, viewport);
+            addClippedLines(packets, 1, points, split, segment + 1, 1, viewport);
+            double progress = offsets[segment] + points[segment].distanceTo(split);
+            for (Police police : policeOnRoute) {
+                addMarker(packets, POLICE,
+                        project(police.latitude, police.longitude, latitude, longitude, eastScale), viewport);
+            }
+            if (policeAhead != null && nearest <= 50) {
+                for (Police police : policeOnRoute) {
+                    Point position = project(police.latitude, police.longitude, latitude, longitude, eastScale);
+                    if (Math.hypot(position.x, position.y) <= 330) {
+                        double ahead = routeOffset(points, offsets, position) - progress;
+                        if (ahead > 0 && ahead <= POLICE_ALERT_DISTANCE_METERS) {
+                            policeAhead.accept(police, (int) Math.round(ahead));
+                        }
+                    }
+                }
+            }
+            var radarCandidates = new ArrayList<>(camerasOnRoute);
+            if (cameraAlert != null) {
+                radarCandidates.add(cameraAlert);
+            }
+            if (markers != null) {
+                addTurnMarkers(packets, markers, routeLength, progress, latitude, longitude, eastScale, viewport);
+            }
+            var cameraPoints = new ArrayList<Point>();
+            for (Camera camera : radarCandidates) {
+                addCamera(packets, cameraPoints,
+                        project(camera.latitude, camera.longitude, latitude, longitude, eastScale), viewport);
+            }
+            if (radarAhead != null && nearest <= 50) {
+                if (markers != null) {
+                    for (Marker marker : markers.locations) {
+                        if (marker.type == CAMERA) {
+                            radarCandidates.add(new Camera(marker.latitude, marker.longitude));
+                        }
+                    }
+                }
+                for (Camera camera : radarCandidates) {
+                    Point position = project(camera.latitude, camera.longitude, latitude, longitude, eastScale);
+                    if (Math.hypot(position.x, position.y) > 150) {
                         continue;
                     }
-                    double branchHeading = branchHeading(points, start, end);
-                    double directionX = Math.cos(branchHeading);
-                    double directionY = Math.sin(branchHeading);
-                    end = new Point(start.x + directionX * BRANCH_DRAW_LENGTH_METERS,
-                            start.y + directionY * BRANCH_DRAW_LENGTH_METERS);
-                    double offsetX = -directionY * BRANCH_HALF_WIDTH_METERS;
-                    double offsetY = directionX * BRANCH_HALF_WIDTH_METERS;
-                    Point leftStart = new Point(start.x + offsetX, start.y + offsetY);
-                    Point rightStart = new Point(start.x - offsetX, start.y - offsetY);
-                    Point leftEnd = new Point(end.x + offsetX, end.y + offsetY);
-                    Point rightEnd = new Point(end.x - offsetX, end.y - offsetY);
-                    addClippedLines(packets, 3, new Point[] {leftStart, leftEnd}, leftStart, 1, 1, center);
-                    addClippedLines(packets, 3, new Point[] {rightStart, rightEnd}, rightStart, 1, 1, center);
+                    double ahead = routeOffset(points, offsets, position) - progress;
+                    if (ahead > 0 && ahead <= 150) {
+                        radarAhead.accept(camera);
+                    }
                 }
-                // Draw the traveled line first so the remaining route can cover it where they overlap.
-                addClippedLines(packets, 2, points, split, segment, -1, center);
-                addClippedLines(packets, 1, points, split, segment + 1, 1, center);
             }
-            if (nearest <= WINDOW_METERS) {
-                double progress = offsets[segment] + points[segment].distanceTo(split);
-                for (Police police : policeOnRoute) {
-                    addMarker(packets, POLICE,
-                            project(police.latitude, police.longitude, latitude, longitude, eastScale));
-                }
-                if (policeAhead != null && nearest <= 50) {
-                    for (Police police : policeOnRoute) {
-                        Point position = project(police.latitude, police.longitude, latitude, longitude, eastScale);
-                        if (Math.hypot(position.x, position.y) <= 330) {
-                            double ahead = routeOffset(points, offsets, position) - progress;
-                            if (ahead > 0 && ahead <= 300) {
-                                policeAhead.accept(police, (int) Math.round(ahead));
-                            }
-                        }
-                    }
-                }
-                var radarCandidates = new ArrayList<>(camerasOnRoute);
-                if (cameraAlert != null) {
-                    radarCandidates.add(cameraAlert);
-                }
-                if (markers != null) {
-                    addTurnMarkers(packets, markers, routeLength, progress, latitude, longitude, eastScale);
-                }
-                var cameraPoints = new ArrayList<Point>();
-                for (Camera camera : radarCandidates) {
-                    addCamera(packets, cameraPoints,
-                            project(camera.latitude, camera.longitude, latitude, longitude, eastScale));
-                }
-                if (radarAhead != null && nearest <= 50) {
-                    if (markers != null) {
-                        for (Marker marker : markers.locations) {
-                            if (marker.type == CAMERA) {
-                                radarCandidates.add(new Camera(marker.latitude, marker.longitude));
-                            }
-                        }
-                    }
-                    for (Camera camera : radarCandidates) {
-                        Point position = project(camera.latitude, camera.longitude, latitude, longitude, eastScale);
-                        if (Math.hypot(position.x, position.y) > 150) {
-                            continue;
-                        }
-                        double ahead = routeOffset(points, offsets, position) - progress;
-                        if (ahead > 0 && ahead <= 150) {
-                            radarAhead.accept(camera);
-                        }
-                    }
-                }
-                if (markers != null) {
-                    addMapIcons(packets, markers, points[points.length - 1],
-                            latitude, longitude, eastScale, cameraPoints);
-                }
+            if (markers != null) {
+                addMapIcons(packets, markers, points[points.length - 1],
+                        latitude, longitude, eastScale, cameraPoints, viewport);
             }
         }
         packets.add(new byte[]{0x1f, 0x20, 0x08, 0x01});
@@ -557,32 +664,33 @@ public final class Moto2Route {
     }
 
     private static void addTurnMarkers(List<byte[]> packets, Markers markers, double routeLength,
-            double progress, double latitude, double longitude, double eastScale) {
+            double progress, double latitude, double longitude, double eastScale, MapViewport viewport) {
         for (TurnAnchor anchor : markers.turnAnchors) {
             double distanceAhead = anchor.fraction * routeLength - progress;
-            if (distanceAhead >= 0 && distanceAhead <= WINDOW_METERS) {
-                addMarker(packets, TURN, project(anchor.latitude, anchor.longitude, latitude, longitude, eastScale));
+            if (distanceAhead >= 0) {
+                addMarker(packets, TURN, project(anchor.latitude, anchor.longitude, latitude, longitude, eastScale),
+                        viewport);
             }
         }
     }
 
     private static void addMapIcons(List<byte[]> packets, Markers markers, Point finish,
-            double latitude, double longitude, double eastScale, List<Point> cameraPoints) {
+            double latitude, double longitude, double eastScale, List<Point> cameraPoints, MapViewport viewport) {
         int stopType = FIRST_STOP;
         for (Marker marker : markers.locations) {
             Point position = project(marker.latitude, marker.longitude, latitude, longitude, eastScale);
             if (marker.type == CAMERA) {
-                addCamera(packets, cameraPoints, position);
+                addCamera(packets, cameraPoints, position, viewport);
             } else if (position.distanceTo(finish) > 10 && stopType < FIRST_STOP + 9) {
-                addMarker(packets, stopType++, position);
+                addMarker(packets, stopType++, position, viewport);
             }
         }
 
-        addMarker(packets, FINISH, finish);
+        addMarker(packets, FINISH, finish, viewport);
     }
 
-    private static void addCamera(List<byte[]> packets, List<Point> shown, Point position) {
-        if (Math.hypot(position.x, position.y) > WINDOW_METERS) {
+    private static void addCamera(List<byte[]> packets, List<Point> shown, Point position, MapViewport viewport) {
+        if (!viewport.contains(position.x, position.y)) {
             return;
         }
         for (Point camera : shown) {
@@ -591,11 +699,11 @@ public final class Moto2Route {
             }
         }
         shown.add(position);
-        addMarker(packets, CAMERA, position);
+        addMarker(packets, CAMERA, position, viewport);
     }
 
-    private static void addMarker(List<byte[]> packets, int type, Point position) {
-        if (Math.hypot(position.x, position.y) <= WINDOW_METERS) {
+    private static void addMarker(List<byte[]> packets, int type, Point position, MapViewport viewport) {
+        if (viewport.contains(position.x, position.y)) {
             var data = new ByteArrayOutputStream();
             writeDelta(data, (int) Math.round(position.x));
             writeDelta(data, (int) Math.round(position.y));
@@ -609,35 +717,16 @@ public final class Moto2Route {
     }
 
     private static void addClippedLines(List<byte[]> packets, int type, Point[] points, Point split,
-            int index, int direction, Point circleCenter) {
+            int index, int direction, MapViewport viewport) {
         var run = new ArrayList<Point>();
         Point previous = split;
-        double radiusSquared = LINE_RADIUS_METERS * LINE_RADIUS_METERS;
         for (int i = index; i >= 0 && i < points.length; i += direction) {
             Point point = points[i];
-            double dx = point.x - previous.x;
-            double dy = point.y - previous.y;
-            double lengthSquared = dx * dx + dy * dy;
-            if (lengthSquared == 0) {
+            if (point.equals(previous)) {
                 continue;
             }
-            double center = ((circleCenter.x - previous.x) * dx
-                    + (circleCenter.y - previous.y) * dy) / lengthSquared;
-            Point closest = previous.interpolate(point, center);
-            double distance = closest.distanceTo(circleCenter);
-            double margin = radiusSquared - distance * distance;
-            if (margin > 0) {
-                double halfWidth = Math.sqrt(margin / lengthSquared);
-                double from = Math.max(0, center - halfWidth);
-                double to = Math.min(1, center + halfWidth);
-                if (from < to) {
-                    if (run.isEmpty()) {
-                        run.add(previous.interpolate(point, from));
-                    }
-                    run.add(previous.interpolate(point, to));
-                }
-            }
-            if (point.distanceTo(circleCenter) > LINE_RADIUS_METERS && !run.isEmpty()) {
+            if (viewport.clip(previous, point, run, type != 3) != MapViewport.ClipResult.ENDS_INSIDE
+                    && !run.isEmpty()) {
                 addLine(packets, type, run);
                 run.clear();
             }

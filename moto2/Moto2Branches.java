@@ -13,7 +13,7 @@ import java.util.function.Consumer;
 /** Resolves short side roads from the native Waze map as the minimap advances. */
 final class Moto2Branches {
     private static final double METERS_PER_MICRODEGREE = 0.111195;
-    private static final int SEARCH_RADIUS = 305;
+    private static final int PREFETCH_RADIUS = 305;
     private static final int SAMPLES = 12;
     private static final int MAX_VISIBLE = 12;
     private static final int RETRY_MS = 15_000;
@@ -58,7 +58,8 @@ final class Moto2Branches {
         }
     }
 
-    List<int[]> update(Activity owner, int[] points, double latitude, double longitude, long now) {
+    List<int[]> update(Activity owner, int[] points, double latitude, double longitude, long now,
+            Moto2Route.MapViewport viewport) {
         if (route != points) {
             if (!Arrays.equals(route, points)) {
                 results.clear();
@@ -74,8 +75,11 @@ final class Moto2Branches {
             pending = null;
         }
         var nearby = new ArrayList<Junction>();
+        double eastScale = position.eastScale();
         for (Junction junction : junctions) {
-            if (position.distance(junction.center) <= SEARCH_RADIUS) {
+            if (position.distance(junction.center) <= PREFETCH_RADIUS
+                    || viewport.contains((junction.center.lon - position.lon) * eastScale,
+                            (junction.center.lat - position.lat) * METERS_PER_MICRODEGREE)) {
                 nearby.add(junction);
             }
         }
@@ -90,9 +94,15 @@ final class Moto2Branches {
             }
             if (result != null) {
                 for (Branch branch : result.branches) {
+                    int[] shape = branch.shape;
+                    int end = shape.length - 2;
                     if (visible.size() < MAX_VISIBLE
+                            && viewport.intersects((shape[1] - position.lon) * eastScale,
+                                    (shape[0] - position.lat) * METERS_PER_MICRODEGREE,
+                                    (shape[end + 1] - position.lon) * eastScale,
+                                    (shape[end] - position.lat) * METERS_PER_MICRODEGREE)
                             && !roadTypes.isPrivateOrParking(owner, branch.key, now)) {
-                        visible.add(branch.shape);
+                        visible.add(shape);
                     }
                 }
             }

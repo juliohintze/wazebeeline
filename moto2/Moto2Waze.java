@@ -872,8 +872,9 @@ public final class Moto2Waze {
             double longitude = position.longitude();
             float routeBearing = position.bearing();
             boolean moving = position.moving();
-            var visibleBranches = branches.update(owner, route, latitude, longitude, now);
-            long speedCmPerSecond = Math.min(0xffff_ffffL, Math.round(speedMetersPerSecond * 100.0));
+            long speedCmPerSecond = Math.max(0, Math.min(0xffff_ffffL, Math.round(speedMetersPerSecond * 100.0)));
+            var viewport = new Moto2Route.MapViewport(Math.floorMod(Math.round(routeBearing), 360), speedCmPerSecond);
+            var visibleBranches = branches.update(owner, route, latitude, longitude, now, viewport);
             frame = Moto2Route.frame(route, routeMarkers, latitude, longitude, routeBearing, speedCmPerSecond,
                     camerasOnRoute, cameraAlert, routeDistanceRemaining, camera -> {
                         if (!minimapPosition.isEstimating()
@@ -887,7 +888,7 @@ public final class Moto2Waze {
                             alertedPolice.add(police);
                             android.util.Log.i("Moto2Police", "Alert triggered at " + meters + " m along route");
                         }
-                    });
+                    }, viewport);
             if (owner != null) {
                 Moto2RenderLog.record(owner, now, route, routeMarkers, latitude, longitude, routeBearing,
                         moving, routeFix, minimapPosition.isEstimating(), camerasOnRoute, cameraAlert, routeDistanceRemaining,

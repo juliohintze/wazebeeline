@@ -37,13 +37,44 @@ const instructions = [
     branch(remove + 12, skipWaypoint),
 ];
 
-const end = dispatcher + instructions.length * 4;
+const renew = dispatcher + instructions.length * 4;
+const backgroundTimeout = 0x2e3e3d8;
+const isNavigating = 0x2e08fe8;
+const getBackgroundDelay = 0x2e3e574;
+const prepareBackgroundTimer = 0x2e3e898;
+const scheduleTimer = 0x2c578f0;
+
+// Use the same route state and timer scheduler as the native position callback.
+// On expiry, renew only while navigating with a positive configured delay.
+const timeoutPrologue = library.readUInt32LE(backgroundTimeout);
+if (timeoutPrologue !== 0xd100c3ff) {
+    throw new Error('Unexpected background timeout prologue');
+}
+const renewInstructions = [
+    0xf81f0ffe,                                      // str x30, [sp, #-16]!
+    branch(renew + 4, isNavigating, 0x94000000),
+    0x36000120,                                      // tbz w0, #0, original timeout
+    branch(renew + 12, getBackgroundDelay, 0x94000000),
+    0x7100001f,                                      // cmp w0, #0
+    0x540000cd,                                      // b.le original timeout
+    branch(renew + 24, prepareBackgroundTimer, 0x94000000),
+    0x52801541,                                      // mov w1, #0xaa (power.cc timer site)
+    branch(renew + 32, scheduleTimer, 0x94000000),
+    0xf84107fe,                                      // ldr x30, [sp], #16
+    0xd65f03c0,                                      // ret
+    0xf84107fe,                                      // original timeout: ldr x30, [sp], #16
+    timeoutPrologue,
+    branch(renew + 52, backgroundTimeout + 4),
+];
+const end = renew + renewInstructions.length * 4;
 if (library.subarray(dispatcher, end).some(byte => byte !== 0)
     || end > Math.ceil(dispatcher / 0x4000) * 0x4000) {
-    throw new Error('Waypoint dispatcher does not fit the executable segment padding');
+    throw new Error('Native patches do not fit the executable segment padding');
 }
 instructions.forEach((instruction, index) => library.writeUInt32LE(instruction, dispatcher + index * 4));
+renewInstructions.forEach((instruction, index) => library.writeUInt32LE(instruction >>> 0, renew + index * 4));
 library.writeUInt32LE(branch(resumeNavigation, dispatcher), resumeNavigation);
+library.writeUInt32LE(branch(backgroundTimeout, renew), backgroundTimeout);
 library.writeBigUInt64LE(BigInt(end), executable + 32);
 library.writeBigUInt64LE(BigInt(end), executable + 40);
 writeFileSync(path, library);

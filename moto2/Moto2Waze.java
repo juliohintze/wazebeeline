@@ -177,12 +177,17 @@ public final class Moto2Waze {
     }
 
     public static String pairedDeviceConnectionTitle(BluetoothDevice device) {
+        String name = null;
         try {
-            String name = device.getName();
-            return name == null ? "Conectar Moto II" : "Conectar " + name;
+            name = device.getName();
         } catch (SecurityException ignored) {
-            return "Conectar Moto II";
+            // Use the generic device name when Bluetooth permission is missing.
         }
+        return String.format(Moto2Strings.Text.CONNECT_DEVICE.get(), name == null ? "Moto II" : name);
+    }
+
+    public static String beelineText(String key) {
+        return Moto2Strings.Text.valueOf(key).get();
     }
 
     public static void observeBeeline(Runnable observer) {
@@ -276,7 +281,7 @@ public final class Moto2Waze {
                     }
                 } catch (SecurityException error) {
                     clearBondReceiver();
-                    Toast.makeText(activity, "Autorize o Bluetooth para conectar.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(activity, Moto2Strings.Text.CONNECT_PERMISSION.get(), Toast.LENGTH_LONG).show();
                 }
             }
         };
@@ -292,11 +297,11 @@ public final class Moto2Waze {
                 beelineChanged();
             } else {
                 clearBondReceiver();
-                Toast.makeText(activity, "O Android não iniciou o pareamento.", Toast.LENGTH_LONG).show();
+                Toast.makeText(activity, Moto2Strings.Text.PAIRING_NOT_STARTED.get(), Toast.LENGTH_LONG).show();
             }
         } catch (SecurityException error) {
             clearBondReceiver();
-            Toast.makeText(activity, "Autorize o Bluetooth para parear.", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, Moto2Strings.Text.PAIR_PERMISSION.get(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -386,7 +391,7 @@ public final class Moto2Waze {
             closeControls();
             beelineChanged();
             if (!automaticAttempt) {
-                Toast.makeText(owner, "Autorize o Bluetooth para conectar.", Toast.LENGTH_LONG).show();
+                Toast.makeText(owner, Moto2Strings.Text.CONNECT_PERMISSION.get(), Toast.LENGTH_LONG).show();
             }
             scheduleAutoConnection();
         }
@@ -405,7 +410,7 @@ public final class Moto2Waze {
             return;
         } else {
             if (connecting && !automaticAttempt) {
-                Toast.makeText(owner, "Não foi possível conectar ao Moto II.", Toast.LENGTH_LONG).show();
+                Toast.makeText(owner, Moto2Strings.Text.CONNECT_FAILED.get(), Toast.LENGTH_LONG).show();
             }
             closeControls();
         }

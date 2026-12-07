@@ -11,20 +11,20 @@ import java.util.function.Consumer;
 final class Moto2StopSearch {
     private static final int MAX_NEARBY_RESULTS = 9;
 
-    record Stop(Object place, String name, Long kilometers) {
+    record Stop(Object place, String name, Long kilometers, Moto2Strings.Text fallback) {
         String label(int number) {
-            String asciiName = Normalizer.normalize(name, Normalizer.Form.NFD)
+            String asciiName = Normalizer.normalize(name == null ? "" : name, Normalizer.Form.NFD)
                     .replaceAll("\\p{M}", "").replaceAll("[^ -~]|[<>]", " ").trim();
             if (kilometers == null) {
-                return asciiName.isEmpty() ? "Local salvo"
-                        : asciiName.substring(0, Math.min(asciiName.length(), 15));
+                return asciiName.isEmpty() ? fallback.get()
+                        : asciiName.substring(0, Math.min(asciiName.length(), Moto2Strings.DISPLAY_LIMIT));
             }
             String prefix = number + " ";
             String suffix = " " + (kilometers < 0 ? "?km" : kilometers + "km");
             if (asciiName.isEmpty()) {
-                asciiName = "Local";
+                asciiName = fallback.get();
             }
-            int nameLimit = 15 - prefix.length() - suffix.length();
+            int nameLimit = Moto2Strings.DISPLAY_LIMIT - prefix.length() - suffix.length();
             return prefix + asciiName.substring(0, Math.min(asciiName.length(), nameLimit)) + suffix;
         }
     }
@@ -90,10 +90,9 @@ final class Moto2StopSearch {
                     kilometers = Math.round(distance[0] / 1000.0);
                 }
                 String title = (String) name.invoke(item);
-                if (title == null || title.isBlank()) {
-                    title = categoryId.equals("gas_station") ? "Posto" : "Estacionamento";
-                }
-                stations.add(new Stop(item, title, kilometers));
+                Moto2Strings.Text fallback = categoryId.equals("gas_station")
+                        ? Moto2Strings.Text.FUEL_STOP : Moto2Strings.Text.PARKING_STOP;
+                stations.add(new Stop(item, title, kilometers, fallback));
                 if (stations.size() == MAX_NEARBY_RESULTS) {
                     break;
                 }
@@ -135,7 +134,8 @@ final class Moto2StopSearch {
             List<Stop> stops = new ArrayList<>();
             for (Object item : favorites) {
                 Object savedPlace = wrapper.newInstance(item);
-                stops.add(new Stop(address.invoke(savedPlace), (String) title.invoke(savedPlace), null));
+                stops.add(new Stop(address.invoke(savedPlace), (String) title.invoke(savedPlace),
+                        null, Moto2Strings.Text.SAVED_PLACE));
             }
             complete.accept(List.copyOf(stops));
         } catch (ReflectiveOperationException | RuntimeException error) {

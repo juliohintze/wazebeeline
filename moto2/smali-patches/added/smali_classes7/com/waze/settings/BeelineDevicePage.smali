@@ -10,7 +10,9 @@
     move-object v0, p0
     const-string v1, "beeline_connected_device"
     const-string v2, "BEELINE_CONNECTED_DEVICE"
-    const-string v3, "Dispositivo conectado"
+    const-string v3, "CONNECTED_DEVICE"
+    invoke-static {v3}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v3
     invoke-static {v3}, Lcom/waze/ui/ab/b;->d(Ljava/lang/String;)Lcom/waze/ui/aa/n;
     move-result-object v3
     sget-object v4, Lcom/waze/settings/tree/c;->a:Lcom/waze/settings/tree/c;
@@ -55,27 +57,37 @@
     :details
     new-instance v0, Lcom/waze/settings/BeelineDeviceRow;
     const-string v3, "beeline_hardware_version"
-    const-string v4, "Versão do hardware"
+    const-string v4, "HARDWARE_VERSION"
+    invoke-static {v4}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v4
     invoke-static {}, LMoto2Waze;->beelineHardwareVersion()Ljava/lang/String;
     move-result-object v5
     if-nez v5, :hardware
-    const-string v5, "Indisponível"
+    const-string v5, "UNAVAILABLE"
+    invoke-static {v5}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v5
     :hardware
     invoke-direct {v0, v3, v4, v5}, Lcom/waze/settings/BeelineDeviceRow;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
     new-instance v1, Lcom/waze/settings/BeelineDeviceRow;
     const-string v3, "beeline_firmware_version"
-    const-string v4, "Versão do firmware"
+    const-string v4, "FIRMWARE_VERSION"
+    invoke-static {v4}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v4
     invoke-static {}, LMoto2Waze;->beelineFirmwareVersion()Ljava/lang/String;
     move-result-object v5
     if-nez v5, :firmware
-    const-string v5, "Indisponível"
+    const-string v5, "UNAVAILABLE"
+    invoke-static {v5}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v5
     :firmware
     invoke-direct {v1, v3, v4, v5}, Lcom/waze/settings/BeelineDeviceRow;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
     new-instance v2, Lcom/waze/settings/BeelineDeviceRow;
     const-string v3, "beeline_disconnect"
-    const-string v4, "Desconectar"
+    const-string v4, "DISCONNECT"
+    invoke-static {v4}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v4
     const/4 v5, 0x0
     invoke-direct {v2, v3, v4, v5}, Lcom/waze/settings/BeelineDeviceRow;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 

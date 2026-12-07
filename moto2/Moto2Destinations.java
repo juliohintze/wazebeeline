@@ -10,11 +10,11 @@ final class Moto2Destinations {
 
     static String displayName(String name) {
         if (name == null) {
-            return "Local salvo";
+            return Moto2Strings.Text.SAVED_PLACE.get();
         }
         String ascii = Normalizer.normalize(name, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}+", "").replaceAll("[^ -~]", " ").trim();
-        return ascii.isEmpty() ? "Local salvo" : ascii;
+        return ascii.isEmpty() ? Moto2Strings.Text.SAVED_PLACE.get() : ascii;
     }
 
     static List<byte[]> encode(List<String> names) {

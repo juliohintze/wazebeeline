@@ -77,16 +77,18 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p -- "$scratch/classes" "$scratch/d8" "$scratch/signed" "$stage" "$out"
+node "$(native_path "$root/tools/compile-locales.js")" \
+    "$(native_path "$root/locales")" "$(native_path "$scratch/Moto2Strings.java")"
 decoded=$scratch/decoded
 "$java" -jar "$(native_path "$apktool_jar")" d -r --no-assets \
     -p "$(native_path "$scratch/framework")" -o "$(native_path "$decoded")" "$(native_path "$base")"
 "$python" "$(native_path "$root/patch-waze.py")" "$(native_path "$decoded")"
 
-sources=()
+sources=("$(native_path "$scratch/Moto2Strings.java")")
 for source in "$root"/*.java; do
     sources+=("$(native_path "$source")")
 done
-"$javac" --release 17 -classpath "$(native_path "$android_jar")" \
+"$javac" -encoding UTF-8 --release 17 -classpath "$(native_path "$android_jar")" \
     -d "$(native_path "$scratch/classes")" "${sources[@]}"
 classes=()
 for class in "$scratch/classes"/*.class; do

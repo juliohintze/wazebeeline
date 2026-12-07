@@ -29,14 +29,14 @@ public final class Moto2Menu implements AutoCloseable {
     private boolean confirmingReplacement;
 
     private enum SearchOption {
-        FUEL("Postos", "gas_station"),
-        PARKING("Estacionamentos", "parking"),
-        SAVED_PLACES("Locais salvos", null);
+        FUEL(Moto2Strings.Text.FUEL, "gas_station"),
+        PARKING(Moto2Strings.Text.PARKING, "parking"),
+        SAVED_PLACES(Moto2Strings.Text.SAVED_PLACES, null);
 
-        private final String label;
+        private final Moto2Strings.Text label;
         private final String categoryId;
 
-        SearchOption(String label, String categoryId) {
+        SearchOption(Moto2Strings.Text label, String categoryId) {
             this.label = label;
             this.categoryId = categoryId;
         }
@@ -88,7 +88,7 @@ public final class Moto2Menu implements AutoCloseable {
         Moto2RenderLog.capture(context, Moto2Gatt.CAPTURE_MINIMAP_HEX, () -> main.post(() -> {
             if (generation == displayGeneration && navigating && gatt.isReady()
                     && !stopTextVisible) {
-                navigation.showText("Registro salvo");
+                navigation.showText(Moto2Strings.Text.CAPTURE_SAVED.get());
                 refreshDisplay();
                 main.removeCallbacks(clearCaptureSaved);
                 main.postDelayed(clearCaptureSaved, 3_000);
@@ -105,7 +105,7 @@ public final class Moto2Menu implements AutoCloseable {
         } else if (stops.isEmpty()) {
             choosingCategory = true;
             searchOption = SearchOption.FUEL;
-            showStopText(searchOption.label);
+            showStopText(searchOption.label.get());
         } else {
             calculateStop();
         }
@@ -115,14 +115,14 @@ public final class Moto2Menu implements AutoCloseable {
         choosingCategory = false;
         int request = ++stopRequest;
         stopBusy = true;
-        showStopText("Buscando...");
+        showStopText(Moto2Strings.Text.SEARCHING.get());
         Consumer<List<Moto2StopSearch.Stop>> complete = results -> main.post(() -> {
             if (request != stopRequest) {
                 return;
             }
             stopBusy = false;
             if (results == null || results.isEmpty()) {
-                showStopText(results == null ? "Falha na busca" : "0 resultados");
+                showStopText(results == null ? Moto2Strings.Text.SEARCH_FAILED.get() : Moto2Strings.Text.NO_RESULTS.get());
                 return;
             }
             stops = results;
@@ -141,7 +141,7 @@ public final class Moto2Menu implements AutoCloseable {
         stopBusy = true;
         Moto2StopSearch.Stop stop = stops.get(stopIndex);
         main.removeCallbacks(closeStopMenu);
-        displayStopText("Calculando...");
+        displayStopText(Moto2Strings.Text.CALCULATING.get());
         main.postDelayed(stopCalculationTimeout, 60_000);
         if (confirmingReplacement) {
             confirmingReplacement = false;
@@ -159,7 +159,7 @@ public final class Moto2Menu implements AutoCloseable {
                 main.removeCallbacks(stopCalculationTimeout);
                 stopBusy = false;
                 confirmingReplacement = true;
-                showStopText("Trocar parada?");
+                showStopText(Moto2Strings.Text.REPLACE_STOP.get());
             } else {
                 addStop(request, stop);
             }
@@ -199,7 +199,7 @@ public final class Moto2Menu implements AutoCloseable {
         }
         pulseLed(success);
         if (!success) {
-            showStopText("Erro de calculo");
+            showStopText(Moto2Strings.Text.ROUTE_ERROR.get());
         }
     }
 
@@ -221,7 +221,7 @@ public final class Moto2Menu implements AutoCloseable {
         if (choosingCategory) {
             int index = Math.floorMod(searchOption.ordinal() + direction, SEARCH_OPTIONS.length);
             searchOption = SEARCH_OPTIONS[index];
-            showStopText(searchOption.label);
+            showStopText(searchOption.label.get());
             return;
         }
         if (stops.isEmpty()) {

@@ -24,7 +24,7 @@ final class Moto2PairingList extends LinearLayout {
     private final Activity activity;
     private final TextView status;
     private final Set<BluetoothDevice> devices = new HashSet<>();
-    private final Runnable timeout = () -> finishScan("Nenhum Moto II encontrado. Toque para buscar novamente.");
+    private final Runnable timeout = () -> finishScan(Moto2Strings.Text.SCAN_EMPTY.get());
     private BluetoothLeScanner scanner;
     private ScanCallback callback;
     private boolean requestingPermission;
@@ -78,11 +78,11 @@ final class Moto2PairingList extends LinearLayout {
             return;
         }
         if (activity == null) {
-            showStatus("Busca Bluetooth indisponível.", false);
+            showStatus(Moto2Strings.Text.SCAN_UNAVAILABLE.get(), false);
             return;
         }
         if (!hasBluetoothPermissions()) {
-            showStatus("Autorizar acesso ao Bluetooth", true);
+            showStatus(Moto2Strings.Text.ALLOW_BLUETOOTH.get(), true);
             return;
         }
         try {
@@ -90,14 +90,14 @@ final class Moto2PairingList extends LinearLayout {
             var adapter = manager == null ? null : manager.getAdapter();
             scanner = adapter == null ? null : adapter.getBluetoothLeScanner();
             if (scanner == null) {
-                showStatus("Ative o Bluetooth e toque para buscar.", true);
+                showStatus(Moto2Strings.Text.ENABLE_BLUETOOTH.get(), true);
                 return;
             }
             for (var device : adapter.getBondedDevices()) {
                 addDevice(device, device.getName());
             }
             if (devices.isEmpty()) {
-                showStatus("Procurando Moto II…", false);
+                showStatus(Moto2Strings.Text.SCANNING.get(), false);
             }
             callback = new ScanCallback() {
                 @Override public void onScanResult(int type, ScanResult result) {
@@ -107,20 +107,20 @@ final class Moto2PairingList extends LinearLayout {
                     try {
                         addDevice(result.getDevice(), Moto2Waze.scanName(result));
                     } catch (SecurityException error) {
-                        finishScan("Autorize o acesso ao Bluetooth para buscar.");
+                        finishScan(Moto2Strings.Text.SCAN_PERMISSION.get());
                     }
                 }
 
                 @Override public void onScanFailed(int errorCode) {
                     if (callback == this) {
-                        finishScan("Falha na busca Bluetooth. Toque para tentar novamente.");
+                        finishScan(Moto2Strings.Text.SCAN_FAILED.get());
                     }
                 }
             };
             scanner.startScan(callback);
             postDelayed(timeout, 12_000);
         } catch (SecurityException error) {
-            finishScan("Autorize o acesso ao Bluetooth para buscar.");
+            finishScan(Moto2Strings.Text.SCAN_PERMISSION.get());
         }
     }
 

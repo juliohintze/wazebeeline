@@ -24,12 +24,16 @@
 .method public static insertPage(Ljava/util/List;)Ljava/util/List;
     .locals 7
     const-string v0, "auto_connect"
-    const-string v1, "Conectar automaticamente"
+    const-string v1, "AUTO_CONNECT"
+    invoke-static {v1}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v1
     invoke-static {v0, v1}, Lcom/waze/settings/BeelineSetting;->toggle(Ljava/lang/String;Ljava/lang/String;)Lcom/waze/settings/tree/f;
     move-result-object v0
 
     const-string v1, "show_speed_limit"
-    const-string v2, "Mostrar limite de velocidade"
+    const-string v2, "SHOW_SPEED_LIMIT"
+    invoke-static {v2}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v2
     invoke-static {v1, v2}, Lcom/waze/settings/BeelineSetting;->toggle(Ljava/lang/String;Ljava/lang/String;)Lcom/waze/settings/tree/f;
     move-result-object v1
 
@@ -93,7 +97,9 @@
     new-instance v0, Lcom/waze/settings/tree/d/o;
     const-string v1, "pair_beeline"
     const-string v2, "BEELINE_PAIR_DEVICE"
-    const-string v3, "Parear dispositivo"
+    const-string v3, "PAIR_DEVICE"
+    invoke-static {v3}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v3
     invoke-static {v3}, Lcom/waze/ui/ab/b;->d(Ljava/lang/String;)Lcom/waze/ui/aa/n;
     move-result-object v3
     sget-object v4, Lcom/waze/settings/tree/c;->a:Lcom/waze/settings/tree/c;

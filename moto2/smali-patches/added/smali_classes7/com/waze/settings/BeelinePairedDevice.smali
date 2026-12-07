@@ -41,7 +41,9 @@
     invoke-static {v2}, LMoto2Waze;->isConnectingPairedDevice(Landroid/bluetooth/BluetoothDevice;)Z
     move-result v0
     if-eqz v0, :bind
-    const-string v0, "Conectando..."
+    const-string v0, "CONNECTING"
+    invoke-static {v0}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v0
     invoke-virtual {v1, v0}, Lcom/waze/settings/tree/views/WazeSettingsView;->P(Ljava/lang/String;)V
     :bind
     invoke-static {v1, v2}, LMoto2Waze;->bindPairedDeviceConnection(Landroid/view/View;Landroid/bluetooth/BluetoothDevice;)V

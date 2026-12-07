@@ -43,7 +43,6 @@ public final class Moto2Navigation {
     private boolean initializedTrip;
     private boolean displayOpen;
     private byte[] navigationText = new byte[0];
-    private static final int NAVIGATION_TEXT_LIMIT = 15;
     private int junctionIndicator = CLEAR_INDICATOR;
     private int junctionParameter;
     private long nextWake;
@@ -222,7 +221,7 @@ public final class Moto2Navigation {
 
     void showText(String text) {
         byte[] encoded = text.getBytes(StandardCharsets.US_ASCII);
-        if (encoded.length > NAVIGATION_TEXT_LIMIT) {
+        if (encoded.length > Moto2Strings.DISPLAY_LIMIT) {
             throw new IllegalArgumentException("Moto II navigation text is limited to 15 bytes");
         }
         navigationText = encoded;

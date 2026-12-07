@@ -34,6 +34,7 @@ def main():
     subprocess.run(["node", str(native_patch), str(library)], check=True)
     rewrite_apk(args.arm64, stage / "arm64-unsigned.apk", {library_entry: library})
     rewrite_apk(args.base, stage / "base-unsigned.apk", {
+        "classes5.dex": stage / "classes5.dex",
         "classes6.dex": stage / "classes6.dex",
         "classes7.dex": stage / "classes7.dex",
         "classes11.dex": stage / "d8/classes.dex",

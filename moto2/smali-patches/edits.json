@@ -231,5 +231,40 @@
         ]
       }
     ]
+  },
+  "smali_classes5/com/waze/NativeManagerBase.smali": {
+    "inputSha256": "870d35be8cf4e1eb784ba99985eafbac2665317505cdfa767e3e504ad107d45f",
+    "outputSha256": "82a573463ea7afbad4f46e4cdb0188e784e6aaeaa19981543d36786079f27f38",
+    "edits": [
+      {
+        "start": 12149,
+        "end": 12149,
+        "replacement": [
+          "\n",
+          ".method protected final isMoto2ConnectedJNI()Z\n",
+          "    .locals 1\n",
+          "    invoke-static {}, LMoto2Waze;->isBeelineConnected()Z\n",
+          "    move-result v0\n",
+          "    return v0\n",
+          ".end method\n"
+        ]
+      }
+    ]
+  },
+  "smali_classes5/com/waze/WazeAppService.smali": {
+    "inputSha256": "abdf0092ac76eb48b8e837eeb87380a16418f0ec5604399acaa2ccd25562fac7",
+    "outputSha256": "ffe2e54c72f4ad742454f039f8e07cbf7634afaa36ce02ecdb434dbad83463bb",
+    "edits": [
+      {
+        "start": 1030,
+        "end": 1030,
+        "replacement": [
+          "    invoke-static {}, LMoto2Waze;->isBeelineConnected()Z\n",
+          "    move-result p0\n",
+          "    if-nez p0, :cond_1\n",
+          "\n"
+        ]
+      }
+    ]
   }
 }

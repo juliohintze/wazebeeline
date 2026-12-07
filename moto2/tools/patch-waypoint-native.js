@@ -39,40 +39,65 @@ const instructions = [
 
 const renew = dispatcher + instructions.length * 4;
 const backgroundTimeout = 0x2e3e3d8;
-const isNavigating = 0x2e08fe8;
 const getBackgroundDelay = 0x2e3e574;
 const prepareBackgroundTimer = 0x2e3e898;
 const scheduleTimer = 0x2c578f0;
+const nativeManagerBridge = 0x2c115b8;
+const callJavaBoolean = 0x3eb0864;
+const checkConnection = renew + 15 * 4;
+const connectionMethod = checkConnection + 10 * 4;
+const connectionSignature = connectionMethod + 20;
+const methodBytes = Buffer.from('isMoto2ConnectedJNI\0');
+const signatureBytes = Buffer.from('()Z\0');
+const adr = (from, to, register) => {
+    const delta = to - from;
+    return 0x10000000 | ((delta & 3) << 29) | (((delta >> 2) & 0x7ffff) << 5) | register;
+};
 
-// Use the same route state and timer scheduler as the native position callback.
-// On expiry, renew only while navigating with a positive configured delay.
+// Reuse the native scheduler, but renew on expiry only with a ready BLE session.
 const timeoutPrologue = library.readUInt32LE(backgroundTimeout);
 if (timeoutPrologue !== 0xd100c3ff) {
     throw new Error('Unexpected background timeout prologue');
 }
 const renewInstructions = [
     0xf81f0ffe,                                      // str x30, [sp, #-16]!
-    branch(renew + 4, isNavigating, 0x94000000),
-    0x36000120,                                      // tbz w0, #0, original timeout
+    branch(renew + 4, checkConnection, 0x94000000),
+    0x36000140,                                      // tbz w0, #0, original timeout
     branch(renew + 12, getBackgroundDelay, 0x94000000),
     0x7100001f,                                      // cmp w0, #0
-    0x540000cd,                                      // b.le original timeout
-    branch(renew + 24, prepareBackgroundTimer, 0x94000000),
+    0x529d4c08,                                      // mov w8, #60000 (fallback delay in ms)
+    0x1a88c000,                                      // csel w0, w0, w8, gt
+    branch(renew + 28, prepareBackgroundTimer, 0x94000000),
     0x52801541,                                      // mov w1, #0xaa (power.cc timer site)
-    branch(renew + 32, scheduleTimer, 0x94000000),
+    branch(renew + 36, scheduleTimer, 0x94000000),
     0xf84107fe,                                      // ldr x30, [sp], #16
     0xd65f03c0,                                      // ret
     0xf84107fe,                                      // original timeout: ldr x30, [sp], #16
     timeoutPrologue,
-    branch(renew + 52, backgroundTimeout + 4),
+    branch(renew + 56, backgroundTimeout + 4),
 ];
-const end = renew + renewInstructions.length * 4;
+const connectionInstructions = [
+    0xf81f0ffe,                                      // str x30, [sp, #-16]!
+    branch(checkConnection + 4, nativeManagerBridge, 0x94000000),
+    0xb40000c0,                                      // cbz x0, return false
+    0xaa1f03e1,                                      // mov x1, xzr (no method ID cache)
+    adr(checkConnection + 16, connectionMethod, 2),
+    adr(checkConnection + 20, connectionSignature, 3),
+    0xf84107fe,                                      // ldr x30, [sp], #16
+    branch(checkConnection + 28, callJavaBoolean),
+    0xf84107fe,                                      // return false: ldr x30, [sp], #16
+    0xd65f03c0,                                      // ret
+];
+const end = connectionSignature + signatureBytes.length;
 if (library.subarray(dispatcher, end).some(byte => byte !== 0)
     || end > Math.ceil(dispatcher / 0x4000) * 0x4000) {
     throw new Error('Native patches do not fit the executable segment padding');
 }
 instructions.forEach((instruction, index) => library.writeUInt32LE(instruction, dispatcher + index * 4));
 renewInstructions.forEach((instruction, index) => library.writeUInt32LE(instruction >>> 0, renew + index * 4));
+connectionInstructions.forEach((instruction, index) => library.writeUInt32LE(instruction >>> 0, checkConnection + index * 4));
+methodBytes.copy(library, connectionMethod);
+signatureBytes.copy(library, connectionSignature);
 library.writeUInt32LE(branch(resumeNavigation, dispatcher), resumeNavigation);
 library.writeUInt32LE(branch(backgroundTimeout, renew), backgroundTimeout);
 library.writeBigUInt64LE(BigInt(end), executable + 32);

@@ -96,7 +96,7 @@ for class in "$scratch/classes"/*.class; do
 done
 "$java" -cp "$(native_path "$d8")" com.android.tools.r8.D8 --lib "$(native_path "$android_jar")" \
     --min-api 33 --output "$(native_path "$scratch/d8")" "${classes[@]}"
-for dex in 6 7; do
+for dex in 5 6 7; do
     "$java" -cp "$(native_path "$apktool_jar")" "$(native_path "$root/tools/AssembleSmali.java")" \
         "$(native_path "$decoded/smali_classes$dex")" "$(native_path "$scratch/classes$dex.dex")"
 done
@@ -124,5 +124,5 @@ for apk in "$scratch/base-unsigned.apk" "$original"/split_config.*.apk; do
     "$java" -jar "$signer" verify --print-certs "$(native_path "$signed")"
 done
 cp -- "$scratch"/signed/*.apk "$out/"
-cp -- "$scratch/d8/classes.dex" "$scratch"/classes{6,7}.dex \
+cp -- "$scratch/d8/classes.dex" "$scratch"/classes{5,6,7}.dex \
     "$scratch/base-unsigned.apk" "$scratch/arm64-unsigned.apk" "$scratch/libwaze-waypoint.so" "$stage/"

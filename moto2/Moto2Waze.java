@@ -39,7 +39,7 @@ public final class Moto2Waze {
         }
     };
     private static Activity owner;
-    private static Moto2Menu controls;
+    private static volatile Moto2Menu controls;
     private static BluetoothDevice selectedDevice;
     private static int attempts;
     private static boolean connecting;
@@ -204,7 +204,8 @@ public final class Moto2Waze {
     }
 
     public static boolean isBeelineConnected() {
-        return controls != null && controls.isReady();
+        Moto2Menu current = controls;
+        return current != null && current.isReady();
     }
 
     public static String connectedBeelineSummary() {

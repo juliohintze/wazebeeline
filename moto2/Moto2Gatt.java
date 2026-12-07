@@ -48,7 +48,7 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
     private BluetoothGatt session;
     private BluetoothGattCharacteristic writer;
     private BluetoothGattCharacteristic batteryLevel;
-    private boolean ready;
+    private volatile boolean ready;
     private boolean writing;
     private boolean batteryReadPending;
     private boolean readingBattery;

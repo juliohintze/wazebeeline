@@ -666,9 +666,13 @@ public final class Moto2Waze {
             }
             lastFixMillis = fixMillis;
             lastSpeed = speed;
+            boolean firstFix = routeFix == null;
             routeFix = position;
             minimapPosition.update(position, SystemClock.elapsedRealtime(), route);
             routeProgressEstimate.update(route, position);
+            if (firstFix) {
+                prefetchBranches();
+            }
         });
     }
 
@@ -677,10 +681,26 @@ public final class Moto2Waze {
     }
 
     private static void updateRouteGeometry(int[] points) {
-        if (!java.util.Arrays.equals(route, points)) {
+        boolean changed = !java.util.Arrays.equals(route, points);
+        if (changed) {
             routeProgressEstimate.reset();
         }
         route = points;
+        if (changed) {
+            prefetchBranches();
+        }
+    }
+
+    private static void prefetchBranches() {
+        if (route == null || !isBeelineConnected()) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        var position = minimapPosition.position(now, route);
+        if (position != null) {
+            var viewport = minimapViewport(position.bearing(), minimapSpeed(currentSpeedMetersPerSecond(now)));
+            branches.prefetch(owner, route, position.latitude(), position.longitude(), now, viewport);
+        }
     }
 
     public static void onRoute(int[] points, Moto2Route.Markers markers, String id, long lengthMeters) {
@@ -855,6 +875,14 @@ public final class Moto2Waze {
         return 0;
     }
 
+    private static long minimapSpeed(float speedMetersPerSecond) {
+        return Math.max(0, Math.min(0xffff_ffffL, Math.round(speedMetersPerSecond * 100.0)));
+    }
+
+    private static Moto2Route.MapViewport minimapViewport(float bearing, long speedCmPerSecond) {
+        return new Moto2Route.MapViewport(Math.floorMod(Math.round(bearing), 360), speedCmPerSecond);
+    }
+
     static java.util.List<byte[]> minimapFrame(java.util.function.BooleanSupplier sendRadarAlert,
             java.util.function.BooleanSupplier sendPoliceAlert, float speedMetersPerSecond) {
         long now = SystemClock.elapsedRealtime();
@@ -872,8 +900,8 @@ public final class Moto2Waze {
             double longitude = position.longitude();
             float routeBearing = position.bearing();
             boolean moving = position.moving();
-            long speedCmPerSecond = Math.max(0, Math.min(0xffff_ffffL, Math.round(speedMetersPerSecond * 100.0)));
-            var viewport = new Moto2Route.MapViewport(Math.floorMod(Math.round(routeBearing), 360), speedCmPerSecond);
+            long speedCmPerSecond = minimapSpeed(speedMetersPerSecond);
+            var viewport = minimapViewport(routeBearing, speedCmPerSecond);
             var visibleBranches = branches.update(owner, route, latitude, longitude, now, viewport);
             frame = Moto2Route.frame(route, routeMarkers, latitude, longitude, routeBearing, speedCmPerSecond,
                     camerasOnRoute, cameraAlert, routeDistanceRemaining, camera -> {

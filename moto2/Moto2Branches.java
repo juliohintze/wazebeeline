@@ -16,13 +16,14 @@ final class Moto2Branches {
     private static final int PREFETCH_RADIUS = 305;
     private static final int SAMPLES = 12;
     private static final int MAX_VISIBLE = 12;
+    private static final int MAX_PENDING = 3;
     private static final int RETRY_MS = 15_000;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<Junction, Result> results = new LinkedHashMap<>();
     private final Moto2RoadTypes roadTypes = new Moto2RoadTypes();
     private List<Junction> junctions = List.of();
     private int[] route;
-    private Batch pending;
+    private final Map<Junction, Batch> pending = new LinkedHashMap<>();
     private long nextQuery;
     private Method nearest;
 
@@ -60,20 +61,34 @@ final class Moto2Branches {
 
     List<int[]> update(Activity owner, int[] points, double latitude, double longitude, long now,
             Moto2Route.MapViewport viewport) {
+        return update(owner, points, latitude, longitude, now, viewport, true);
+    }
+
+    void prefetch(Activity owner, int[] points, double latitude, double longitude, long now,
+            Moto2Route.MapViewport viewport) {
+        update(owner, points, latitude, longitude, now, viewport, false);
+    }
+
+    private List<int[]> update(Activity owner, int[] points, double latitude, double longitude, long now,
+            Moto2Route.MapViewport viewport, boolean collectVisible) {
         if (route != points) {
             if (!Arrays.equals(route, points)) {
                 results.clear();
-                pending = null;
+                pending.clear();
+                nextQuery = 0;
                 junctions = junctions(points);
             }
             route = points;
         }
         Coord position = new Coord((int) Math.round(latitude * 1_000_000),
                 (int) Math.round(longitude * 1_000_000));
-        if (pending != null && now >= pending.deadline) {
-            results.put(pending.junction, new Result(List.of(), now + RETRY_MS));
-            pending = null;
-        }
+        pending.values().removeIf(batch -> {
+            if (now < batch.deadline) {
+                return false;
+            }
+            results.put(batch.junction, new Result(List.of(), now + RETRY_MS));
+            return true;
+        });
         var nearby = new ArrayList<Junction>();
         double eastScale = position.eastScale();
         for (Junction junction : junctions) {
@@ -85,14 +100,13 @@ final class Moto2Branches {
         }
         nearby.sort(java.util.Comparator.comparingDouble(junction -> position.distance(junction.center)));
         var visible = new ArrayList<int[]>();
-        Junction next = null;
+        var candidates = new ArrayList<Junction>();
         for (Junction junction : nearby) {
             Result result = results.get(junction);
-            if ((next == null || result == null && results.containsKey(next))
-                    && (result == null || now >= result.retryAt)) {
-                next = junction;
+            if (!pending.containsKey(junction) && (result == null || now >= result.retryAt)) {
+                candidates.add(junction);
             }
-            if (result != null) {
+            if (collectVisible && result != null) {
                 for (Branch branch : result.branches) {
                     int[] shape = branch.shape;
                     int end = shape.length - 2;
@@ -107,9 +121,19 @@ final class Moto2Branches {
                 }
             }
         }
-        if (owner != null && pending == null && next != null && now >= nextQuery) {
+        if (owner != null && pending.size() < MAX_PENDING && !candidates.isEmpty() && now >= nextQuery) {
+            candidates.sort(java.util.Comparator
+                    .comparing((Junction junction) -> !viewport.contains(
+                            (junction.center.lon - position.lon) * eastScale,
+                            (junction.center.lat - position.lat) * METERS_PER_MICRODEGREE))
+                    .thenComparing(results::containsKey));
             nextQuery = now + 1_000;
-            query(owner, next, now);
+            int slots = Math.min(MAX_PENDING - pending.size(), candidates.size());
+            for (int i = 0; i < slots; i++) {
+                if (!query(owner, candidates.get(i), now)) {
+                    break;
+                }
+            }
         }
         return visible;
     }
@@ -132,7 +156,7 @@ final class Moto2Branches {
         return junctions;
     }
 
-    private void query(Activity owner, Junction junction, long now) {
+    private boolean query(Activity owner, Junction junction, long now) {
         Coord center = junction.center;
         var probes = new ArrayList<Coord>();
         probes.add(center.interpolate(junction.before, Math.min(0.5, 12 / center.distance(junction.before))));
@@ -143,7 +167,7 @@ final class Moto2Branches {
                     center.lon + (int) Math.round(14 * Math.sin(angle) / Math.max(0.001, center.eastScale()))));
         }
         var batch = new Batch(junction, now + 3_000);
-        pending = batch;
+        pending.put(junction, batch);
         try {
             if (nearest == null) {
                 nearest = Class.forName("com.waze.map.Moto2RoadProbeBridge")
@@ -156,14 +180,16 @@ final class Moto2Branches {
                 nearest.invoke(null, owner, probe.lat, probe.lon, callback);
             }
         } catch (ReflectiveOperationException | LinkageError error) {
-            pending = null;
+            pending.remove(junction);
             nextQuery = now + RETRY_MS;
             Log.w("Moto2Branches", "Native road lookup unavailable", error);
+            return false;
         }
+        return true;
     }
 
     private void receive(Batch batch, int index, Coord probe, Object value, long now) {
-        if (batch != pending) {
+        if (pending.get(batch.junction) != batch) {
             return;
         }
         Road road = readRoad(value);
@@ -172,7 +198,7 @@ final class Moto2Branches {
             batch.lines[index] = road;
         }
         if (--batch.remaining == 0) {
-            pending = null;
+            pending.remove(batch.junction);
             List<Branch> branches = branches(batch);
             results.put(batch.junction, new Result(branches,
                     branches.isEmpty() ? now + RETRY_MS : Long.MAX_VALUE));

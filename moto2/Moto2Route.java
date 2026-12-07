@@ -11,10 +11,12 @@ public final class Moto2Route {
     private static final double BRANCH_MIN_ANGLE = Math.toRadians(30);
     private static final double BRANCH_JUNCTION_TOLERANCE_METERS = 0.25;
     private static final double GPS_MATCH_MARGIN_METERS = 10;
+    private static final double OFF_ROUTE_DISTANCE_METERS = 10;
     private static final double MAX_ROUTE_DISTANCE_ERROR_METERS = 100;
     private static final int MAX_POINTS = 32;
     private static final int FINISH = -55;
     private static final int TURN = -54;
+    private static final int OFF_ROUTE_TARGET = -53;
     private static final int POLICE = -51; // Native sad face, encoded as CD FF ... 01.
     private static final int CAMERA = -48;
     private static final int FIRST_STOP = 0x65;
@@ -579,6 +581,14 @@ public final class Moto2Route {
             // Draw the traveled line first so the remaining route can cover it where they overlap.
             addClippedLines(packets, 2, points, split, segment, -1, viewport);
             addClippedLines(packets, 1, points, split, segment + 1, 1, viewport);
+            if (nearest > OFF_ROUTE_DISTANCE_METERS) {
+                // The Moto II draws the dotted connector to this single target.
+                var connector = new ArrayList<Point>();
+                viewport.clip(MapViewport.SCREEN_CENTER, split, connector, false);
+                if (!connector.isEmpty()) {
+                    addPointRecord(packets, OFF_ROUTE_TARGET, connector.get(connector.size() - 1));
+                }
+            }
             double progress = offsets[segment] + points[segment].distanceTo(split);
             for (Police police : policeOnRoute) {
                 addMarker(packets, POLICE,
@@ -704,11 +714,15 @@ public final class Moto2Route {
 
     private static void addMarker(List<byte[]> packets, int type, Point position, MapViewport viewport) {
         if (viewport.contains(position.x, position.y)) {
-            var data = new ByteArrayOutputStream();
-            writeDelta(data, (int) Math.round(position.x));
-            writeDelta(data, (int) Math.round(position.y));
-            addRecord(packets, type, data);
+            addPointRecord(packets, type, position);
         }
+    }
+
+    private static void addPointRecord(List<byte[]> packets, int type, Point position) {
+        var data = new ByteArrayOutputStream();
+        writeDelta(data, (int) Math.round(position.x));
+        writeDelta(data, (int) Math.round(position.y));
+        addRecord(packets, type, data);
     }
 
     static boolean isCameraRecord(byte[] packet) {

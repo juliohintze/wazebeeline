@@ -1,93 +1,93 @@
-# Protocolo BLE do Beeline Moto II
+# Beeline Moto II BLE protocol
 
-Os valores hexadecimais representam o payload da característica GATT, exceto quando identificados como ATT. A marca [NÃO CONFIRMADO] indica interpretações ou comportamentos sem confirmação.
+Hex values represent GATT characteristic payloads unless marked as ATT. [UNCONFIRMED] identifies interpretations or behaviors that have yet to be verified.
 
-## GATT e papéis
+## GATT roles and characteristics
 
-| Lado servidor | UUID | Função |
+| Server | UUID | Function |
 | --- | --- | --- |
-| Moto II | `c5d70001-c45d-4f12-8693-7ef838e96446` | Serviço de navegação proprietário. |
-| Moto II | `c5d70002-c45d-4f12-8693-7ef838e96446` | Escrita Android → Moto II. `WRITE_TYPE_NO_RESPONSE`, ATT Write Command `0x52`. |
-| Moto II | `c5d70003-c45d-4f12-8693-7ef838e96446` | Notificação Moto II → Android, ATT `0x1B`. |
-| Moto II | `00002902-0000-1000-8000-00805f9b34fb` | CCCD da notificação. O Android grava `01 00`. |
-| Android | `00001805-0000-1000-8000-00805f9b34fb` | Current Time Service local. O Moto II é cliente. |
-| Android | `00002a2b-0000-1000-8000-00805f9b34fb` | Current Time, leitura e notificação. |
-| Android | `00002a0f-0000-1000-8000-00805f9b34fb` | Local Time Information, leitura. |
-| Android | `00002902-0000-1000-8000-00805f9b34fb` | CCCD do Current Time, aceita assinatura de notificações. |
+| Moto II | `c5d70001-c45d-4f12-8693-7ef838e96446` | Proprietary navigation service. |
+| Moto II | `c5d70002-c45d-4f12-8693-7ef838e96446` | Android → Moto II write. `WRITE_TYPE_NO_RESPONSE`, ATT Write Command `0x52`. |
+| Moto II | `c5d70003-c45d-4f12-8693-7ef838e96446` | Moto II → Android notification, ATT `0x1B`. |
+| Moto II | `00002902-0000-1000-8000-00805f9b34fb` | Notification CCCD. Android writes `01 00`. |
+| Android | `00001805-0000-1000-8000-00805f9b34fb` | Local Current Time Service. The Moto II acts as the client. |
+| Android | `00002a2b-0000-1000-8000-00805f9b34fb` | Current Time, read and notify. |
+| Android | `00002a0f-0000-1000-8000-00805f9b34fb` | Local Time Information, read. |
+| Android | `00002902-0000-1000-8000-00805f9b34fb` | Current Time CCCD. Accepts notification subscriptions. |
 
-Identifique as características pelo UUID. Handles ATT são locais à tabela GATT da sessão (num log de hora, `0x00A6` era o de Current Time). Não os fixe no app.
+Identify characteristics by UUID. ATT handles are specific to the session's GATT table. In one clock trace, `0x00A6` was the Current Time handle. Resolve handles during discovery.
 
-## Conexão e handshake
+## Connection and handshake
 
-1. **Parear o Moto II.** Descubra o dispositivo via BLE. O Android gerencia o vínculo com `BluetoothDevice.createBond()` quando necessário.
-2. **Conectar.** Disponibilize o Current Time Service local antes de chamar `connectGatt(autoConnect=false, TRANSPORT_LE)`.
-3. Em `STATE_CONNECTED`: `discoverServices()`, obtém serviço, escrita, notificação e CCCD, ativa notificações localmente e grava o descritor.
-4. CCCD gravado com sucesso: cliente pronto para enviar comandos. Não há probe obrigatório antes de navegar. O probe manual escreve `04` e aguarda uma notificação iniciada por `05`.
-5. **Início de viagem:** `28 00 → 0D 05 06 → 16 00 00 00 00 → 24 00`, depois os quadros. Na reconexão: reinscreve notificações, reabre a tela e restaura quadro e pausa, sem repetir o início de viagem.
-6. Uma escrita por vez. `onCharacteristicWrite` libera a fila mesmo com Write Without Response; isso confirma só o processamento local, não o efeito no visor. Registros do minimapa acima de 20 bytes são fragmentados.
+1. **Pair the Moto II.** Discover the device over BLE. Android manages bonding with `BluetoothDevice.createBond()` when needed.
+2. **Connect.** Expose the local Current Time Service before calling `connectGatt(autoConnect=false, TRANSPORT_LE)`.
+3. On `STATE_CONNECTED`, call `discoverServices()`. Look up the service, write and notification characteristics, and CCCD. Enable notifications locally and write the descriptor.
+4. Once the CCCD write succeeds, the client can send navigation commands. The probe is optional. A manual probe writes `04` and waits for a notification beginning with `05`.
+5. **Start a ride.** Send `28 00 → 0D 05 06 → 16 00 00 00 00 → 24 00`, followed by the frames. On reconnection, resubscribe to notifications, reopen the navigation screen, and restore the frame and pause state. The ride initialization sequence runs once per ride.
+6. Send one write at a time. `onCharacteristicWrite` releases the queue even with Write Without Response and confirms local processing only. Fragment minimap records longer than 20 bytes.
 
-Sequência observada no app oficial: `01 → 01 04 03 03 E4`; `04 → 05 4D 00 0F A5`; depois `03`, `02`, respostas `02 00 09 06 02` e `03 63 C1 42 2E`, e escritas `0D 01 01`, `07 07 00`, `28 00`. [NÃO CONFIRMADO] Semântica da sequência do oficial e dos bytes após `05`.
+The official app was observed sending `01 → 01 04 03 03 E4` and `04 → 05 4D 00 0F A5`, followed by `03` and `02`, responses `02 00 09 06 02` and `03 63 C1 42 2E`, and writes `0D 01 01`, `07 07 00`, and `28 00`. [UNCONFIRMED] The meaning of the official app's sequence and of the bytes after `05`.
 
-## Relógio
+## Clock
 
-- `2A2B`: dez bytes. Ano uint16 little-endian, mês, dia, hora, minuto, segundo, dia da semana (segunda = 1), fração em 1/256 s e motivo do ajuste. O Android fornece a hora local do telefone.
-- `2A0F`: dois bytes. Deslocamento padrão do fuso em quartos de hora (int8) e código do horário de verão. `0x80` = fuso desconhecido; `0xFF` = ajuste de verão desconhecido.
-- Exemplo ilustrativo: o Moto II lê `2A2B` e recebe `D0 07 01 01 0C 00 00 06 00 00`, que representa 1º de janeiro de 2000, às 12h, sábado.
+- `2A2B` is ten bytes. The year is a little-endian uint16, followed by month, day, hour, minute, second, day of the week (Monday = 1), fractional seconds in units of 1/256 s, and the adjustment reason. Android provides the phone's local time.
+- `2A0F` is two bytes. It contains the standard time zone offset in quarter-hour units (int8) and the daylight saving time code. `0x80` indicates an unknown time zone, and `0xFF` an unknown daylight saving adjustment.
+- In an illustrative example, the Moto II reads `2A2B` and receives `D0 07 01 01 0C 00 00 06 00 00`, which represents noon on Saturday, January 1, 2000.
 
-## Mensagens de navegação (Android → Moto II)
+## Navigation messages (Android → Moto II)
 
-| Payload | Uso |
+| Payload | Use |
 | --- | --- |
-| `28 00` | Acorda o visor. Enviado ao iniciar, retomar e reconectar, e a cada 120 s durante a rota conectada. |
-| `0D 05 06` | Abre a tela de navegação. |
-| `16 00 00 00 00` | Inicializa a viagem. O aviso de reconexão foi observado com esta inicialização. |
-| `24 00` / `24 02` | Andamento / pausa. Pausa usa antes `1D 06 0A`. Retomada: `28 00 → 24 00 → 1D 05 0A`. |
-| `1B 02` / `1B 00` | Mostra / limpa **Recalculando rota**. |
-| `08 DD DD DD DD` | Distância em metros até o alvo atual, uint32 big-endian. |
-| `0C XX` | Define o nível de bateria do celular exibido no Moto II. `XX` é a porcentagem em um byte (`0x00` a `0x64`). Por exemplo, `0C 4B` indica 75%. Comportamento verificado no Moto II. |
-| `12 HH HH 00 01 00 00 MM MM` | Rumo big-endian em graus, 0 = norte, 90 = leste. `02 2C` em movimento, `00 00` parado. [NÃO CONFIRMADO] Unidade de MM e bytes fixos intermediários. |
-| `13 SS NN` | Etapa atual zero-based e total incluindo destino. `13 00 01` sem paradas. Habilita pular parada no Moto II quando há etapas intermediárias. |
-| `1A PP PP QQ QQ` | Progresso em escala `0000..0FFF`, dois inteiros big-endian. O Waze de teste envia a mesma fração nos dois campos a cada segundo. Por exemplo, `1A 08 00 08 00` representa 50%. `1A FF FF FF FF` limpa o valor quando faltam dados. A exibição do progresso foi validada no visor da Moto II. [NÃO CONFIRMADO] Diferença semântica quando PP e QQ divergem no oficial. |
-| `1C 10 0B 00` / `1C 10 0C 00` | Seta à esquerda / direita. `1C 00 00 00` limpa. `1C 01 01 NN` mostra a saída NN da rotatória. |
-| `1C 10 07 00 [texto:15]` | Mostra texto na tela de navegação. Cada byte é o ASCII de uma letra, até 15 caracteres. `1C 10 07 00` sozinho limpa o texto. Usado no app oficial para anunciar rodovias. |
-| `1C 01 00 01 41 31` / `1C 01 00 02 41 31` | O app oficial envia a indicação de navegação com o texto ASCII **A1** e repete o comando a cada quadro, aproximadamente uma vez por segundo. [NÃO CONFIRMADO] Significado do quarto byte nessas variantes. |
-| `14 [D:4] [X:4] [V:4]` | Atualização durante a navegação (13 bytes). `D` é a distância percorrida em metros e `V` é a velocidade média em cm/s, ambos uint32 big-endian. O app oficial envia aproximadamente uma vez por segundo. |
-| `14 [D:4] [X:4] [V:4] [T:4]` | Resumo final (17 bytes). Acrescenta `T`, duração em segundos, como uint32 big-endian. |
-| `16 FF FF FF FF` | Abre o resumo após `14`. |
-| `23 05 0A 05` e `26 07 FF 00 00 01 00` | Cinco bipes e uma piscada vermelha na aproximação de radar. Escritas separadas. |
-| `23 01 0A 0A` e `26 03 FF FF FF 01 00` | Aviso curto de curva; no segundo nível, quantidade 2 em ambos. [NÃO CONFIRMADO] Unidade da duração do bipe e último campo de cada comando. |
-| `15 [D:4] [X:4]` | Distância total percorrida. Primeiro uint32 big-endian em metros. Segundo campo desconhecido (zeros). Aparece na tela inicial do Moto II. |
-| `1D 0F 0A` / `1D 00 00` | Mostra cachorro / limpa o aviso. |
-| `1E [D:4] [X:4]` | Distância restante da rota em metros, uint32 big-endian. [NÃO CONFIRMADO] Significado de `X`. |
-| `22 [H:1] [M:1]` | Tempo restante em horas e minutos. `22 00 07` indica 7 min. `22 00 FF` limpa o valor conforme o app oficial. A hora de chegada exibida acompanha a hora atual mais o tempo restante. |
-| `25 [V:4]` | Limite de velocidade da via em cm/s, uint32 big-endian. `25 00 00 03 41` indica 30 km/h, `25 00 00 04 57` indica 40 km/h e `25 00 00 06 83` indica 60 km/h. |
+| `28 00` | Wakes the display. Sent on start, resume, and reconnection, and every 120 s while connected during a route. |
+| `0D 05 06` | Opens the navigation screen. |
+| `16 00 00 00 00` | Initializes the ride. The reconnect message was observed when this initialization was sent. |
+| `24 00` / `24 02` | Running / paused. Send `1D 06 0A` before pausing. To resume, send `28 00 → 24 00 → 1D 05 0A`. |
+| `1B 02` / `1B 00` | Shows / clears **Recalculating route**. |
+| `08 DD DD DD DD` | Distance in meters to the current target, as a big-endian uint32. |
+| `0C XX` | Sets the phone battery level shown on the Moto II. `XX` is a one-byte percentage (`0x00` through `0x64`). For example, `0C 4B` indicates 75%. Verified on the Moto II. |
+| `12 HH HH 00 01 00 00 MM MM` | Big-endian heading in degrees, with 0 = north and 90 = east. `02 2C` while moving, `00 00` while stopped. [UNCONFIRMED] The unit of MM and the meaning of the fixed bytes between the fields. |
+| `13 SS NN` | Zero-based current stage and total stage count, including the destination. Use `13 00 01` for routes with no stops. Enables the Moto II to skip the current stop when the route has intermediate stages. |
+| `1A PP PP QQ QQ` | Progress on a `0000..0FFF` scale, as two big-endian integers. The test Waze build sends the same fraction in both fields once a second. For example, `1A 08 00 08 00` represents 50%. `1A FF FF FF FF` clears the value when data is unavailable. The Moto II display was checked for progress updates. [UNCONFIRMED] The distinction between PP and QQ when they differ in the official app. |
+| `1C 10 0B 00` / `1C 10 0C 00` | Left / right arrow. `1C 00 00 00` clears it. `1C 01 01 NN` shows roundabout exit NN. |
+| `1C 10 07 00 [text:15]` | Shows up to 15 ASCII characters on the navigation screen, one per byte. `1C 10 07 00` alone clears the text. The official app uses this to announce highways. |
+| `1C 01 00 01 41 31` / `1C 01 00 02 41 31` | The official app sends a navigation indication with the ASCII text **A1** and repeats the command with each frame, about once a second. [UNCONFIRMED] The meaning of the fourth byte in these variants. |
+| `14 [D:4] [X:4] [V:4]` | Navigation update (13 bytes). `D` is distance traveled in meters and `V` is average speed in cm/s, both big-endian uint32 values. The official app sends this about once a second. |
+| `14 [D:4] [X:4] [V:4] [T:4]` | Final summary (17 bytes). Adds `T`, the duration in seconds, as a big-endian uint32. |
+| `16 FF FF FF FF` | Opens the summary after `14`. |
+| `23 05 0A 05` and `26 07 FF 00 00 01 00` | Five beeps and one red flash when approaching a speed camera. Send as separate writes. |
+| `23 01 0A 0A` and `26 03 FF FF FF 01 00` | Short turn alert. The second alert level uses a count of 2 in both commands. [UNCONFIRMED] The beep duration unit and the final field of each command. |
+| `15 [D:4] [X:4]` | Total distance traveled. The first field is a big-endian uint32 in meters. The second field is unknown (zeros). Shows on the Moto II home screen. |
+| `1D 0F 0A` / `1D 00 00` | Shows the dog icon / clears the alert. |
+| `1E [D:4] [X:4]` | Remaining route distance in meters, as a big-endian uint32. [UNCONFIRMED] The meaning of `X`. |
+| `22 [H:1] [M:1]` | Remaining time in hours and minutes. `22 00 07` indicates 7 min. The official app uses `22 00 FF` to clear the value. The displayed arrival time is the current time plus the remaining time. |
+| `25 [V:4]` | Road speed limit in cm/s, as a big-endian uint32. `25 00 00 03 41` indicates 30 km/h, `25 00 00 04 57` indicates 40 km/h, and `25 00 00 06 83` indicates 60 km/h. |
 
-A distância restante, o tempo restante e o limite de velocidade foram verificados no Moto II. O app oficial repetiu `25` aproximadamente uma vez por segundo, inclusive quando o limite permanecia igual.
+Remaining distance, remaining time, and speed limit were verified on the Moto II. The official app repeated `25` about once a second, even when the speed limit stayed the same.
 
-Um quadro observado do app oficial foi `14 00 00 01 67 00 00 00 00 00 00 02 18`, com 359 m percorridos e velocidade média de 536 cm/s (19,3 km/h). [NÃO CONFIRMADO] Significado de `X` nas duas versões do `14`. Foram observados valores iguais a zero e diferentes de zero nesse campo.
+One observed frame from the official app was `14 00 00 01 67 00 00 00 00 00 00 02 18`, showing 359 m traveled and an average speed of 536 cm/s (19.3 km/h). [UNCONFIRMED] The meaning of `X` in both versions of `14`. Both zero and nonzero values have been observed in this field.
 
-## Minimapa (campos com codificação protobuf)
+## Minimap (protobuf-encoded fields)
 
-- `1F 00 18 0A` abre o quadro e `1F 20 08 01` aplica. Entre eles, `1F 10` introduz um registro. Em `08 <tipo> 12 <len> <dados>`, `08` é a tag do campo 1 (varint) e `12` a do campo 2 (delimitado por comprimento). Em `18 0A`, `18` é a tag do campo 3 (varint), valor 10. [NÃO CONFIRMADO] Nome e significado desse campo, e o esquema .proto completo.
-- O tipo é varint e pode ocupar mais de um byte. Os tipos identificados incluem `01` para linha adiante, `02` para linha percorrida, `03` para ramais, `65..6D` para paradas 1–9, `C9 FF FF FF FF FF FF FF FF 01` para bandeira, `CA FF FF FF FF FF FF FF FF 01` para curva e `D0 FF FF FF FF FF FF FF FF 01` para radar.
-- Os dados são pares X/Y em metros relativos ao cursor (X positivo = leste, Y positivo = norte). Cada registro começa com a origem anterior (0,0). Cada delta recebe ZigZag `(d << 1) xor (d >> 31)` e varint de base 128. O comprimento indica os bytes, antes dos pares.
-- Exemplo observado: `1F 10 08 01 12 08 A7 04 E9 01 0C 0C 19 1A`. Tipo 1, 8 bytes, deltas (-276,-117), (+6,+6), (-13,+13). Posições acumuladas: (-276,-117), (-270,-111), (-283,-98).
-- Registro acima de 20 bytes: tira o prefixo `1F 10`, divide em trechos de até 18 bytes e prefixa o primeiro com `1F 11`, os intermediários com `1F 12` e o último com `1F 13`. O quadro fecha depois de enviar os registros.
+- `1F 00 18 0A` opens a frame and `1F 20 08 01` applies it. Between them, `1F 10` introduces a record. In `08 <type> 12 <len> <data>`, `08` is the tag for field 1 (varint) and `12` the tag for field 2 (length-delimited). In `18 0A`, `18` is the tag for field 3 (varint), with value 10. [UNCONFIRMED] The name and meaning of that field and the full .proto schema.
+- The type is a varint and may take more than one byte. Identified types include `01` for the route ahead, `02` for the traveled route, `03` for side roads, `65..6D` for stops 1–9, `C9 FF FF FF FF FF FF FF FF 01` for the flag, `CA FF FF FF FF FF FF FF FF 01` for a turn, and `D0 FF FF FF FF FF FF FF FF 01` for a speed camera.
+- The data consists of X/Y pairs in meters relative to the cursor (positive X = east, positive Y = north). Each record starts with the previous position set to the origin (0,0). Encode each delta using ZigZag `(d << 1) xor (d >> 31)` and a base-128 varint. The byte length precedes the pairs.
+- In the observed record `1F 10 08 01 12 08 A7 04 E9 01 0C 0C 19 1A`, the type is 1 and the data is 8 bytes. The deltas are (-276,-117), (+6,+6), and (-13,+13), giving cumulative positions of (-276,-117), (-270,-111), and (-283,-98).
+- For records longer than 20 bytes, remove the `1F 10` prefix and split the remainder into chunks of up to 18 bytes. Prefix the first chunk with `1F 11`, intermediate chunks with `1F 12`, and the last chunk with `1F 13`. Close the frame after sending the records.
 
-## Notificações (Moto II → Android)
+## Notifications (Moto II → Android)
 
-Direção importa: um `04` sozinho é o probe (Android → Moto II). Mensagens que começam com `04` nesta tabela são notificações (Moto II → Android). Os opcodes ATT (`0x52`, `0x12`, `0x1B`) são separados do primeiro byte do payload.
+Interpret the payload according to its direction. A standalone `04` is the Android → Moto II probe. The messages starting with `04` in this table are Moto II → Android notifications. ATT opcodes (`0x52`, `0x12`, `0x1B`) are separate from the first payload byte.
 
-| Payload | Uso |
+| Payload | Use |
 | --- | --- |
-| `05 4D 00 0F A5` | Exemplo de resposta ao probe `04`. |
-| `04 04 00` | Finalizar viagem. |
-| `04 08 00` / `04 07 00` | Pausar / retomar. |
-| `04 0A 01` | Pular a parada atual. |
-| `04 05 05 06 02` | Evento do botão direito durante a navegação. |
-| `04 05 05 06 08` | Evento do botão esquerdo durante a navegação. |
-| `04 03 05 06`, `04 05 01 01 08`, `04 09 06 00` | Exemplos de interação capturados. [NÃO CONFIRMADO] Semântica completa. |
-| `0B 02` / `0B 03` | Coincidiram com aparecer / sumir o ícone circular associado a rumo. [NÃO CONFIRMADO] Causa exata, incluindo sensores inerciais. |
-| `0B 01`, `0B 04`, `09 01 …` | Observados. [NÃO CONFIRMADO] Campos e condições. |
+| `05 4D 00 0F A5` | Example response to probe `04`. |
+| `04 04 00` | End the ride. |
+| `04 08 00` / `04 07 00` | Pause / resume. |
+| `04 0A 01` | Skip the current stop. |
+| `04 05 05 06 02` | Right button event during navigation. |
+| `04 05 05 06 08` | Left button event during navigation. |
+| `04 03 05 06`, `04 05 01 01 08`, `04 09 06 00` | Captured interaction examples. [UNCONFIRMED] Their full meaning. |
+| `0B 02` / `0B 03` | Coincided with the circular heading icon appearing / disappearing. [UNCONFIRMED] The exact cause, including whether inertial sensors are involved. |
+| `0B 01`, `0B 04`, `09 01 …` | Observed. [UNCONFIRMED] The fields and triggering conditions. |
 
-A rotação física do Moto II altera a orientação do minimapa. [NÃO CONFIRMADO] Catálogo completo de setas e ícones, semântica de `28 01`, `24 01`, marcador `C8…` e todos os opcodes do app oficial.
+Rotating the Moto II physically changes the minimap orientation. [UNCONFIRMED] The complete catalog of arrows and icons, the meaning of `28 01`, `24 01`, and marker `C8…`, and the full set of official app opcodes.

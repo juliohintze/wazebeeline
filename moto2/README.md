@@ -1,11 +1,15 @@
-# Build local da integração Moto II
+# Building the Moto II integration locally
 
-Use Bash, Python 3, Node.js, Apktool 3.0.3, JDK 17 ou superior e Android SDK com uma plataforma instalada e os Build Tools. No Windows, use o Git Bash. Configure `JAVA_HOME` e `ANDROID_HOME` e disponibilize Python e Node.js no PATH. Se necessário, defina `PYTHON` com o caminho do interpretador e `APKTOOL_JAR` com o caminho do JAR do Apktool.
+Use Bash, Python 3, Node.js, Apktool 3.0.3, JDK 17 or later, and the Android SDK with an installed platform and Build Tools. On Windows, use Git Bash. Set `JAVA_HOME` and `ANDROID_HOME`, and add Python and Node.js to your `PATH`. If needed, set `PYTHON` to your interpreter path and `APKTOOL_JAR` to the Apktool JAR path.
 
-Coloque o APK base original do Waze 5.28.5.0 em `waze-apks/waze.apk` ou `waze-apks/base.apk`, junto com os splits do conjunto original. O APK base precisa ter o SHA-256 `1f750512e91edc28e0eccd9ee939068369aa9e397298296c7bc05687856ac094`.
+Place the original Waze 5.28.5.0 base APK at `waze-apks/waze.apk` or `waze-apks/base.apk`, alongside the splits from the same release. The base APK must have SHA-256 digest `1f750512e91edc28e0eccd9ee939068369aa9e397298296c7bc05687856ac094`.
 
-Na raiz do projeto, rode `bash moto2/build-test-apks.sh`. Os APKs assinados ficam em `moto2/test-apks/`. Guarde a chave local em `moto2/build/moto2-test.p12` se quiser manter a mesma assinatura.
+From the repository root, run `bash moto2/build-test-apks.sh`. The signed APKs go to `moto2/test-apks/`. Keep the local key at `moto2/build/moto2-test.p12` if you want to reuse the same signature.
 
-Para experimentar no smali, decodifique o APK original com `apktool d -r --no-assets -o <pasta> waze-apks/waze.apk` e rode `python moto2/patch-waze.py <pasta>`. O script confere o SHA-256 dos arquivos antes e depois das edições previstas. Nos patches, os intervalos usam índices de linha iniciados em zero, com o fim exclusivo. Nas substituições, um número referencia uma linha do smali original gerado localmente.
+To experiment with smali, decode the original APK with `apktool d -r --no-assets -o <folder> waze-apks/waze.apk` and run `python moto2/patch-waze.py <folder>`. The script verifies the SHA-256 digests before and after applying the specified edits. Patch ranges use zero-based line indices with an exclusive end. Within a replacement, a number refers to a line in the original smali generated locally.
 
-O build padrão recria o smali em uma pasta temporária. Para incluir uma mudança de forma permanente, edite o código da integração ou os patches. Mantenha os APKs, o smali decompilado, os diffs locais e a chave de assinatura fora do repositório público.
+The standard build regenerates smali in a temporary directory. To make a change permanent, edit the integration code or the patches. Keep APKs, decompiled smali, local diffs, and the signing key out of the public repository.
+
+## Translations
+
+The `locales/` directory contains one JSON catalog per language. Use the language code as the filename, such as `pt.json`. Add new keys to `en.json` and every other catalog. The build fails if a catalog is missing an English key or if a display string does not fit in 15 printable ASCII bytes. It emits one warning per extra key. English is also the fallback language.

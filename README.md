@@ -1,65 +1,66 @@
-# Waze com Beeline Moto II
+# Waze with Beeline Moto II
 
-Este projeto integra o **Beeline Moto II** ao Waze para Android por Bluetooth Low Energy (BLE). Você fornece o APK original do Waze, aplica os patches no computador e instala a versão modificada no celular. A integração roda dentro do próprio Waze e envia ao Moto II as instruções de navegação, o minimapa, os alertas e os locais salvos.
+This project integrates the **Beeline Moto II** with Waze for Android over Bluetooth Low Energy (BLE). Supply the original Waze APK, apply the patches on your computer, and install the modified version on your phone. The integration runs inside Waze and sends navigation instructions, a minimap, alerts, and saved places to the Moto II.
 
-É um projeto experimental e independente, sem vínculo com o Waze ou a Beeline. **O ChatGPT foi usado intensivamente para escrever o código**, incluindo grande parte da integração em Java, dos patches em smali e dos scripts de build.
+This is an independent, experimental project with no affiliation with Waze or Beeline. **ChatGPT was used extensively to write the code**, including much of the Java integration, the smali patches, and the build scripts.
 
-## Funcionalidades
+## Features
 
-| Área | O que foi integrado |
+| Area | Integration |
 | --- | --- |
-| Bluetooth e configurações | Página **Beeline** nas configurações do Waze para parear, conectar e desconectar. Opções de conexão automática e de exibição do limite de velocidade. Exibe bateria, versão de hardware e firmware do Moto II quando disponíveis. |
-| Navegação | Setas, saídas de rotatória, distância até a próxima manobra, tempo e distância restantes, progresso da rota e limite de velocidade. O visor é mantido ativo durante a navegação e volta à rota quando a conexão é restabelecida. |
-| Minimapa | Traçado percorrido e restante, orientação pelo rumo, ramais e marcadores de curvas, paradas, chegada, radares e ocorrências policiais. O renderizador pode estimar a posição ao longo da rota entre leituras de GPS. |
-| Alertas | Bipes e sinalização por LED nas aproximações de curvas e radares. Ocorrências de polícia fornecidas pelo Waze aparecem com um ícone no minimapa e podem acionar bipes e uma sequência de LED azul e vermelho. |
-| Viagem | Distância percorrida e velocidade média durante a rota. O resumo final acrescenta a duração. A integração também envia a quilometragem acumulada para a tela inicial do Moto II. |
-| Comandos pelo Moto II | Encerrar a navegação do Waze, pular a parada atual e escolher destinos ou paradas pelos menus do aparelho. |
-| Relógio e bateria | Sincroniza a hora local do Android e envia ao visor o nível de bateria do celular. Lê a bateria do Moto II quando o aparelho disponibiliza o serviço BLE correspondente. |
-| Diagnóstico | Registro de pacotes BLE no Logcat, histórico de renderização do minimapa em JSON, captura manual pelo botão do Moto II e envio de pacotes BLE brutos por ADB. |
+| Bluetooth and settings | A **Beeline** page in Waze settings lets you pair, connect, and disconnect the device. It offers options for automatic connection and displaying the speed limit. It also shows the Moto II battery level and hardware and firmware versions when available. |
+| Navigation | Turn arrows, roundabout exits, distance to the next maneuver, remaining time and distance, route progress, and speed limits. The display stays active during navigation and returns to the route after reconnection. |
+| Minimap | Traveled and remaining route segments, heading-up orientation, side roads, and markers for turns, stops, arrival, speed cameras, and police reports. The renderer can estimate your position along the route between GPS readings. |
+| Alerts | Beeps and LED signals when approaching turns and speed cameras. Waze police reports appear as minimap icons and can trigger beeps and a red and blue LED sequence. |
+| Ride | Distance traveled and average speed during the route. The final summary also shows the duration. The integration sends cumulative distance to the Moto II home screen. |
+| Moto II controls | End Waze navigation, skip the current stop, and choose destinations or stops from the device menus. |
+| Clock and battery | Syncs Android's local time and sends the phone's battery level to the display. Reads the Moto II battery level when the device exposes the corresponding BLE service. |
+| Diagnostics | BLE packet logging in Logcat, minimap render history in JSON, manual capture using a Moto II button, and raw BLE writes over ADB. |
 
-### Busca e locais salvos
+### Search and saved places
 
-Durante a navegação, **segure o botão esquerdo** do Moto II para abrir o **menu de busca**. O menu oferece **Postos**, **Estacionamentos** e **Locais salvos**. Use os botões esquerdo e direito para alternar entre categorias ou resultados. Confirme o resultado segurando o botão esquerdo para adicioná-lo como parada. Se a rota já tiver uma parada, o visor pede confirmação antes de trocá-la. Confirme segurando novamente o botão esquerdo.
-Para sair do menu, não pressione nada por alguns segundos.
+During navigation, **hold the left button** on the Moto II to open the **search menu**. It offers **Fuel stations**, **Parking**, and **Saved places**. Use the left and right buttons to move between categories or results. Hold the left button to confirm a result and add it as a stop. If the route already has a stop, the display asks you to confirm the replacement. Hold the left button again to confirm.
 
-A **tela integrada de locais salvos** do Moto II é um fluxo separado. A integração sincroniza a lista do Waze com o aparelho quando detecta firmware a partir da versão **4.3**. Escolher um destino nessa tela solicita ao Waze que inicie a rota.
+To leave the menu, wait a few seconds without pressing a button.
 
-## Build e instalação
+The Moto II also has a **built-in saved places screen**. The integration syncs the Waze list to the device when it detects firmware version **4.3** or later. Selecting a destination on that screen asks Waze to start the route.
 
-### 1. Prepare o ambiente
+## Build and installation
 
-- Baixe ou clone este repositório e abra um terminal na raiz.
-- Tenha **Bash** (Git Bash no Windows), **Python 3**, **Node.js**, **JDK 17 ou mais recente** e o JAR do **Apktool 3.0.3**.
-- Instale o **Android SDK** com uma plataforma que contenha `android.jar`, **Build Tools 36.0.0** (versão usada na validação) e **Platform Tools** para usar o `adb`.
-- Configure `JAVA_HOME` e `ANDROID_HOME` apontando para o JDK e o SDK. Deixe Python, Node.js e ADB no `PATH`. Se o script não encontrar o Apktool, defina `APKTOOL_JAR` com o caminho do arquivo. Use `PYTHON` para indicar outro interpretador se necessário.
-- Use um celular **Android 13 ou mais recente**, com arquitetura **ARM64**, e um **Beeline Moto II**.
+### 1. Set up your environment
 
-### 2. Forneça os APKs originais
+- Download or clone this repository and open a terminal at its root.
+- Install **Bash** (Git Bash on Windows), **Python 3**, **Node.js**, **JDK 17 or later**, and the **Apktool 3.0.3** JAR.
+- Install the **Android SDK** with a platform containing `android.jar`, **Build Tools 36.0.0** (the version used for validation), and **Platform Tools** for `adb`.
+- Set `JAVA_HOME` and `ANDROID_HOME` to your JDK and SDK locations. Add Python, Node.js, and ADB to your `PATH`. If the script cannot find Apktool, set `APKTOOL_JAR` to the JAR path. Set `PYTHON` if you need to use a different interpreter.
+- Use an **ARM64** phone running **Android 13 or later** and a **Beeline Moto II**.
 
-Crie a pasta `waze-apks/` na raiz e coloque nela os arquivos do mesmo conjunto do **Waze 5.28.5.0**. O projeto distribui os patches e o código da integração. Os APKs são insumos locais.
+### 2. Supply the original APKs
+
+Create `waze-apks/` at the repository root and add the files from the same **Waze 5.28.5.0** release. This project provides the patches and integration code. Supply the APKs locally.
 
 ```text
 waze-apks/
-├── waze.apk                       (ou base.apk)
+├── waze.apk                       (or base.apk)
 ├── split_config.arm64_v8a.apk
 ├── split_config.en.apk
 ├── split_config.pt.apk
 └── split_config.xxhdpi.apk
 ```
 
-O SHA-256 do APK base compatível é `1f750512e91edc28e0eccd9ee939068369aa9e397298296c7bc05687856ac094`. O build valida esse hash, e o patch nativo também valida a biblioteca do split ARM64. Os patches dependem dessa versão específica do Waze.
+The compatible base APK has SHA-256 digest `1f750512e91edc28e0eccd9ee939068369aa9e397298296c7bc05687856ac094`. The build checks this digest, and the native patch also verifies the library in the ARM64 split. The patches depend on this specific Waze version.
 
-### 3. Gere os APKs assinados
+### 3. Build the signed APKs
 
 ```bash
 bash moto2/build-test-apks.sh
 ```
 
-O script já automatiza a decodificação, a aplicação dos patches, a compilação do Java, a remontagem dos DEX, o patch do split ARM64, o alinhamento e a assinatura. As saídas ficam em `moto2/test-apks/`. Guarde a chave `moto2/build/moto2-test.p12` para instalar builds futuros como atualizações com a mesma assinatura.
+The script decodes the APK, applies the patches, compiles the Java code, reassembles the DEX files, patches the ARM64 split, and aligns and signs the APKs. The output goes to `moto2/test-apks/`. Keep the `moto2/build/moto2-test.p12` signing key so you can install future builds as updates with the same signature.
 
-### 4. Instale e abra o Waze
+### 4. Install and open Waze
 
-Ative a depuração USB, conecte o celular e autorize o computador. Na raiz do projeto, verifique a conexão e instale os splits juntos:
+Enable USB debugging, connect your phone, and authorize the computer. From the repository root, check the connection and install the splits together.
 
 ```bash
 adb devices
@@ -71,35 +72,35 @@ adb install-multiple -r \
   moto2/test-apks/split_config.xxhdpi.apk
 ```
 
-A versão modificada usa o mesmo identificador `com.waze` do app oficial e uma assinatura local. Se o Android informar conflito de assinatura, será preciso desinstalar a versão instalada antes da primeira instalação desse build. A desinstalação pode apagar os dados locais do app. As atualizações assinadas com a mesma chave podem usar o comando acima para preservar os dados.
+The modified build uses the official app's `com.waze` package ID and a local signing key. If Android reports a signature mismatch, uninstall the existing app before installing this build for the first time. Uninstalling may erase local app data. For updates signed with the same key, the command above preserves app data.
 
-Abra o Waze, vá a **Configurações → Beeline → Parear dispositivo**, autorize o acesso ao Bluetooth e selecione a Moto II com ela em modo de pareamento. Se o aparelho já estiver pareado, toque nele na página **Beeline** para conectar. Inicie uma rota para ver as instruções no visor.
+Open Waze and go to **Settings → Beeline → Pair device**. Grant Bluetooth access, put the Moto II in pairing mode, and select it. If the device is already paired, tap it on the **Beeline** page to connect. Start a route to see instructions on the display.
 
-## Diagnóstico
+## Diagnostics
 
-Para acompanhar os pacotes enviados e recebidos pelo Bluetooth, use:
+Use Logcat to monitor Bluetooth packets sent and received by the app.
 
 ```bash
 adb logcat -v threadtime Moto2Ble:I Moto2Render:I Moto2Radar:I Moto2Police:I '*:S'
 ```
 
-- **Histórico automático.** Durante uma navegação com a Moto II conectada e posição GPS disponível, o app guarda até 50 quadros recentes do minimapa em `moto2-render`.
-- **Captura manual.** Durante a navegação, com o menu de busca fechado, dê **um toque no botão direito** da Moto II (evento BLE `04 05 05 06 02`). O app salva até 20 quadros recentes da rota em `moto2-debug` e mostra **Registro salvo** no visor após a gravação.
-- **Envio bruto por ADB.** Com o Waze aberto e a Moto II conectada, passe de 1 a 20 bytes no parâmetro `hex`. O app envia os bytes em uma única escrita BLE, na ordem fornecida. O exemplo abaixo envia `26 03 00 FF 00 03 00` para acionar três piscadas verdes.
+- **Automatic history.** During navigation with the Moto II connected and a GPS position available, the app keeps up to 50 recent minimap frames in `moto2-render`.
+- **Manual capture.** During navigation with the search menu closed, **press the right button once** (BLE event `04 05 05 06 02`). The app saves up to 20 recent route frames in `moto2-debug` and shows **Capture saved** on the display when the write finishes.
+- **Raw BLE writes over ADB.** With Waze open and the Moto II connected, pass 1 to 20 bytes in the `hex` parameter. The app sends the bytes in the supplied order in a single BLE write. The example below sends `26 03 00 FF 00 03 00` to flash the green LED three times.
 
 ```bash
 adb shell am broadcast --receiver-foreground -a com.waze.moto2.SEND_BLE -p com.waze --es hex 260300FF000300
 ```
 
-`queued` indica que o app aceitou o pacote. Procure a linha `TX` correspondente no Logcat para conferir os bytes enviados.
+`queued` means the app accepted the packet. Check the corresponding `TX` line in Logcat to see the bytes sent.
 
-Para copiar os registros, use destinos locais novos a cada coleta:
+Use fresh local destination directories each time you copy the logs.
 
 ```bash
 adb pull /sdcard/Android/data/com.waze/files/moto2-render ./moto2-render-coleta
 adb pull /sdcard/Android/data/com.waze/files/moto2-debug ./moto2-debug-coleta
 ```
 
-Os JSONs podem conter coordenadas, traçado, horários e pacotes BLE. Revise os arquivos antes de compartilhá-los. Mantenha os APKs, o smali decompilado, as capturas e a chave de assinatura fora do Git.
+The JSON files may include coordinates, route geometry, timestamps, and BLE packets. Review them before sharing. Keep APKs, decompiled smali, captures, and the signing key out of Git.
 
-Para mais detalhes, consulte o [protocolo BLE](docs/protocolo-moto2.md) e as [notas de build e edição de smali](moto2/README.md).
+For more details, see the [BLE protocol](docs/protocolo-moto2.md) and the [build and smali editing notes](moto2/README.md).

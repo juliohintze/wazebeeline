@@ -13,6 +13,7 @@ import android.location.Location;
 import android.os.Build;
 import android.os.SystemClock;
 import android.widget.Toast;
+import com.waze.moto2.Moto2ConnectionService;
 import java.util.ArrayList;
 import java.util.Optional;
 
@@ -20,9 +21,28 @@ import java.util.Optional;
 public final class Moto2Waze {
     static final int PERMISSION_REQUEST = 0x4d32;
     private static final long RETRY_DELAY_MS = 5_000;
+    private static final long MAX_RECONNECT_DELAY_MS = 60_000;
     private static final String SEND_BLE_ACTION = "com.waze.moto2.SEND_BLE";
-    private static final BroadcastReceiver sendBleReceiver = new BroadcastReceiver() {
+    private static final String START_SAVED_ROUTE_ACTION = "com.waze.moto2.START_SAVED_ROUTE";
+    private static final int DIAGNOSTIC_DESTINATION_INDEX = 2;
+    private static final int MAX_DIAGNOSTIC_ROUTE_DELAY_MS = 60_000;
+    private static final BroadcastReceiver diagnosticReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            if (START_SAVED_ROUTE_ACTION.equals(intent.getAction())) {
+                int delayMs = intent.getIntExtra("delay_ms", 0);
+                if (delayMs < 0 || delayMs > MAX_DIAGNOSTIC_ROUTE_DELAY_MS) {
+                    setResult(Activity.RESULT_CANCELED, "delay_ms must be between 0 and 60000", null);
+                    return;
+                }
+                setResult(Activity.RESULT_OK, "saved route index " + DIAGNOSTIC_DESTINATION_INDEX
+                        + " queued with delay_ms=" + delayMs, null);
+                // Finish broadcast delivery before entering the navigation flow.
+                main.postDelayed(() -> {
+                    Moto2StopSearch.loadSavedPlaces(places -> main.post(() ->
+                            Moto2StopSearch.startSavedPlaceRoute(places, DIAGNOSTIC_DESTINATION_INDEX)));
+                }, delayMs);
+                return;
+            }
             String hex = intent.getStringExtra("hex");
             if (hex == null || !hex.matches("\\s*(?:[0-9A-Fa-f]{2}\\s*){1,20}")) {
                 setResult(Activity.RESULT_CANCELED, "provide 1 to 20 hex bytes in hex", null);
@@ -39,17 +59,42 @@ public final class Moto2Waze {
         }
     };
     private static Activity owner;
+    private static Context application;
     private static volatile Moto2Menu controls;
     private static BluetoothDevice selectedDevice;
     private static int attempts;
     private static boolean connecting;
     private static boolean automaticAttempt;
     private static boolean autoConnectPaused;
+    private static long reconnectDelayMs = RETRY_DELAY_MS;
     private static final java.util.WeakHashMap<Runnable, Boolean> beelineObservers = new java.util.WeakHashMap<>();
     private static final Runnable retry = Moto2Waze::attemptConnection;
     private static final Runnable autoRetry = Moto2Waze::attemptAutoConnection;
     private static final BroadcastReceiver bluetoothReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(intent.getAction())) {
+                int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
+                if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF) {
+                    closeControls();
+                    main.removeCallbacks(retry);
+                    connecting = false;
+                    updateDisconnectedService();
+                    beelineChanged();
+                } else if (state == BluetoothAdapter.STATE_ON) {
+                    reconnectDelayMs = RETRY_DELAY_MS;
+                }
+            } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(intent.getAction())
+                    && selectedDevice != null && selectedDevice.equals(
+                            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class))
+                    && intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
+                            == BluetoothDevice.BOND_NONE) {
+                main.removeCallbacks(retry);
+                closeControls();
+                selectedDevice = null;
+                connecting = false;
+                stopConnectionService();
+                beelineChanged();
+            }
             scheduleAutoConnection();
         }
     };
@@ -106,6 +151,7 @@ public final class Moto2Waze {
             totalMeters += savedTotalMeters;
         }
         if (owner == activity) {
+            startConnectionService();
             scheduleAutoConnection();
             return;
         }
@@ -113,11 +159,17 @@ public final class Moto2Waze {
             detach(owner);
         }
         owner = activity;
-        activity.registerReceiver(sendBleReceiver, new IntentFilter(SEND_BLE_ACTION),
-                Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
-        var bluetoothActions = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
-        bluetoothActions.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
-        activity.registerReceiver(bluetoothReceiver, bluetoothActions, Context.RECEIVER_EXPORTED);
+        if (application == null) {
+            application = activity.getApplicationContext();
+            var diagnosticActions = new IntentFilter(SEND_BLE_ACTION);
+            diagnosticActions.addAction(START_SAVED_ROUTE_ACTION);
+            application.registerReceiver(diagnosticReceiver, diagnosticActions,
+                    Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
+            var bluetoothActions = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+            bluetoothActions.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+            application.registerReceiver(bluetoothReceiver, bluetoothActions, Context.RECEIVER_EXPORTED);
+        }
+        startConnectionService();
         scheduleAutoConnection();
     }
 
@@ -208,6 +260,10 @@ public final class Moto2Waze {
         return current != null && current.isReady();
     }
 
+    public static boolean shouldKeepWazeAlive() {
+        return isBeelineConnected() || Moto2ConnectionService.isActive();
+    }
+
     public static String connectedBeelineSummary() {
         if (!isBeelineConnected()) {
             return null;
@@ -241,6 +297,7 @@ public final class Moto2Waze {
             autoConnectPaused = true;
             main.removeCallbacks(autoRetry);
             closeControls();
+            stopConnectionService();
             beelineChanged();
             owner.onBackPressed();
         });
@@ -334,17 +391,27 @@ public final class Moto2Waze {
     static void autoConnectChanged() {
         main.post(() -> {
             autoConnectPaused = false;
+            if (!isBeelineConnected() && Moto2ConnectionService.isActive()
+                    && !Moto2Settings.read(application, Moto2Settings.AUTO_CONNECT)) {
+                closeControls();
+                connecting = false;
+                stopConnectionService();
+                beelineChanged();
+            }
             scheduleAutoConnection();
         });
     }
 
     private static ArrayList<BluetoothDevice> autoConnectDevices() {
-        if (owner == null || autoConnectPaused || connecting || bondReceiver != null
+        if ((owner == null && !Moto2ConnectionService.isActive()) || autoConnectPaused || connecting || bondReceiver != null
                 || (controls != null && controls.isReady())
-                || !Moto2Settings.read(owner, Moto2Settings.AUTO_CONNECT)) {
+                || !Moto2Settings.read(application, Moto2Settings.AUTO_CONNECT)) {
             return new ArrayList<>();
         }
-        var devices = pairedDevices(owner);
+        var devices = pairedDevices(application);
+        if (Moto2ConnectionService.isActive() && selectedDevice != null) {
+            devices.removeIf(device -> !selectedDevice.equals(device));
+        }
         devices.sort(java.util.Comparator.comparing(BluetoothDevice::getAddress));
         return devices;
     }
@@ -353,7 +420,7 @@ public final class Moto2Waze {
         if (autoConnectDevices().isEmpty()) {
             main.removeCallbacks(autoRetry);
         } else if (!main.hasCallbacks(autoRetry)) {
-            main.postDelayed(autoRetry, RETRY_DELAY_MS);
+            main.postDelayed(autoRetry, Moto2ConnectionService.isActive() ? reconnectDelayMs : RETRY_DELAY_MS);
         }
     }
 
@@ -382,7 +449,9 @@ public final class Moto2Waze {
     private static void attemptConnection() {
         closeControls();
         attempts--;
-        controls = new Moto2Menu(owner, selectedDevice, !automaticAttempt, Moto2Waze::connectionChanged);
+        boolean waitForDevice = automaticAttempt && Moto2ConnectionService.isActive();
+        controls = new Moto2Menu(application, selectedDevice, !automaticAttempt, waitForDevice,
+                Moto2Waze::connectionChanged);
         applyNavigationState();
         try {
             controls.connect();
@@ -390,9 +459,10 @@ public final class Moto2Waze {
             attempts = 0;
             connecting = false;
             closeControls();
+            updateDisconnectedService();
             beelineChanged();
             if (!automaticAttempt) {
-                Toast.makeText(owner, Moto2Strings.Text.CONNECT_PERMISSION.get(), Toast.LENGTH_LONG).show();
+                Toast.makeText(application, Moto2Strings.Text.CONNECT_PERMISSION.get(), Toast.LENGTH_LONG).show();
             }
             scheduleAutoConnection();
         }
@@ -404,16 +474,20 @@ public final class Moto2Waze {
         }
         if (controls.isReady()) {
             attempts = 0;
+            reconnectDelayMs = RETRY_DELAY_MS;
+            startConnectionService();
+            Moto2ConnectionService.updateNotification(application, Moto2Strings.Text.CONNECTED_DEVICE.get());
         } else if (attempts > 0) {
             main.removeCallbacks(retry);
-            long delay = Moto2Settings.read(owner, Moto2Settings.AUTO_CONNECT) ? RETRY_DELAY_MS : 1_000;
+            long delay = Moto2Settings.read(application, Moto2Settings.AUTO_CONNECT) ? RETRY_DELAY_MS : 1_000;
             main.postDelayed(retry, delay);
             return;
         } else {
             if (connecting && !automaticAttempt) {
-                Toast.makeText(owner, Moto2Strings.Text.CONNECT_FAILED.get(), Toast.LENGTH_LONG).show();
+                Toast.makeText(application, Moto2Strings.Text.CONNECT_FAILED.get(), Toast.LENGTH_LONG).show();
             }
             closeControls();
+            updateDisconnectedService();
         }
         connecting = false;
         beelineChanged();
@@ -428,22 +502,62 @@ public final class Moto2Waze {
         }
     }
 
+    private static void startConnectionService() {
+        if (owner != null && !Moto2ConnectionService.isActive() && isBeelineConnected()) {
+            try {
+                Moto2ConnectionService.start(owner, Moto2Strings.Text.CONNECTED_DEVICE.get(),
+                        Moto2Waze::isBeelineConnected, Moto2Waze::connectionServiceStopped);
+            } catch (IllegalStateException | SecurityException error) {
+                // Android can disallow service starts after the activity has gone into the background.
+                android.util.Log.w("Moto2Ble", "Could not start Moto II foreground service", error);
+            }
+        }
+    }
+
+    private static void stopConnectionService() {
+        if (Moto2ConnectionService.isActive()) {
+            application.stopService(new Intent(application, Moto2ConnectionService.class));
+        }
+    }
+
+    private static void updateDisconnectedService() {
+        if (Moto2ConnectionService.isActive()) {
+            if (!autoConnectPaused && selectedDevice != null
+                    && hasPermission(application, Manifest.permission.BLUETOOTH_CONNECT)
+                    && Moto2Settings.read(application, Moto2Settings.AUTO_CONNECT)) {
+                Moto2ConnectionService.updateNotification(application, Moto2Strings.Text.WAITING_FOR_MOTO2.get());
+                reconnectDelayMs = Math.min(MAX_RECONNECT_DELAY_MS, reconnectDelayMs * 2);
+            } else {
+                stopConnectionService();
+            }
+        }
+    }
+
+    private static void connectionServiceStopped() {
+        if (owner == null) {
+            main.removeCallbacks(autoRetry);
+            main.removeCallbacks(retry);
+            closeControls();
+            connecting = false;
+            selectedDevice = null;
+        }
+    }
+
     public static void detach(Activity activity) {
         if (activity != owner) {
             return;
         }
-        activity.unregisterReceiver(sendBleReceiver);
-        activity.unregisterReceiver(bluetoothReceiver);
-        main.removeCallbacks(retry);
-        attempts = 0;
-        connecting = false;
         clearBondReceiver();
-        closeControls();
-        selectedDevice = null;
+        if (!Moto2ConnectionService.isActive()) {
+            main.removeCallbacks(retry);
+            attempts = 0;
+            connecting = false;
+            closeControls();
+            selectedDevice = null;
+        }
         owner = null;
-        autoConnectPaused = false;
         beelineChanged();
-        main.removeCallbacks(autoRetry);
+        scheduleAutoConnection();
     }
 
     public static void onInstruction(Enum<?> turn, int meters, Integer exit) {

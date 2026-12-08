@@ -91,9 +91,9 @@ done
 "$javac" -encoding UTF-8 --release 17 -classpath "$(native_path "$android_jar")" \
     -d "$(native_path "$scratch/classes")" "${sources[@]}"
 classes=()
-for class in "$scratch/classes"/*.class; do
+while IFS= read -r -d '' class; do
     classes+=("$(native_path "$class")")
-done
+done < <(find "$scratch/classes" -type f -name '*.class' -print0)
 "$java" -cp "$(native_path "$d8")" com.android.tools.r8.D8 --lib "$(native_path "$android_jar")" \
     --min-api 33 --output "$(native_path "$scratch/d8")" "${classes[@]}"
 for dex in 5 6 7; do

@@ -26,6 +26,7 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
     private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
     private final Context context;
     private final BluetoothDevice device;
+    private final boolean waitForDevice;
     private final Runnable stateChanged;
     private final Runnable stopNavigation;
     private final Runnable removeWaypoint;
@@ -68,11 +69,12 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
     String hardwareVersion() { return hardwareVersion; }
     String firmwareVersion() { return firmwareVersion; }
 
-    public Moto2Gatt(Context context, BluetoothDevice device, Runnable stateChanged,
+    public Moto2Gatt(Context context, BluetoothDevice device, boolean waitForDevice, Runnable stateChanged,
             Runnable stopNavigation, Runnable removeWaypoint, Runnable nextSearchItem,
             Runnable previousSearchItem, Runnable confirmSearchItem) {
         this.context = context.getApplicationContext();
         this.device = device;
+        this.waitForDevice = waitForDevice;
         this.stateChanged = stateChanged;
         this.stopNavigation = stopNavigation;
         this.removeWaypoint = removeWaypoint;
@@ -131,7 +133,11 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
                 }
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     try {
-                        session = device.connectGatt(context, false, Moto2Gatt.this, BluetoothDevice.TRANSPORT_LE);
+                        session = device.connectGatt(context, waitForDevice, Moto2Gatt.this, BluetoothDevice.TRANSPORT_LE);
+                        if (session != null && waitForDevice) {
+                            // Android waits for the bonded device. Time out only once GATT connects.
+                            main.removeCallbacks(timeout);
+                        }
                     } catch (SecurityException ignored) {
                         // Bluetooth permission can change after the clock service was opened.
                     }
@@ -246,8 +252,12 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
             }
             if (status != BluetoothGatt.GATT_SUCCESS || state == BluetoothProfile.STATE_DISCONNECTED) {
                 disconnect();
-            } else if (state == BluetoothProfile.STATE_CONNECTED && !gatt.discoverServices()) {
-                disconnect();
+            } else if (state == BluetoothProfile.STATE_CONNECTED) {
+                main.removeCallbacks(timeout);
+                main.postDelayed(timeout, 20_000);
+                if (!gatt.discoverServices()) {
+                    disconnect();
+                }
             }
         });
     }
@@ -345,17 +355,6 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
                 main.postDelayed(savedPlacesUpdate, SAVED_PLACES_REFRESH_MS);
             }
         }));
-    }
-
-    private void startSavedPlaceRoute(int index) {
-        if (index >= availableDestinations.size()) {
-            Log.w(COMMAND_LOG, "Saved destination index unavailable: " + index);
-            return;
-        }
-        Moto2StopSearch.Stop destination = availableDestinations.get(index);
-        Log.i(COMMAND_LOG, "Requesting route to saved destination index " + index);
-        Moto2StopSearch.startSavedPlaceRoute(destination, started ->
-                Log.i(COMMAND_LOG, "Saved destination route index " + index + " started=" + started));
     }
 
     private void requestDeviceBattery() {
@@ -483,7 +482,8 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
                         confirmSearchItem.run();
                     } else if (value.length == 5 && value[0] == 0x04
                             && value[1] == 0x0b && value[2] == 0x02) {
-                        startSavedPlaceRoute(((value[3] & 0xff) << 8) | (value[4] & 0xff));
+                        int index = ((value[3] & 0xff) << 8) | (value[4] & 0xff);
+                        Moto2StopSearch.startSavedPlaceRoute(availableDestinations, index);
                     } else if (value.length == 3 && value[0] == 0x04) {
                         if (value[1] == 0x04 && value[2] == 0x00) {
                             stopNavigation.run();

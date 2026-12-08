@@ -52,10 +52,10 @@ public final class Moto2Menu implements AutoCloseable {
         refreshDisplay();
     };
 
-    public Moto2Menu(Context context, BluetoothDevice device, boolean clearPreviousRideOnConnect,
+    public Moto2Menu(Context context, BluetoothDevice device, boolean clearPreviousRideOnConnect, boolean waitForDevice,
             Runnable stateChanged) {
         this.context = context.getApplicationContext();
-        gatt = new Moto2Gatt(context, device, () -> {
+        gatt = new Moto2Gatt(context, device, waitForDevice, () -> {
             if (!isReady()) {
                 displayGeneration++;
                 main.removeCallbacks(clearCaptureSaved);

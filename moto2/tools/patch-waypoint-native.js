@@ -54,7 +54,7 @@ const adr = (from, to, register) => {
     return 0x10000000 | ((delta & 3) << 29) | (((delta >> 2) & 0x7ffff) << 5) | register;
 };
 
-// Reuse the native scheduler, but renew on expiry only with a ready BLE session.
+// Reuse the native scheduler while the Moto II session or its reconnect service is active.
 const timeoutPrologue = library.readUInt32LE(backgroundTimeout);
 if (timeoutPrologue !== 0xd100c3ff) {
     throw new Error('Unexpected background timeout prologue');

@@ -3,6 +3,7 @@
 import argparse
 from copy import copy
 from pathlib import Path
+import runpy
 from shutil import copyfileobj
 import subprocess
 from zipfile import ZIP_STORED, ZipFile
@@ -33,7 +34,12 @@ def main():
     native_patch = Path(__file__).with_name("patch-waypoint-native.js")
     subprocess.run(["node", str(native_patch), str(library)], check=True)
     rewrite_apk(args.arm64, stage / "arm64-unsigned.apk", {library_entry: library})
+    manifest = stage / "AndroidManifest.xml"
+    add_service = runpy.run_path(str(Path(__file__).with_name("patch-manifest.py")))["add_connection_service"]
+    with ZipFile(args.base) as source:
+        manifest.write_bytes(add_service(source.read("AndroidManifest.xml")))
     rewrite_apk(args.base, stage / "base-unsigned.apk", {
+        "AndroidManifest.xml": manifest,
         "classes5.dex": stage / "classes5.dex",
         "classes6.dex": stage / "classes6.dex",
         "classes7.dex": stage / "classes7.dex",

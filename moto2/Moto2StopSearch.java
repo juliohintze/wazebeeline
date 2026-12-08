@@ -167,8 +167,18 @@ final class Moto2StopSearch {
         navigate(stop, true, complete);
     }
 
-    static void startSavedPlaceRoute(Stop stop, Consumer<Boolean> complete) {
-        navigate(stop, false, complete);
+    static void startSavedPlaceRoute(List<Stop> places, int index) {
+        if (places == null) {
+            Log.w("Moto2Ble", "Could not load saved destination index " + index);
+            return;
+        }
+        if (index >= places.size()) {
+            Log.w("Moto2Ble", "Saved destination index unavailable: " + index);
+            return;
+        }
+        Log.i("Moto2Ble", "Requesting route to saved destination index " + index);
+        navigate(places.get(index), false, started ->
+                Log.i("Moto2Ble", "Saved destination route index " + index + " started=" + started));
     }
 
     private static void navigate(Stop stop, boolean waypoint, Consumer<Boolean> complete) {

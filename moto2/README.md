@@ -10,6 +10,27 @@ To experiment with smali, decode the original APK with `apktool d -r --no-assets
 
 The standard build regenerates smali in a temporary directory. To make a change permanent, edit the integration code or the patches. Keep APKs, decompiled smali, local diffs, and the signing key out of the public repository.
 
+## Keep an active Moto II connection after closing Waze
+
+Connect the Moto II while Waze is open. The Moto II notification indicates that the connected-device service is active. You can remove Waze from Recents or lock the phone. With automatic connection enabled, the service waits for the last connected Moto II to return and reconnects without reopening Waze. The Disconnect action stops the service in addition to disconnecting the Moto II.
+
+## Start a saved route over ADB
+
+Open the patched Waze once to register its diagnostic receiver. You can then send the following command with Waze in the background. It selects index 2 (the third saved place in the order sent to the Moto II) and uses the same navigation request as the device. A Bluetooth connection is optional for this test.
+
+```sh
+adb shell am broadcast -a com.waze.moto2.START_SAVED_ROUTE -p com.waze
+adb logcat -v time -s Moto2Ble Moto2Radar
+```
+
+The broadcast result confirms queuing. The existing `Moto2Ble` and `Moto2Radar` logs show when navigation starts and when a full route arrives.
+
+To run the request after the broadcast receiver has finished, pass an optional delay in milliseconds (0 to 60000). Waze must still be running when the delay elapses.
+
+```sh
+adb shell am broadcast -a com.waze.moto2.START_SAVED_ROUTE -p com.waze --ei delay_ms 15000
+```
+
 ## Translations
 
 The `locales/` directory contains one JSON catalog per language. Use the language code as the filename, such as `pt.json`. Add new keys to `en.json` and every other catalog. The build fails if a catalog is missing an English key or if a display string does not fit in 15 printable ASCII bytes. It emits one warning per extra key. English is also the fallback language.

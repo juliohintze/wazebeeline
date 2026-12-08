@@ -29,6 +29,7 @@
   "PAIR_DEVICE": "Pair device",
   "CONNECTING": "Connecting...",
   "CONNECTED_DEVICE": "Connected device",
+  "WAITING_FOR_MOTO2": "Waiting for Moto II",
   "HARDWARE_VERSION": "Hardware version",
   "FIRMWARE_VERSION": "Firmware version",
   "UNAVAILABLE": "Unavailable",

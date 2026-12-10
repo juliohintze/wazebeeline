@@ -6,8 +6,8 @@ import java.util.List;
 public final class Moto2Route {
     private static final double METERS_PER_DEGREE = 111_195;
     private static final int POLICE_ALERT_DISTANCE_METERS = 300;
-    private static final double BRANCH_HALF_WIDTH_METERS = 3;
-    private static final double BRANCH_DRAW_LENGTH_METERS = 30;
+    private static final double BRANCH_HALF_WIDTH_METERS = 4;
+    private static final double BRANCH_DRAW_LENGTH_METERS = 40;
     private static final double BRANCH_MIN_ANGLE = Math.toRadians(30);
     private static final double BRANCH_JUNCTION_TOLERANCE_METERS = 0.25;
     private static final double GPS_MATCH_MARGIN_METERS = 10;

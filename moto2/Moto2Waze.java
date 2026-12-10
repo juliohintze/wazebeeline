@@ -138,6 +138,7 @@ public final class Moto2Waze {
     private static java.util.List<Moto2Route.Police> policeOnRoute = java.util.List.of();
     private static final java.util.Set<Moto2Route.Police> alertedPolice = new java.util.HashSet<>();
     private static Location routeFix;
+    private static long lastWazeFixMillis = -1;
     private static final Moto2Branches branches = new Moto2Branches();
     private static final Moto2MinimapPosition minimapPosition = new Moto2MinimapPosition();
     private static final android.os.Handler main =
@@ -250,6 +251,7 @@ public final class Moto2Waze {
     }
 
     static void beelineChanged() {
+        updateConnectionGps();
         for (Runnable observer : new ArrayList<>(beelineObservers.keySet())) {
             if (observer != null) {
                 observer.run();
@@ -520,15 +522,25 @@ public final class Moto2Waze {
     }
 
     private static void startConnectionService() {
-        if (owner != null && !Moto2ConnectionService.isActive() && connectionServiceStatus() != null) {
+        if (owner != null && Moto2ConnectionService.needsStart(owner) && connectionServiceStatus() != null) {
             try {
                 Moto2ConnectionService.start(owner, Moto2Waze::connectionServiceStatus,
-                        Moto2Waze::scheduleAutoConnection, Moto2Waze::connectionServiceStopped);
+                        Moto2Waze::connectionServiceStarted, Moto2Waze::connectionServiceStopped);
             } catch (IllegalStateException | SecurityException error) {
                 // Android can disallow service starts after the activity has gone into the background.
                 android.util.Log.w("Moto2Ble", "Could not start Moto II foreground service", error);
             }
         }
+    }
+
+    private static void connectionServiceStarted() {
+        updateConnectionGps();
+        scheduleAutoConnection();
+    }
+
+    private static void updateConnectionGps() {
+        Moto2ConnectionService.updateGps(tripStartMillis >= 0 && isBeelineConnected(),
+                fix -> submitLocation(fix, true));
     }
 
     private static void stopConnectionService() {
@@ -727,6 +739,7 @@ public final class Moto2Waze {
             }
         }
         applyNavigationState();
+        updateConnectionGps();
     }
 
     public static void onSpeedLimit(int allowedSpeed, boolean metric) {
@@ -781,6 +794,10 @@ public final class Moto2Waze {
     }
 
     public static void onLocation(Location fix) {
+        submitLocation(fix, false);
+    }
+
+    private static void submitLocation(Location fix, boolean fallback) {
         if (fix == null || !(Math.abs(fix.getLatitude()) <= 90)
                 || !(Math.abs(fix.getLongitude()) <= 180)) {
             return;
@@ -789,6 +806,15 @@ public final class Moto2Waze {
         float speed = fix.hasSpeed() ? fix.getSpeed() : Float.NaN;
         Location position = new Location(fix);
         main.post(() -> {
+            if (fallback) {
+                // Prefer Waze fixes whenever its location listener is delivering them.
+                if (tripStartMillis < 0 || fixMillis < tripStartMillis || !isBeelineConnected()
+                        || !Moto2ConnectionService.isActive() || fixMillis - lastWazeFixMillis <= 3_000) {
+                    return;
+                }
+            } else {
+                lastWazeFixMillis = Math.max(lastWazeFixMillis, fixMillis);
+            }
             if (routeFix != null && position.getElapsedRealtimeNanos() <= routeFix.getElapsedRealtimeNanos()) {
                 return;
             }
@@ -841,7 +867,7 @@ public final class Moto2Waze {
         var position = minimapPosition.position(now, route);
         if (position != null) {
             var viewport = minimapViewport(position.bearing(), minimapSpeed(currentSpeedMetersPerSecond(now)));
-            branches.prefetch(owner, route, position.latitude(), position.longitude(), now, viewport);
+            branches.prefetch(application, route, position.latitude(), position.longitude(), now, viewport);
         }
     }
 
@@ -1044,7 +1070,7 @@ public final class Moto2Waze {
             boolean moving = position.moving();
             long speedCmPerSecond = minimapSpeed(speedMetersPerSecond);
             var viewport = minimapViewport(routeBearing, speedCmPerSecond);
-            var visibleBranches = branches.update(owner, route, latitude, longitude, now, viewport);
+            var visibleBranches = branches.update(application, route, latitude, longitude, now, viewport);
             frame = Moto2Route.frame(route, routeMarkers, latitude, longitude, routeBearing, speedCmPerSecond,
                     camerasOnRoute, cameraAlert, routeDistanceRemaining, camera -> {
                         if (!minimapPosition.isEstimating()

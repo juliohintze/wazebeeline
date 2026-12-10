@@ -1,13 +1,20 @@
 package com.waze.moto2;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.os.IBinder;
+import android.os.Looper;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** Keeps the active Moto II session in the Waze process when its task is removed. */
@@ -15,9 +22,47 @@ public final class Moto2ConnectionService extends Service {
     private static final String CHANNEL = "moto2_connection";
     private static final int NOTIFICATION_ID = 0x4d32;
     private static volatile boolean active;
+    private static Moto2ConnectionService instance;
     private static Supplier<String> status;
     private static Runnable started;
     private static Runnable stopped;
+    private boolean locationEnabled;
+    private LocationListener gpsListener;
+
+    public static boolean needsStart(Context context) {
+        return !active || (!instance.locationEnabled && hasLocationPermission(context));
+    }
+
+    private static boolean hasLocationPermission(Context context) {
+        return context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public static void updateGps(boolean navigating, Consumer<Location> onLocation) {
+        var service = instance;
+        if (service == null) {
+            return;
+        }
+        if (!navigating) {
+            service.stopGps();
+        } else if (service.locationEnabled && service.gpsListener == null) {
+            LocationListener listener = onLocation::accept;
+            try {
+                service.getSystemService(LocationManager.class).requestLocationUpdates(
+                        LocationManager.GPS_PROVIDER, 1000, 0, listener, Looper.getMainLooper());
+                service.gpsListener = listener;
+            } catch (SecurityException | IllegalArgumentException error) {
+                android.util.Log.w("Moto2Ble", "Could not subscribe to Moto II GPS", error);
+            }
+        }
+    }
+
+    private void stopGps() {
+        if (gpsListener != null) {
+            getSystemService(LocationManager.class).removeUpdates(gpsListener);
+            gpsListener = null;
+        }
+    }
 
     public static void start(Context context, Supplier<String> currentStatus, Runnable onStarted, Runnable onStopped) {
         status = currentStatus;
@@ -50,8 +95,19 @@ public final class Moto2ConnectionService extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(CHANNEL, "Moto II", NotificationManager.IMPORTANCE_LOW));
         try {
-            startForeground(NOTIFICATION_ID, notification(this, label),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+            int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
+            if (label != null && hasLocationPermission(this)) {
+                try {
+                    startForeground(NOTIFICATION_ID, notification(this, label),
+                            type | ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+                    locationEnabled = true;
+                } catch (SecurityException error) {
+                    android.util.Log.w("Moto2Ble", "Could not enable Moto II foreground location", error);
+                }
+            }
+            if (!locationEnabled) {
+                startForeground(NOTIFICATION_ID, notification(this, label), type);
+            }
         } catch (SecurityException error) {
             android.util.Log.w("Moto2Ble", "Lost permission to run Moto II foreground service", error);
             stopSelf(startId);
@@ -60,6 +116,7 @@ public final class Moto2ConnectionService extends Service {
         if (label == null) {
             stopSelf(startId);
         } else {
+            instance = this;
             active = true;
             started.run();
         }
@@ -68,6 +125,8 @@ public final class Moto2ConnectionService extends Service {
 
     @Override public void onDestroy() {
         active = false;
+        instance = null;
+        stopGps();
         if (stopped != null) {
             stopped.run();
         }

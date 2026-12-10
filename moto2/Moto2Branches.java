@@ -1,4 +1,4 @@
-import android.app.Activity;
+import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -59,17 +59,17 @@ final class Moto2Branches {
         }
     }
 
-    List<int[]> update(Activity owner, int[] points, double latitude, double longitude, long now,
+    List<int[]> update(Context context, int[] points, double latitude, double longitude, long now,
             Moto2Route.MapViewport viewport) {
-        return update(owner, points, latitude, longitude, now, viewport, true);
+        return update(context, points, latitude, longitude, now, viewport, true);
     }
 
-    void prefetch(Activity owner, int[] points, double latitude, double longitude, long now,
+    void prefetch(Context context, int[] points, double latitude, double longitude, long now,
             Moto2Route.MapViewport viewport) {
-        update(owner, points, latitude, longitude, now, viewport, false);
+        update(context, points, latitude, longitude, now, viewport, false);
     }
 
-    private List<int[]> update(Activity owner, int[] points, double latitude, double longitude, long now,
+    private List<int[]> update(Context context, int[] points, double latitude, double longitude, long now,
             Moto2Route.MapViewport viewport, boolean collectVisible) {
         if (route != points) {
             if (!Arrays.equals(route, points)) {
@@ -115,13 +115,13 @@ final class Moto2Branches {
                                     (shape[0] - position.lat) * METERS_PER_MICRODEGREE,
                                     (shape[end + 1] - position.lon) * eastScale,
                                     (shape[end] - position.lat) * METERS_PER_MICRODEGREE)
-                            && !roadTypes.isPrivateOrParking(owner, branch.key, now)) {
+                            && !roadTypes.isPrivateOrParking(context, branch.key, now)) {
                         visible.add(shape);
                     }
                 }
             }
         }
-        if (owner != null && pending.size() < MAX_PENDING && !candidates.isEmpty() && now >= nextQuery) {
+        if (pending.size() < MAX_PENDING && !candidates.isEmpty() && now >= nextQuery) {
             candidates.sort(java.util.Comparator
                     .comparing((Junction junction) -> !viewport.contains(
                             (junction.center.lon - position.lon) * eastScale,
@@ -130,7 +130,7 @@ final class Moto2Branches {
             nextQuery = now + 1_000;
             int slots = Math.min(MAX_PENDING - pending.size(), candidates.size());
             for (int i = 0; i < slots; i++) {
-                if (!query(owner, candidates.get(i), now)) {
+                if (!query(candidates.get(i), now)) {
                     break;
                 }
             }
@@ -156,7 +156,7 @@ final class Moto2Branches {
         return junctions;
     }
 
-    private boolean query(Activity owner, Junction junction, long now) {
+    private boolean query(Junction junction, long now) {
         Coord center = junction.center;
         var probes = new ArrayList<Coord>();
         probes.add(center.interpolate(junction.before, Math.min(0.5, 12 / center.distance(junction.before))));
@@ -171,13 +171,13 @@ final class Moto2Branches {
         try {
             if (nearest == null) {
                 nearest = Class.forName("com.waze.map.Moto2RoadProbeBridge")
-                        .getMethod("nearest", Activity.class, int.class, int.class, Consumer.class);
+                        .getMethod("nearest", int.class, int.class, Consumer.class);
             }
             for (int i = 0; i < probes.size(); i++) {
                 int index = i;
                 Coord probe = probes.get(i);
                 Consumer<Object> callback = value -> main.post(() -> receive(batch, index, probe, value, now));
-                nearest.invoke(null, owner, probe.lat, probe.lon, callback);
+                nearest.invoke(null, probe.lat, probe.lon, callback);
             }
         } catch (ReflectiveOperationException | LinkageError error) {
             pending.remove(junction);

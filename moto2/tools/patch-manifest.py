@@ -58,7 +58,7 @@ def add_connection_service(manifest):
         ("name", STRING, service_class),
         ("exported", BOOLEAN, 0),
         ("stopWithTask", BOOLEAN, 0),
-        ("foregroundServiceType", INTEGER_HEX, 0x10),
+        ("foregroundServiceType", INTEGER_HEX, 0x18),  # connectedDevice | location
     ])
     chunks = [pool]
     application_start = application_end = False

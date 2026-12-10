@@ -8,20 +8,22 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.IBinder;
-import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /** Keeps the active Moto II session in the Waze process when its task is removed. */
 public final class Moto2ConnectionService extends Service {
     private static final String CHANNEL = "moto2_connection";
     private static final int NOTIFICATION_ID = 0x4d32;
     private static volatile boolean active;
-    private static BooleanSupplier connected;
+    private static Supplier<String> status;
+    private static Runnable started;
     private static Runnable stopped;
 
-    public static void start(Context context, String label, BooleanSupplier isConnected, Runnable onStopped) {
-        connected = isConnected;
+    public static void start(Context context, Supplier<String> currentStatus, Runnable onStarted, Runnable onStopped) {
+        status = currentStatus;
+        started = onStarted;
         stopped = onStopped;
-        context.startForegroundService(new Intent(context, Moto2ConnectionService.class).putExtra("label", label));
+        context.startForegroundService(new Intent(context, Moto2ConnectionService.class));
     }
 
     public static boolean isActive() {
@@ -44,15 +46,23 @@ public final class Moto2ConnectionService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (connected == null || !connected.getAsBoolean()) {
+        String label = status == null ? null : status.get();
+        getSystemService(NotificationManager.class).createNotificationChannel(
+                new NotificationChannel(CHANNEL, "Moto II", NotificationManager.IMPORTANCE_LOW));
+        try {
+            startForeground(NOTIFICATION_ID, notification(this, label),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+        } catch (SecurityException error) {
+            android.util.Log.w("Moto2Ble", "Lost permission to run Moto II foreground service", error);
             stopSelf(startId);
             return START_NOT_STICKY;
         }
-        getSystemService(NotificationManager.class).createNotificationChannel(
-                new NotificationChannel(CHANNEL, "Moto II", NotificationManager.IMPORTANCE_LOW));
-        startForeground(NOTIFICATION_ID, notification(this, intent.getStringExtra("label")),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-        active = true;
+        if (label == null) {
+            stopSelf(startId);
+        } else {
+            active = true;
+            started.run();
+        }
         return START_NOT_STICKY;
     }
 

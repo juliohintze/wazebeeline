@@ -64,6 +64,7 @@ public final class Moto2Waze {
     private static BluetoothDevice selectedDevice;
     private static int attempts;
     private static boolean connecting;
+    private static BluetoothDevice lastConnectedDevice;
     private static boolean automaticAttempt;
     private static boolean autoConnectPaused;
     private static long reconnectDelayMs = RETRY_DELAY_MS;
@@ -82,6 +83,7 @@ public final class Moto2Waze {
                     beelineChanged();
                 } else if (state == BluetoothAdapter.STATE_ON) {
                     reconnectDelayMs = RETRY_DELAY_MS;
+                    startConnectionService();
                 }
             } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(intent.getAction())
                     && selectedDevice != null && selectedDevice.equals(
@@ -398,6 +400,7 @@ public final class Moto2Waze {
                 stopConnectionService();
                 beelineChanged();
             }
+            startConnectionService();
             scheduleAutoConnection();
         });
     }
@@ -409,8 +412,8 @@ public final class Moto2Waze {
             return new ArrayList<>();
         }
         var devices = pairedDevices(application);
-        if (Moto2ConnectionService.isActive() && selectedDevice != null) {
-            devices.removeIf(device -> !selectedDevice.equals(device));
+        if (Moto2ConnectionService.isActive() && devices.contains(lastConnectedDevice)) {
+            devices.removeIf(device -> !lastConnectedDevice.equals(device));
         }
         devices.sort(java.util.Comparator.comparing(BluetoothDevice::getAddress));
         return devices;
@@ -449,7 +452,8 @@ public final class Moto2Waze {
     private static void attemptConnection() {
         closeControls();
         attempts--;
-        boolean waitForDevice = automaticAttempt && Moto2ConnectionService.isActive();
+        boolean waitForDevice = automaticAttempt && Moto2ConnectionService.isActive()
+                && (selectedDevice.equals(lastConnectedDevice) || pairedDevices(application).size() == 1);
         controls = new Moto2Menu(application, selectedDevice, !automaticAttempt, waitForDevice,
                 Moto2Waze::connectionChanged);
         applyNavigationState();
@@ -473,6 +477,7 @@ public final class Moto2Waze {
             return;
         }
         if (controls.isReady()) {
+            lastConnectedDevice = selectedDevice;
             attempts = 0;
             reconnectDelayMs = RETRY_DELAY_MS;
             startConnectionService();
@@ -502,11 +507,23 @@ public final class Moto2Waze {
         }
     }
 
+    private static String connectionServiceStatus() {
+        if (isBeelineConnected()) {
+            return Moto2Strings.Text.CONNECTED_DEVICE.get();
+        }
+        if (application != null && !autoConnectPaused
+                && Moto2Settings.read(application, Moto2Settings.AUTO_CONNECT)
+                && !pairedDevices(application).isEmpty()) {
+            return Moto2Strings.Text.WAITING_FOR_MOTO2.get();
+        }
+        return null;
+    }
+
     private static void startConnectionService() {
-        if (owner != null && !Moto2ConnectionService.isActive() && isBeelineConnected()) {
+        if (owner != null && !Moto2ConnectionService.isActive() && connectionServiceStatus() != null) {
             try {
-                Moto2ConnectionService.start(owner, Moto2Strings.Text.CONNECTED_DEVICE.get(),
-                        Moto2Waze::isBeelineConnected, Moto2Waze::connectionServiceStopped);
+                Moto2ConnectionService.start(owner, Moto2Waze::connectionServiceStatus,
+                        Moto2Waze::scheduleAutoConnection, Moto2Waze::connectionServiceStopped);
             } catch (IllegalStateException | SecurityException error) {
                 // Android can disallow service starts after the activity has gone into the background.
                 android.util.Log.w("Moto2Ble", "Could not start Moto II foreground service", error);

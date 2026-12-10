@@ -103,7 +103,10 @@ done
 "$python" "$(native_path "$root/tools/package-apks.py")" \
     "$(native_path "$base")" "$(native_path "$arm64")" "$(native_path "$scratch")"
 
-key=$stage/moto2-test.p12
+key=$root/moto2-test.p12
+if [[ ! -f "$key" && -f "$stage/moto2-test.p12" ]]; then
+    cp -- "$stage/moto2-test.p12" "$key"
+fi
 if [[ ! -f "$key" ]]; then
     "$keytool" -genkeypair -keystore "$(native_path "$key")" -storepass android -alias moto2-test \
         -dname 'CN=Moto II Test' -keyalg RSA -keysize 2048 -validity 3650

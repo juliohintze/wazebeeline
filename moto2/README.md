@@ -4,7 +4,7 @@ Use Bash, Python 3, Node.js, Apktool 3.0.3, JDK 17 or later, and the Android SDK
 
 Place the original Waze 5.28.5.0 base APK at `waze-apks/waze.apk` or `waze-apks/base.apk`, alongside the splits from the same release. The base APK must have SHA-256 digest `1f750512e91edc28e0eccd9ee939068369aa9e397298296c7bc05687856ac094`.
 
-From the repository root, run `bash moto2/build-test-apks.sh`. The signed APKs go to `moto2/test-apks/`. Keep the local key at `moto2/build/moto2-test.p12` if you want to reuse the same signature.
+From the repository root, run `bash moto2/build-test-apks.sh`. The signed APKs go to `moto2/test-apks/`. Keep and reuse the signing key at `moto2/moto2-test.p12` when updating an installation.
 
 To experiment with smali, decode the original APK with `apktool d -r --no-assets -o <folder> waze-apks/waze.apk` and run `python moto2/patch-waze.py <folder>`. The script verifies the SHA-256 digests before and after applying the specified edits. Patch ranges use zero-based line indices with an exclusive end. Within a replacement, a number refers to a line in the original smali generated locally.
 
@@ -12,7 +12,7 @@ The standard build regenerates smali in a temporary directory. To make a change 
 
 ## Keep an active Moto II connection after closing Waze
 
-Connect the Moto II while Waze is open. The Moto II notification indicates that the connected-device service is active. You can remove Waze from Recents or lock the phone. With automatic connection enabled, the service waits for the last connected Moto II to return and reconnects without reopening Waze. The Disconnect action stops the service in addition to disconnecting the Moto II.
+Pair the Moto II and enable automatic connection in Waze. Open Waze with Bluetooth on. The Moto II notification indicates that the connected-device service is active even while the Moto II is off. You can switch apps or lock the phone before turning on the Moto II. If Waze is already navigating, the Moto II opens the current route when it connects. The Disconnect action stops the service in addition to disconnecting the Moto II.
 
 ## Start a saved route over ADB
 

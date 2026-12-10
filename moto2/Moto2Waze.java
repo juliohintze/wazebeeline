@@ -137,7 +137,7 @@ public final class Moto2Waze {
     private static final java.util.Set<Moto2Route.Police> alertedPolice = new java.util.HashSet<>();
     private static Location routeFix;
     private static final Moto2Branches branches = new Moto2Branches();
-    private static Moto2MinimapPosition minimapPosition = new Moto2MinimapPosition();
+    private static final Moto2MinimapPosition minimapPosition = new Moto2MinimapPosition();
     private static final android.os.Handler main =
             new android.os.Handler(android.os.Looper.getMainLooper());
 
@@ -705,8 +705,6 @@ public final class Moto2Waze {
             camerasOnRoute = java.util.List.of();
             policeOnRoute = java.util.List.of();
             alertedPolice.clear();
-            routeFix = null;
-            minimapPosition = new Moto2MinimapPosition();
             if (controls != null) {
                 controls.finishTrip(tripMeters, durationMillis);
             }
@@ -766,10 +764,23 @@ public final class Moto2Waze {
     }
 
     public static void onLocation(Location fix) {
+        if (fix == null || !(Math.abs(fix.getLatitude()) <= 90)
+                || !(Math.abs(fix.getLongitude()) <= 180)) {
+            return;
+        }
         long fixMillis = fix.getElapsedRealtimeNanos() / 1_000_000;
         float speed = fix.hasSpeed() ? fix.getSpeed() : Float.NaN;
         Location position = new Location(fix);
         main.post(() -> {
+            if (routeFix != null && position.getElapsedRealtimeNanos() <= routeFix.getElapsedRealtimeNanos()) {
+                return;
+            }
+            boolean firstFix = routeFix == null;
+            routeFix = position;
+            minimapPosition.update(position, SystemClock.elapsedRealtime(), route);
+            if (firstFix) {
+                prefetchBranches();
+            }
             if (tripStartMillis < 0 || fixMillis < tripStartMillis || fixMillis <= lastFixMillis) {
                 return;
             }
@@ -786,13 +797,7 @@ public final class Moto2Waze {
             }
             lastFixMillis = fixMillis;
             lastSpeed = speed;
-            boolean firstFix = routeFix == null;
-            routeFix = position;
-            minimapPosition.update(position, SystemClock.elapsedRealtime(), route);
             routeProgressEstimate.update(route, position);
-            if (firstFix) {
-                prefetchBranches();
-            }
         });
     }
 

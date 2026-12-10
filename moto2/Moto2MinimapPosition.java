@@ -24,7 +24,9 @@ final class Moto2MinimapPosition {
     private long correctionSince;
 
     void update(Location fix, long now, int[] route) {
-        if (fix.isMock() || accepted == null || accepted.isMock()) {
+        Location previous = candidate == null ? accepted : candidate;
+        if (fix.isMock() || accepted == null || accepted.isMock()
+                || (accurate(fix) && time(fix) - time(previous) >= MAX_FIX_GAP_MILLIS)) {
             movingSince = !fix.isMock() && movingReliably(fix) ? time(fix) : -1;
             latitudeCorrection = longitudeCorrection = 0;
             accept(fix);
@@ -72,6 +74,10 @@ final class Moto2MinimapPosition {
     Position position(long now, int[] route) {
         if (accepted == null) {
             return null;
+        }
+        Location latest = candidate == null ? accepted : candidate;
+        if (now - time(latest) >= MAX_FIX_GAP_MILLIS) {
+            return new Position(accepted.getLatitude(), accepted.getLongitude(), bearing, false);
         }
         if (candidate != null) {
             if (predictionRoute != route) {

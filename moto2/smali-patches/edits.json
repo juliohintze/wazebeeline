@@ -207,8 +207,25 @@
   },
   "smali_classes7/com/waze/settings/cv.smali": {
     "inputSha256": "e96b4de5d8b685a6be8d3ca8cf9e5a225cb04072ad610864f2b116f8cfca0df4",
-    "outputSha256": "86c1e5616011a3afeaa30ee81e3a5a8ad8b1f3c302afe7d491043dfc866fe309",
+    "outputSha256": "c8556b5e74a17f85a422800f0a13feec97b1cbc0df37398f9b6238101ced11a1",
     "edits": [
+      {
+        "start": 1087,
+        "end": 1087,
+        "replacement": [
+          "\n",
+          "    iget-object v1, p0, Lcom/waze/settings/cv;->f:Lcom/waze/settings/tree/g;\n",
+          "    instance-of v1, v1, Lcom/waze/settings/TpmsPage;\n",
+          "    if-nez v1, :tpms_header_spacing\n"
+        ]
+      },
+      {
+        "start": 1271,
+        "end": 1271,
+        "replacement": [
+          "    :tpms_header_spacing\n"
+        ]
+      },
       {
         "start": 1461,
         "end": 1462,

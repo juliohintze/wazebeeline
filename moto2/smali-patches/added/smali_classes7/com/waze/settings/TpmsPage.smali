@@ -21,8 +21,8 @@
     .locals 4
     new-instance v0, Lcom/waze/settings/TpmsPage;
     const-string v1, "tpms"
-    const-string v2, "TPMS"
-    invoke-static {}, LMoto2Settings;->icon()Landroid/graphics/drawable/Drawable;
+    const-string v2, "Spedal TPMS"
+    invoke-static {}, LMoto2Settings;->tpmsIcon()Landroid/graphics/drawable/Drawable;
     move-result-object v3
     invoke-static {v3}, Lcom/waze/settings/tree/a/d;->h(Landroid/graphics/drawable/Drawable;)Lcom/waze/settings/tree/d;
     move-result-object v3

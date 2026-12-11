@@ -154,6 +154,7 @@ public final class Moto2Waze {
             totalMeters += savedTotalMeters;
         }
         if (owner == activity) {
+            Moto2TpmsAlerts.activityResumed(activity);
             startConnectionService();
             scheduleAutoConnection();
             return;
@@ -164,6 +165,7 @@ public final class Moto2Waze {
         owner = activity;
         if (application == null) {
             application = activity.getApplicationContext();
+            Moto2TpmsAlerts.register(activity.getApplication());
             var diagnosticActions = new IntentFilter(SEND_BLE_ACTION);
             diagnosticActions.addAction(START_SAVED_ROUTE_ACTION);
             application.registerReceiver(diagnosticReceiver, diagnosticActions,
@@ -172,12 +174,25 @@ public final class Moto2Waze {
             bluetoothActions.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
             application.registerReceiver(bluetoothReceiver, bluetoothActions, Context.RECEIVER_EXPORTED);
         }
+        Moto2TpmsAlerts.activityResumed(activity);
         startConnectionService();
         scheduleAutoConnection();
     }
 
     public static android.view.View createPairingList(Context context) {
         return new Moto2PairingList(context, owner);
+    }
+
+    public static android.view.View createTpmsContent(Context context, String code, Runnable refresh,
+                                                      Moto2Tpms.Rows rows) {
+        Context current = context;
+        while (current instanceof android.content.ContextWrapper wrapper) {
+            if (current instanceof Activity activity) {
+                return Moto2Tpms.content(context, activity, code, refresh, rows);
+            }
+            current = wrapper.getBaseContext();
+        }
+        return Moto2Tpms.content(context, owner, code, refresh, rows);
     }
 
     static void selectPairingDevice(Activity activity, BluetoothDevice device, Runnable onPaired) {
@@ -252,6 +267,7 @@ public final class Moto2Waze {
 
     static void beelineChanged() {
         updateConnectionGps();
+        refreshTpmsMonitoring();
         for (Runnable observer : new ArrayList<>(beelineObservers.keySet())) {
             if (observer != null) {
                 observer.run();
@@ -262,6 +278,24 @@ public final class Moto2Waze {
     public static boolean isBeelineConnected() {
         Moto2Menu current = controls;
         return current != null && current.isReady();
+    }
+
+    static void refreshTpmsMonitoring() {
+        Moto2Tpms.updateAlertScan(application, isBeelineConnected() || Moto2TpmsAlerts.isForeground());
+    }
+
+    static void sendPressureEmergency(boolean ledOn) {
+        Moto2Menu current = controls;
+        if (current != null) {
+            current.pulsePressureEmergency(ledOn);
+        }
+    }
+
+    static void clearPressureEmergency() {
+        Moto2Menu current = controls;
+        if (current != null) {
+            current.clearPressureEmergency();
+        }
     }
 
     public static boolean shouldKeepWazeAlive() {
@@ -504,6 +538,7 @@ public final class Moto2Waze {
     private static void closeControls() {
         var previous = controls;
         controls = null;
+        refreshTpmsMonitoring();
         if (previous != null) {
             previous.close();
         }

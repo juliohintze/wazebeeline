@@ -33,7 +33,6 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 java=$JAVA_HOME/bin/java
 javac=$JAVA_HOME/bin/javac
-keytool=$JAVA_HOME/bin/keytool
 python=${PYTHON:-}
 if [[ -z "$python" ]]; then
     for candidate in python3 python; do
@@ -107,10 +106,7 @@ key=$root/moto2-test.p12
 if [[ ! -f "$key" && -f "$stage/moto2-test.p12" ]]; then
     cp -- "$stage/moto2-test.p12" "$key"
 fi
-if [[ ! -f "$key" ]]; then
-    "$keytool" -genkeypair -keystore "$(native_path "$key")" -storepass android -alias moto2-test \
-        -dname 'CN=Moto II Test' -keyalg RSA -keysize 2048 -validity 3650
-fi
+[[ -f "$key" ]] || fail 'Place the original signing key at moto2/moto2-test.p12.'
 signer=$(native_path "$tools/lib/apksigner.jar")
 for apk in "$scratch/base-unsigned.apk" "$original"/split_config.*.apk; do
     name=${apk##*/}

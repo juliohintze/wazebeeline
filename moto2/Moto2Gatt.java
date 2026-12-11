@@ -22,6 +22,9 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
     private static final UUID WRITE = uuid("0002");
     private static final UUID NOTIFY = uuid("0003");
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+    private static final byte[] PRESSURE_BEEP = {0x23, 0x01, 0x14, 0x05};
+    private static final byte[] PRESSURE_FLASH = {0x26, 0x01, (byte) 0xff, 0x00, 0x00, 0x01, 0x00};
+    private static final byte[] CLEAR_PRESSURE_FLASH = {0x26, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00};
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
     private final Context context;
@@ -395,6 +398,29 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
     @Override public void enqueue(byte[] payload) {
         if (ready) {
             queue.add(payload.clone());
+            sendNext();
+        }
+    }
+
+    void pulsePressureEmergency(boolean ledOn) {
+        if (!ready) {
+            return;
+        }
+        queue.remove(PRESSURE_FLASH);
+        queue.remove(CLEAR_PRESSURE_FLASH);
+        queue.addLast(ledOn ? PRESSURE_FLASH : CLEAR_PRESSURE_FLASH);
+        if (ledOn && !queue.contains(PRESSURE_BEEP)) {
+            queue.addLast(PRESSURE_BEEP);
+        }
+        sendNext();
+    }
+
+    void clearPressureEmergency() {
+        queue.remove(PRESSURE_BEEP);
+        queue.remove(PRESSURE_FLASH);
+        queue.remove(CLEAR_PRESSURE_FLASH);
+        if (ready) {
+            queue.addFirst(CLEAR_PRESSURE_FLASH);
             sendNext();
         }
     }

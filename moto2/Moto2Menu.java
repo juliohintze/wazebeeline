@@ -286,6 +286,14 @@ public final class Moto2Menu implements AutoCloseable {
         return true;
     }
 
+    void pulsePressureEmergency(boolean ledOn) {
+        gatt.pulsePressureEmergency(ledOn);
+    }
+
+    void clearPressureEmergency() {
+        gatt.clearPressureEmergency();
+    }
+
     private boolean alertPolice() {
         if (!gatt.isReady()) {
             return false;

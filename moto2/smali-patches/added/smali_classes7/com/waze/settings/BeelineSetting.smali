@@ -63,6 +63,10 @@
     # Insert after General, Map display and Voice and sound.
     const/4 v2, 0x3
     invoke-virtual {v1, v2, v0}, Ljava/util/ArrayList;->add(ILjava/lang/Object;)V
+    invoke-static {}, Lcom/waze/settings/TpmsPage;->root()Lcom/waze/settings/TpmsPage;
+    move-result-object v0
+    const/4 v2, 0x4
+    invoke-virtual {v1, v2, v0}, Ljava/util/ArrayList;->add(ILjava/lang/Object;)V
     return-object v1
 .end method
 

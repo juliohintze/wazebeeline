@@ -18,8 +18,6 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import java.text.DateFormat;
-import java.text.SimpleDateFormat;
-import java.util.ArrayDeque;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -30,9 +28,8 @@ import java.util.TreeSet;
 public final class Moto2Tpms {
     private static final int MANUFACTURER = 0x00ac;
     private static final double KPA_TO_PSI = 0.145;
-    private static final int PRESSURE_HISTORY_SIZE = 5;
     private static final long LOW_PRESSURE_CONFIRMATION_NS = 1_000_000_000L;
-    private static final HashMap<String, PressureHistory> HISTORIES = new HashMap<>();
+    private static final HashMap<String, Reading> LATEST_READINGS = new HashMap<>();
     private static final HashMap<String, PressureAlert> PRESSURE_ALERTS = new HashMap<>();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static BluetoothLeScanner beelineScanner;
@@ -176,21 +173,6 @@ public final class Moto2Tpms {
         beelineScanner = null;
     }
 
-    private static final class PressureHistory {
-        private final ArrayDeque<Reading> changes = new ArrayDeque<>(PRESSURE_HISTORY_SIZE);
-        private Reading latest;
-
-        void accept(Reading next) {
-            if (latest != null && latest.kpa() != next.kpa()) {
-                if (changes.size() == PRESSURE_HISTORY_SIZE) {
-                    changes.removeLast();
-                }
-                changes.addFirst(next);
-            }
-            latest = next;
-        }
-    }
-
     private static Reading decode(byte[] data, long receivedAt) {
         if (data == null || data.length < 15) {
             return null;
@@ -294,7 +276,6 @@ public final class Moto2Tpms {
         private final View temperature;
         private final View battery;
         private final View updated;
-        private final View pressureChanges;
         private final View rename;
         private final View pressureUnit;
         private final View temperatureUnit;
@@ -303,7 +284,6 @@ public final class Moto2Tpms {
         private final View notificationPermission;
         private BluetoothLeScanner scanner;
         private ScanCallback callback;
-        private final PressureHistory history;
 
         Detail(Context context, Activity activity, String code, Runnable refresh, Rows rows) {
             super(context);
@@ -312,14 +292,12 @@ public final class Moto2Tpms {
             this.refresh = refresh;
             this.rows = rows;
             prefs = prefs(context);
-            history = HISTORIES.computeIfAbsent(code, ignored -> new PressureHistory());
             setOrientation(VERTICAL);
             rows.subtitle(row(Moto2Strings.Text.TPMS_CODE, null), code);
             pressure = row(Moto2Strings.Text.TPMS_PRESSURE, null);
             temperature = row(Moto2Strings.Text.TPMS_TEMPERATURE, null);
             battery = row(Moto2Strings.Text.TPMS_BATTERY, null);
             updated = row(Moto2Strings.Text.TPMS_LAST_READING, null);
-            pressureChanges = row(Moto2Strings.Text.TPMS_PRESSURE_CHANGES, this::showPressureChanges);
             scanStatus = row(Moto2Strings.Text.TPMS_BLUETOOTH, this::retry);
             rename = row(Moto2Strings.Text.TPMS_RENAME, this::rename);
             pressureUnit = row(Moto2Strings.Text.TPMS_PRESSURE_UNIT,
@@ -412,7 +390,7 @@ public final class Moto2Tpms {
                         }
                         Reading next = sensorReading(result);
                         if (next != null && code.equals(next.code())) {
-                            history.accept(next);
+                            LATEST_READINGS.put(code, next);
                             showReading();
                         }
                     }
@@ -473,29 +451,8 @@ public final class Moto2Tpms {
             return String.format("%.2f %s", displayKpa * pressureFactor(), pressureLabel());
         }
 
-        private String formatChange(Reading change) {
-            var time = new SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault());
-            return time.format(new Date(change.receivedAt())) + " · " + formatPressure(change.kpa());
-        }
-
-        private void showPressureChanges() {
-            var message = new StringBuilder();
-            for (Reading change : history.changes) {
-                if (message.length() > 0) {
-                    message.append('\n');
-                }
-                message.append(formatChange(change));
-            }
-            new AlertDialog.Builder(getContext()).setTitle(text(Moto2Strings.Text.TPMS_PRESSURE_CHANGES))
-                    .setMessage(message.length() == 0 ? text(Moto2Strings.Text.TPMS_NO_PRESSURE_CHANGES) : message)
-                    .setPositiveButton(android.R.string.ok, null).show();
-        }
-
         private void showReading() {
-            Reading change = history.changes.peekFirst();
-            rows.subtitle(pressureChanges, change == null
-                    ? text(Moto2Strings.Text.TPMS_NO_PRESSURE_CHANGES) : formatChange(change));
-            Reading reading = history.latest;
+            Reading reading = LATEST_READINGS.get(code);
             String waiting = text(Moto2Strings.Text.TPMS_WAITING);
             if (reading == null) {
                 rows.subtitle(pressure, waiting);
@@ -627,7 +584,7 @@ public final class Moto2Tpms {
                         prefs.edit().putStringSet("codes", saved).remove(code + ".name")
                                 .remove(code + ".bar").remove(code + ".fahrenheit").remove(code + ".limits").apply();
                         stopScan();
-                        HISTORIES.remove(code);
+                        LATEST_READINGS.remove(code);
                         Moto2Waze.refreshTpmsMonitoring();
                         if (activity != null) {
                             activity.onBackPressed();

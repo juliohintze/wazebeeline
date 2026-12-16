@@ -51,8 +51,6 @@
   "TPMS_LIMITS": "Pressure thresholds",
   "TPMS_WAITING": "Waiting for a reading",
   "TPMS_LAST_READING": "Last reading",
-  "TPMS_PRESSURE_CHANGES": "Last 5 pressure changes",
-  "TPMS_NO_PRESSURE_CHANGES": "Waiting for a pressure change",
   "TPMS_BLUETOOTH": "Bluetooth",
   "TPMS_ALLOW_NOTIFICATIONS": "Allow TPMS notifications",
   "TPMS_ALERT_SLIGHTLY_LOW": "Tire pressure slightly low",

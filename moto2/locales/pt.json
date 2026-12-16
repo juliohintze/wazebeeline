@@ -51,8 +51,6 @@
   "TPMS_LIMITS": "Limites de pressão",
   "TPMS_WAITING": "Aguardando leitura",
   "TPMS_LAST_READING": "Última leitura",
-  "TPMS_PRESSURE_CHANGES": "Últimas 5 mudanças de pressão",
-  "TPMS_NO_PRESSURE_CHANGES": "Aguardando mudança de pressão",
   "TPMS_BLUETOOTH": "Bluetooth",
   "TPMS_ALLOW_NOTIFICATIONS": "Permitir notificações do TPMS",
   "TPMS_ALERT_SLIGHTLY_LOW": "Pressão do pneu um pouco abaixo",

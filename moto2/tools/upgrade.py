@@ -1,0 +1,163 @@
+"""Coordinate local Waze upgrade checks without installing or editing the app."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from zipfile import BadZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = ROOT / "build"
+sys.path.insert(0, str(ROOT / "tests"))
+import compatibility as c
+import migration
+import native_analysis
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT.parent, text=True).strip()
+
+
+def checkpoint():
+    if git("status", "--porcelain"):
+        raise ValueError("Commit the intended changes before creating a checkpoint.")
+    head = git("rev-parse", "HEAD")
+    tag = f"pre-upgrade-{c.VERSION}-{head[:12]}"
+    if git("tag", "--list", tag):
+        if git("rev-parse", f"refs/tags/{tag}^{{commit}}") != head:
+            raise ValueError(f"Existing tag points elsewhere: {tag}")
+    else:
+        git("tag", tag, head)
+    print(tag)
+
+
+def save(path, data):
+    with path.open("x", encoding="utf8") as output:
+        json.dump(data, output, ensure_ascii=False, indent=2)
+        output.write("\n")
+
+
+def export_review(report, folder):
+    save(folder / "report.json", report)
+    tasks = []
+
+    def add(kind, label, ids, content):
+        name = f"{kind}-{len(tasks)+1:03d}.json"
+        save(folder / name, {**content, "version": c.VERSION, "review_only": True})
+        tasks.append(dict(kind=kind, label=label, ids=ids, file=name))
+
+    for site in report["sites"]:
+        selector = f"{site['dependency']}:{site['index']}"
+        context = migration.site_context(report, selector)
+        add("site", selector, site["ids"], context)
+    for change in report["changes"]:
+        hints = {key: (c.CATALOG["smali"].get(key) or c.CATALOG["reflection"][key])["review"]
+                 for key in change["dependencies"]}
+        add("method", change["original"]["method"], change["ids"], dict(change=change, hints=hints))
+    for check in report["checks"]:
+        if check["errors"]:
+            add("check", check["check"], check["ids"], dict(check=check))
+    if "native" in report:
+        add("native", "ARM64", c.PACKAGES["native.arm64"]["ids"].split(), dict(native=report["native"]))
+    index = dict(version=c.VERSION, reference=report["reference"], candidate=report["candidate"],
+                 mode=report["mode"], review_ids=report["review_ids"], packages=report["packages"],
+                 review_only=True, tasks=tasks)
+    save(folder / "index.json", index)
+
+
+def analyze(args):
+    candidate = args.candidate.resolve(strict=True)
+    if not candidate.is_dir():
+        raise ValueError("Expected an APK or decoded directory")
+    reference = args.reference.resolve(strict=True)
+    decoded = bool(c.Smali(candidate).roots) and not args.native_only
+    if not decoded and not (candidate / c.NATIVE["split"]).is_file():
+        raise ValueError(f"Missing {c.NATIVE['split']} in {candidate}")
+    if not args.native_only and not c.Smali(reference).roots:
+        base = reference / "waze.apk"
+        if not base.is_file():
+            base = reference / "base.apk"
+        with base.open("rb") as source:
+            c.compare_hash(c.sha(source), c.HASHES["base.apk"])
+    report = migration.run(argparse.Namespace(candidate=candidate, reference=reference,
+                           apktool=args.apktool, post_patch=None, native_only=args.native_only))
+    if report["packages"]:
+        report["apk_sha256"] = {}
+        for apk in sorted(candidate.glob("*.apk")):
+            with apk.open("rb") as source:
+                report["apk_sha256"][apk.name] = c.sha(source)
+    BUILD.mkdir(exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix=f"upgrade-{c.VERSION}-", dir=BUILD))
+    export_review(report, folder)
+    if args.json:
+        print(json.dumps(dict(index=str(folder / "index.json"), report=str(folder / "report.json"),
+                              review_ids=report["review_ids"], mode=report["mode"],
+                              packages=report["packages"])))
+    else:
+        migration.display(report)
+        print(folder / "index.json")
+    return int(bool(report["review_ids"]))
+
+
+def verify(decoded=None, signed=None):
+    for name, digest in c.HASHES.items():
+        with (c.APKS / name).open("rb") as source:
+            c.compare_hash(c.sha(source), digest)
+    native = native_analysis.analyze(c.APKS)
+    if native["errors"]:
+        raise ValueError("\n".join(native["errors"]))
+    command = [sys.executable, ROOT / "run_tests.py"]
+    for flag, path in (("--decoded", decoded), ("--signed", signed)):
+        if path is not None:
+            if not path.is_dir():
+                raise ValueError(f"Missing directory for {flag}: {path}")
+            command.extend([flag, path.resolve()])
+    return subprocess.run(command).returncode
+
+
+def build_and_verify():
+    sys.path.insert(0, str(ROOT))
+    import build
+    stage = build.build(c.APKS)
+    result = verify(stage / "decoded", stage / "signed")
+    if result == 0:
+        print(stage / "signed")
+    return result
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("checkpoint", help="Tag a clean local commit before changing releases")
+    comparison = commands.add_parser("analyze", help="Compare originals and export local review tasks")
+    comparison.add_argument("candidate", type=Path)
+    comparison.add_argument("--reference", type=Path, default=c.APKS)
+    comparison.add_argument("--native-only", action="store_true")
+    comparison.add_argument("--json", action="store_true", help="Print report paths and summary as JSON")
+    comparison.add_argument("--apktool", default=os.getenv("APKTOOL_JAR", BUILD / "local-tools/apktool_3.0.3.jar"))
+    checks = commands.add_parser("verify", help="Check all catalog inputs and run local regression suites")
+    checks.add_argument("--decoded", type=Path)
+    checks.add_argument("--signed", type=Path)
+    commands.add_parser("build", help="Build the catalog release and verify that exact staging directory")
+    args = parser.parse_args(argv)
+    try:
+        if args.action == "checkpoint":
+            checkpoint()
+            return 0
+        if args.action == "analyze":
+            return analyze(args)
+        if args.action == "verify":
+            return verify(args.decoded, args.signed)
+        return build_and_verify()
+    except (OSError, ValueError, KeyError, BadZipFile, subprocess.CalledProcessError) as error:
+        if getattr(args, "json", False):
+            print(json.dumps(dict(error=str(error))))
+        else:
+            print(f"Upgrade incomplete: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

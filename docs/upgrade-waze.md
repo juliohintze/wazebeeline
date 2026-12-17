@@ -4,6 +4,32 @@ Maintain one supported version at a time. Commit and tag the working state befor
 
 The [analyzer](../moto2/tests/migration.py) compares integration points in the supported release and the candidate. It leaves APKs and patches unchanged and installs nothing. Run the commands from the repository root with Python 3.9+, JDK 17+ and Apktool 3.0.3. Set `APKTOOL_JAR` or pass `--apktool path/to/apktool.jar`.
 
+## Unified upgrade workflow
+
+Use [upgrade.py](../moto2/tools/upgrade.py) for the normal workflow. Keep the currently supported originals and the target originals in separate directories. Commit the working integration before changing releases.
+
+```sh
+python moto2/tools/upgrade.py checkpoint
+python moto2/tools/upgrade.py analyze waze-apks/candidate --json
+```
+
+`checkpoint` creates a local `pre-upgrade-<version>-<short-commit>` tag at a clean HEAD. Repeating the command reuses the same tag. It never stages changes, replaces a tag or pushes. Analysis is read-only with respect to the Git history, code and APKs and can be repeated without creating a tag.
+
+`analyze` reads the reference from the catalog. Supply the candidate base and ARM64 split for the full comparison. It records SHA-256 digests of all supplied candidate APKs. These are observations, not approved build inputs. Use `--native-only` to compare just ARM64 or pass decoded directories with `--reference` and the positional candidate for smali alone. Check `mode` and `packages` before interpreting a clean result.
+
+Each analysis creates a fresh ignored directory under `moto2/build/upgrade-*`. With `--json`, stdout contains the report paths, scope and affected IDs. Open `index.json` to select a task by dependency or scenario. Each task points to a small JSON file for one edit site, changed method, failed check or native comparison. The index includes unchanged sites for reference. Use `report.json` for the complete comparison. No model is invoked. Keep these files local because they can contain excerpts from decoded APKs.
+
+Review the suggested locations and evidence. Adapt the code and catalog in place, including the original APK digests. Then run
+
+```sh
+python moto2/tools/upgrade.py build
+python moto2/tools/upgrade.py verify
+```
+
+`build` runs the supported build and immediately verifies its own decoded tree and signed APKs. A separate `verify` is useful after further edits. It checks all five original hashes, ARM64 contracts and the local regression suites using the standard runner's existing artifacts. Use `--signed <directory>` and `--decoded <directory>` to select specific artifacts. Rebuild after source changes to verify freshly compiled code.
+
+Exit code 0 means success within the selected scope. Code 1 means differences requiring review or a failing test. Code 2 means incomplete execution, invalid inputs or skipped local checks. No command installs APKs or replaces the signing key. Complete the device checks before treating a release as validated.
+
 ## Maintain the dependency catalog
 
 Edit [dependencies.json](../moto2/dependencies.json) in place for the single supported release. Keep group keys stable when Waze renames a class. Each group has space-separated inventory `ids` and a `review` hint for locating or validating the dependency. Record field evidence and assumptions in the [dependency map](features.md#dependency-map).

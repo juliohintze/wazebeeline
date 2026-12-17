@@ -95,11 +95,8 @@ def sign(stage, original):
     print(out)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apks", type=Path, default=checks.APKS)
-    args = parser.parse_args()
-    original = inputs(args.apks)
+def build(folder):
+    original = inputs(folder)
     (ROOT / "build").mkdir(exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=f"waze-{checks.VERSION}-", dir=ROOT / "build"))
     print(stage, flush=True)
@@ -108,7 +105,7 @@ def main():
     checks.check_smali(decoded, lambda label, ids, errors:
                        failures.extend(f"{label}: {error}" for error in errors))
     if failures:
-        sys.exit("\n".join(failures))
+        raise ValueError("\n".join(failures))
     checks.assemble_subset(decoded, stage, APKTOOL)
     run(sys.executable, ROOT / "run-unit-tests.py")
     compile_java(stage)
@@ -118,6 +115,17 @@ def main():
             decoded / folder, stage / f"classes{index}.dex", stage / "subset" / folder)
     package(stage, original)
     sign(stage, original)
+    return stage
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apks", type=Path, default=checks.APKS)
+    args = parser.parse_args()
+    try:
+        build(args.apks)
+    except ValueError as error:
+        sys.exit(str(error))
 
 
 if __name__ == "__main__":

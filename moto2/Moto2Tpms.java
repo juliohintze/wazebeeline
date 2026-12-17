@@ -21,16 +21,13 @@ import java.text.DateFormat;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.TreeSet;
 
 /** Settings UI and monitoring for Spedal broadcast sensors. */
 public final class Moto2Tpms {
     private static final int MANUFACTURER = 0x00ac;
-    private static final double KPA_TO_PSI = 0.145;
-    private static final long LOW_PRESSURE_CONFIRMATION_NS = 1_000_000_000L;
-    private static final HashMap<String, Reading> LATEST_READINGS = new HashMap<>();
-    private static final HashMap<String, PressureAlert> PRESSURE_ALERTS = new HashMap<>();
+    private static final HashMap<String, Moto2Pressure.Reading> LATEST_READINGS = new HashMap<>();
+    private static final HashMap<String, Moto2Pressure.PressureAlert> PRESSURE_ALERTS = new HashMap<>();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static BluetoothLeScanner beelineScanner;
     private static ScanCallback beelineCallback;
@@ -41,53 +38,17 @@ public final class Moto2Tpms {
         void subtitle(View row, String subtitle);
     }
 
-    private record Reading(String code, double kpa, int celsius, double volts, long receivedAt) {}
-
-    enum PressureRange { VERY_LOW, SLIGHTLY_LOW, GOOD, VERY_HIGH }
-
-    private static PressureRange range(double kpa, double[] limits) {
-        if (kpa < limits[0]) return PressureRange.VERY_LOW;
-        if (kpa < limits[1]) return PressureRange.SLIGHTLY_LOW;
-        if (kpa <= limits[2]) return PressureRange.GOOD;
-        return PressureRange.VERY_HIGH;
-    }
-
-    private static final class PressureAlert {
-        private final double[] limits;
-        private PressureRange candidate = PressureRange.GOOD;
-        private PressureRange confirmed = PressureRange.GOOD;
-        private long candidateSince;
-
-        PressureAlert(double[] limits) {
-            this.limits = limits;
-        }
-
-        PressureRange accept(double kpa, long receivedAt) {
-            PressureRange next = range(kpa, limits);
-            if (next != candidate) {
-                candidate = next;
-                candidateSince = receivedAt;
-            }
-            if (next != confirmed && (next == PressureRange.GOOD
-                    || receivedAt - candidateSince >= LOW_PRESSURE_CONFIRMATION_NS)) {
-                confirmed = next;
-                return next;
-            }
-            return null;
-        }
-    }
-
     private static List<ScanFilter> sensorFilter() {
         return List.of(new ScanFilter.Builder().setManufacturerData(MANUFACTURER, new byte[0]).build());
     }
 
-    private static Reading sensorReading(ScanResult result) {
+    private static Moto2Pressure.Reading sensorReading(ScanResult result) {
         if (result.getScanRecord() == null) {
             return null;
         }
         byte[] data = result.getScanRecord().getManufacturerSpecificData(MANUFACTURER);
         long age = SystemClock.elapsedRealtimeNanos() - result.getTimestampNanos();
-        return decode(data, System.currentTimeMillis() - age / 1_000_000);
+        return Moto2Pressure.decode(data, System.currentTimeMillis() - age / 1_000_000);
     }
 
     static void updateAlertScan(Context context, boolean monitoring) {
@@ -108,8 +69,8 @@ public final class Moto2Tpms {
         }
         PRESSURE_ALERTS.keySet().retainAll(monitored.keySet());
         monitored.forEach((code, limits) -> PRESSURE_ALERTS.compute(code, (key, previous) ->
-                previous != null && java.util.Arrays.equals(previous.limits, limits)
-                        ? previous : new PressureAlert(limits)));
+                previous != null && previous.matches(limits)
+                        ? previous : new Moto2Pressure.PressureAlert(limits)));
         if (PRESSURE_ALERTS.isEmpty()) {
             stopBeelineScan();
             return;
@@ -129,16 +90,16 @@ public final class Moto2Tpms {
                     if (beelineCallback != this) {
                         return;
                     }
-                    Reading reading = sensorReading(result);
+                    Moto2Pressure.Reading reading = sensorReading(result);
                     if (reading == null) {
                         return;
                     }
-                    PressureAlert pressure = PRESSURE_ALERTS.get(reading.code());
+                    Moto2Pressure.PressureAlert pressure = PRESSURE_ALERTS.get(reading.code());
                     if (pressure != null) {
-                        PressureRange next = pressure.accept(reading.kpa(), result.getTimestampNanos());
+                        Moto2Pressure.PressureRange next = pressure.accept(reading.kpa(), result.getTimestampNanos());
                         if (next != null) {
                             boolean bar = settings.getBoolean(reading.code() + ".bar", false);
-                            String value = String.format("%.2f %s", reading.kpa() * (bar ? 0.01 : KPA_TO_PSI),
+                            String value = String.format("%.2f %s", reading.kpa() * Moto2Pressure.factor(bar),
                                     bar ? "bar" : "psi");
                             Moto2TpmsAlerts.pressureChanged(context, reading.code(), next, value);
                         }
@@ -171,16 +132,6 @@ public final class Moto2Tpms {
             }
         }
         beelineScanner = null;
-    }
-
-    private static Reading decode(byte[] data, long receivedAt) {
-        if (data == null || data.length < 15) {
-            return null;
-        }
-        String code = String.format(Locale.ROOT, "%02X%02X%02X", data[14] & 255,
-                data[13] & 255, data[12] & 255);
-        return new Reading(code, (data[1] & 255) * 3.144, (data[2] & 255) - 55,
-                1.22 + (data[0] & 255) / 100.0, receivedAt);
     }
 
     private static SharedPreferences prefs(Context context) {
@@ -225,8 +176,8 @@ public final class Moto2Tpms {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         AlertDialog dialog = editor(context, text(Moto2Strings.Text.TPMS_ADD), codeField);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-            String code = codeField.getText().toString().trim().toUpperCase(Locale.ROOT);
-            if (!code.matches("[0-9A-F]{6}")) {
+            String code = Moto2Pressure.sensorCode(codeField.getText().toString());
+            if (code == null) {
                 codeField.setError(text(Moto2Strings.Text.TPMS_INVALID_CODE));
                 return;
             }
@@ -388,7 +339,7 @@ public final class Moto2Tpms {
                         if (callback != this) {
                             return;
                         }
-                        Reading next = sensorReading(result);
+                        Moto2Pressure.Reading next = sensorReading(result);
                         if (next != null && code.equals(next.code())) {
                             LATEST_READINGS.put(code, next);
                             showReading();
@@ -435,7 +386,7 @@ public final class Moto2Tpms {
         }
 
         private double pressureFactor() {
-            return setting("bar") ? 0.01 : KPA_TO_PSI;
+            return Moto2Pressure.factor(setting("bar"));
         }
 
         private String pressureLabel() {
@@ -452,7 +403,7 @@ public final class Moto2Tpms {
         }
 
         private void showReading() {
-            Reading reading = LATEST_READINGS.get(code);
+            Moto2Pressure.Reading reading = LATEST_READINGS.get(code);
             String waiting = text(Moto2Strings.Text.TPMS_WAITING);
             if (reading == null) {
                 rows.subtitle(pressure, waiting);
@@ -465,7 +416,7 @@ public final class Moto2Tpms {
             String value = formatPressure(kpa);
             double[] values = thresholds();
             if (values != null) {
-                Moto2Strings.Text status = switch (range(kpa, values)) {
+                Moto2Strings.Text status = switch (Moto2Pressure.range(kpa, values)) {
                     case VERY_LOW -> Moto2Strings.Text.TPMS_VERY_LOW;
                     case SLIGHTLY_LOW -> Moto2Strings.Text.TPMS_SLIGHTLY_LOW;
                     case GOOD -> Moto2Strings.Text.TPMS_GOOD;
@@ -473,7 +424,7 @@ public final class Moto2Tpms {
                 };
                 value += " · " + text(status);
             }
-            double degrees = setting("fahrenheit") ? reading.celsius() * 1.8 + 32 : reading.celsius();
+            double degrees = reading.temperature(setting("fahrenheit"));
             rows.subtitle(pressure, value);
             rows.subtitle(temperature, String.format("%.1f %s", degrees, temperatureLabel()));
             rows.subtitle(battery, String.format("%.2f V", reading.volts()));
@@ -552,17 +503,13 @@ public final class Moto2Tpms {
                 double[] values = new double[fields.length];
                 for (int i = 0; i < fields.length; i++) {
                     String entered = fields[i].getText().toString().trim();
-                    try {
-                        values[i] = old != null && entered.equals(initial[i]) ? old[i]
-                                : Double.parseDouble(entered.replace(',', '.')) / factor;
-                    } catch (NumberFormatException error) {
-                        values[i] = Double.NaN;
-                    }
+                    values[i] = old != null && entered.equals(initial[i]) ? old[i]
+                            : Moto2Pressure.parseLimit(entered, factor);
                     if (!Double.isFinite(values[i]) || values[i] < 0) {
                         fields[i].setError(text(Moto2Strings.Text.TPMS_INVALID_LIMIT));
                         return;
                     }
-                    if (i > 0 && values[i] <= values[i - 1]) {
+                    if (!Moto2Pressure.inOrder(values, i)) {
                         fields[i].setError(text(Moto2Strings.Text.TPMS_LIMIT_ORDER));
                         return;
                     }

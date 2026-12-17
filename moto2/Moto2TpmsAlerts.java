@@ -13,7 +13,6 @@ import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
-import java.util.LinkedHashMap;
 
 /** Presents confirmed pressure alerts and keeps emergencies active until acknowledged. */
 final class Moto2TpmsAlerts {
@@ -22,7 +21,7 @@ final class Moto2TpmsAlerts {
     private static final int ALERT_ID = 0x5450;
     private static final long MOTO_FLASH_HALF_PERIOD_MS = 275;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final LinkedHashMap<String, String> EMERGENCIES = new LinkedHashMap<>();
+    private static final Moto2Pressure.Emergencies EMERGENCIES = new Moto2Pressure.Emergencies();
     private static final Runnable REPEAT_MOTO_ALERT = Moto2TpmsAlerts::repeatMotoAlert;
     private static Activity foreground;
     private static AlertDialog popup;
@@ -69,33 +68,30 @@ final class Moto2TpmsAlerts {
         }
     }
 
-    static void pressureChanged(Context context, String code, Moto2Tpms.PressureRange range, String value) {
+    static void pressureChanged(Context context, String code, Moto2Pressure.PressureRange range, String value) {
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
-        if (range != Moto2Tpms.PressureRange.SLIGHTLY_LOW) {
+        if (range != Moto2Pressure.PressureRange.SLIGHTLY_LOW) {
             notifications.cancel(code, ALERT_ID);
         }
         String sensor = Moto2Tpms.name(context, code) + " · " + value;
-        switch (range) {
-            case GOOD -> { }
-            case SLIGHTLY_LOW -> notify(context, CHANNEL, code,
-                    Moto2Strings.Text.TPMS_ALERT_SLIGHTLY_LOW.get(), sensor, false);
-            case VERY_LOW, VERY_HIGH -> {
-                String warning = (range == Moto2Tpms.PressureRange.VERY_LOW
-                        ? Moto2Strings.Text.TPMS_ALERT_VERY_LOW : Moto2Strings.Text.TPMS_ALERT_VERY_HIGH).get();
-                emergency(context, code, warning + "\n" + sensor);
-            }
+        String warning = switch (range) {
+            case GOOD, SLIGHTLY_LOW -> null;
+            case VERY_LOW -> Moto2Strings.Text.TPMS_ALERT_VERY_LOW.get();
+            case VERY_HIGH -> Moto2Strings.Text.TPMS_ALERT_VERY_HIGH.get();
+        };
+        boolean first = EMERGENCIES.update(code, range, warning == null ? null : warning + "\n" + sensor);
+        if (range == Moto2Pressure.PressureRange.SLIGHTLY_LOW) {
+            notify(context, CHANNEL, code, Moto2Strings.Text.TPMS_ALERT_SLIGHTLY_LOW.get(), sensor, false);
         }
-    }
-
-    private static void emergency(Context context, String key, String message) {
-        boolean first = EMERGENCIES.isEmpty();
-        EMERGENCIES.put(key, message);
+        if (warning == null) {
+            return;
+        }
         if (first) {
             startVibration(context);
             repeatMotoAlert();
         }
         notify(context, EMERGENCY_CHANNEL, null, Moto2Strings.Text.TPMS_EMERGENCY.get(),
-                emergencyMessage(), true);
+                EMERGENCIES.message(), true);
         showPopup();
     }
 
@@ -132,17 +128,13 @@ final class Moto2TpmsAlerts {
         }
     }
 
-    private static String emergencyMessage() {
-        return String.join("\n\n", EMERGENCIES.values());
-    }
-
     private static void showPopup() {
-        if (EMERGENCIES.isEmpty() || foreground == null || foreground.isFinishing() || foreground.isDestroyed()) {
+        if (!EMERGENCIES.active() || foreground == null || foreground.isFinishing() || foreground.isDestroyed()) {
             return;
         }
         if (popup != null && popup.isShowing()) {
             if (popup.getOwnerActivity() == foreground) {
-                popup.setMessage(emergencyMessage());
+                popup.setMessage(EMERGENCIES.message());
                 return;
             }
             popup.dismiss();
@@ -150,7 +142,7 @@ final class Moto2TpmsAlerts {
         Context context = foreground;
         AlertDialog dialog = new AlertDialog.Builder(context)
                 .setTitle(Moto2Strings.Text.TPMS_EMERGENCY.get())
-                .setMessage(emergencyMessage())
+                .setMessage(EMERGENCIES.message())
                 .setCancelable(false)
                 .setPositiveButton(android.R.string.ok, (current, button) -> acknowledge(context))
                 .create();
@@ -171,7 +163,7 @@ final class Moto2TpmsAlerts {
     }
 
     private static void repeatMotoAlert() {
-        if (!EMERGENCIES.isEmpty()) {
+        if (EMERGENCIES.active()) {
             motoLedOn = !motoLedOn;
             Moto2Waze.sendPressureEmergency(motoLedOn);
             MAIN.postDelayed(REPEAT_MOTO_ALERT, MOTO_FLASH_HALF_PERIOD_MS);
@@ -179,7 +171,7 @@ final class Moto2TpmsAlerts {
     }
 
     private static void acknowledge(Context context) {
-        EMERGENCIES.clear();
+        EMERGENCIES.acknowledge();
         MAIN.removeCallbacks(REPEAT_MOTO_ALERT);
         motoLedOn = false;
         if (vibrator != null) {

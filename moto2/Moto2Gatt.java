@@ -8,9 +8,7 @@ import android.util.Log;
 import java.time.Month;
 import java.time.ZonedDateTime;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 import java.util.UUID;
 
 /** Single-session GATT transport. Public methods must run on the main thread. */
@@ -59,10 +57,7 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
     private int deviceBattery = -1;
     private String hardwareVersion;
     private String firmwareVersion;
-    private List<String> sentDestinations;
-    private List<Moto2StopSearch.Stop> availableDestinations = List.of();
-    private List<Moto2StopSearch.Stop> queuedDestinations;
-    private byte[] lastDestinationPacket;
+    private Moto2Destinations.Sync destinations = new Moto2Destinations.Sync();
     private final Runnable timeout = this::disconnect;
     private final Runnable batteryUpdate = this::sendPhoneBattery;
     private final Runnable deviceBatteryUpdate = this::requestDeviceBattery;
@@ -161,8 +156,7 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
                 boolean currentTime = CURRENT_TIME.equals(characteristic.getUuid());
                 byte[] value = currentTime
                         ? currentTimeValue(now)
-                        : new byte[]{(byte) (now.getZone().getRules().getStandardOffset(now.toInstant())
-                                .getTotalSeconds() / 900), (byte) 0xff};
+                        : localTimeValue(now);
                 int status = offset <= value.length ? BluetoothGatt.GATT_SUCCESS : BluetoothGatt.GATT_INVALID_OFFSET;
                 boolean submitted = clockServer.sendResponse(peer, requestId, status, offset,
                         offset <= value.length ? Arrays.copyOfRange(value, offset, value.length) : null);
@@ -194,7 +188,12 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
             });
         }
     };
-    private static byte[] currentTimeValue(ZonedDateTime now) {
+    static byte[] localTimeValue(ZonedDateTime now) {
+        int seconds = now.getZone().getRules().getStandardOffset(now.toInstant()).getTotalSeconds();
+        return new byte[]{(byte) (seconds / 900), (byte) 0xff};
+    }
+
+    static byte[] currentTimeValue(ZonedDateTime now) {
         int year = now.getYear();
         int fraction = (int) (now.getNano() * 256L / 1_000_000_000);
         return new byte[]{(byte) year, (byte) (year >>> 8), (byte) now.getMonthValue(),
@@ -229,10 +228,7 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
         deviceBattery = -1;
         hardwareVersion = null;
         firmwareVersion = null;
-        sentDestinations = null;
-        availableDestinations = List.of();
-        queuedDestinations = null;
-        lastDestinationPacket = null;
+        destinations = new Moto2Destinations.Sync();
         queue.clear();
         main.removeCallbacks(timeout);
         main.removeCallbacks(batteryUpdate);
@@ -308,9 +304,12 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
             }
             stateChanged.run();
             sendPhoneBattery();
-            boolean december = ZonedDateTime.now().getMonth() == Month.DECEMBER;
-            enqueue(new byte[]{0x07, 0x0a, (byte) (december ? 1 : 0)});
+            enqueue(vehicle(ZonedDateTime.now().getMonth()));
         });
+    }
+
+    static byte[] vehicle(Month month) {
+        return new byte[]{0x07, 0x0a, (byte) (month == Month.DECEMBER ? 1 : 0)};
     }
 
     private void sendPhoneBattery() {
@@ -338,21 +337,10 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
             if (!ready || session != connection) {
                 return;
             }
-            if (places != null && lastDestinationPacket == null) {
-                List<String> names = new ArrayList<>(places.size());
-                for (Moto2StopSearch.Stop place : places) {
-                    names.add(Moto2Destinations.displayName(place.name()));
-                }
-                if (!names.equals(sentDestinations)) {
-                    sentDestinations = names;
-                    List<byte[]> packets = Moto2Destinations.encode(names);
-                    queuedDestinations = places;
-                    lastDestinationPacket = packets.get(packets.size() - 1);
-                    queue.addAll(packets);
-                    sendNext();
-                } else {
-                    availableDestinations = places;
-                }
+            var packets = destinations.update(places);
+            if (!packets.isEmpty()) {
+                queue.addAll(packets);
+                sendNext();
             }
             if (ready && session == connection) {
                 main.postDelayed(savedPlacesUpdate, SAVED_PLACES_REFRESH_MS);
@@ -450,11 +438,7 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
                 BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
         logCommand("TX", payload, " submit=" + result);
         if (result == BluetoothStatusCodes.SUCCESS) {
-            if (payload == lastDestinationPacket) {
-                availableDestinations = queuedDestinations;
-                queuedDestinations = null;
-                lastDestinationPacket = null;
-            }
+            destinations.accepted(payload);
             main.postDelayed(timeout, 5_000);
         } else {
             disconnect();
@@ -493,7 +477,7 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
                         int minor = value[2] & 0xff;
                         int patch = ((value[3] & 0xff) << 8) | (value[4] & 0xff);
                         firmwareVersion = major + "." + minor + "." + patch;
-                        if (firstFirmwareReply && (major > 4 || (major == 4 && minor >= 3))) {
+                        if (firstFirmwareReply && Moto2Destinations.supportsSync(major, minor)) {
                             syncSavedPlaces();
                         }
                         Moto2Waze.beelineChanged();
@@ -509,7 +493,7 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
                     } else if (value.length == 5 && value[0] == 0x04
                             && value[1] == 0x0b && value[2] == 0x02) {
                         int index = ((value[3] & 0xff) << 8) | (value[4] & 0xff);
-                        Moto2StopSearch.startSavedPlaceRoute(availableDestinations, index);
+                        Moto2StopSearch.startSavedPlaceRoute(destinations.available(), index);
                     } else if (value.length == 3 && value[0] == 0x04) {
                         if (value[1] == 0x04 && value[2] == 0x00) {
                             stopNavigation.run();

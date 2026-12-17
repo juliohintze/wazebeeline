@@ -1,0 +1,106 @@
+"""Synthetic regressions. No Waze binaries or connected Android device required."""
+import json
+from pathlib import Path
+import re
+import tempfile
+import unittest
+from unittest.mock import patch as replace
+from zipfile import ZipFile
+
+import compatibility as c
+
+
+class CompatibilityTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.dex = self.folder / "smali_classes7"
+        self.dex.mkdir()
+
+    def write_class(self, name, source):
+        path = self.dex / (name + ".smali")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f".class public L{name};\n" + source, encoding="utf8")
+
+    def test_inventory_links_and_patch_coverage(self):
+        edits = json.loads((c.PATCHES / "edits.json").read_text(encoding="utf8"))
+        stems = [Path(k).stem for k in edits]
+        stems.extend(p.stem for p in (c.PATCHES / "added").rglob("*.smali"))
+        self.assertCountEqual(stems, c.IMPACT.keys())
+        doc = (c.ROOT.parent / "docs/features.md").read_text(encoding="utf8")
+        ids = re.findall(r"^\| ([A-Z]+-\d+) \|", doc, re.M)
+        self.assertEqual(len(ids), len(set(ids)))
+        rows = []
+        c.check_packages(self.folder, lambda label, keys, errors: rows.append(keys))
+        for keys in [*rows, *c.IMPACT.values(), *(item[0] for item in c.REFLECTION.values())]:
+            self.assertTrue(keys.split())
+            self.assertFalse(set(keys.split()) - set(ids))
+
+    def test_inherited_public_method_and_signature_changes(self):
+        self.write_class("Child", ".super LParent;\n")
+        self.write_class("Parent", ".method public read(I)Z\n.method protected hidden()V\n"
+                         ".method public constructor <init>()V\n.field public static token:I\n")
+        index = c.Smali(self.folder)
+        self.assertIsNone(index.validate("Child", "read(I)Z", public=True))
+        self.assertIsNone(index.validate("Child", "token:I", static=True))
+        for signature in ("read(J)Z", "read(I)V", "hidden()V", "token:I", "<init>()V"):
+            self.assertIn(signature, index.validate("Child", signature, public=True))
+
+    def test_local_java_interface_and_external_contracts(self):
+        index = c.Smali(self.folder)
+        self.assertEqual([], index.references(".implements LMoto2Tpms$Rows;"))
+        errors = index.references("const-class v1, Lcom/waze/map/r;\n"
+                                  "invoke-static {}, Lcom/waze/Test;->go()V")
+        self.assertEqual(2, len(errors))
+
+    def test_changed_favorites_and_collision_are_reported_together(self):
+        self.write_class("com/waze/favorites/j", ".method public a(I)V")
+        self.write_class("com/waze/settings/TpmsPage", ".super Ljava/lang/Object;")
+        rows = {}
+        c.check_smali(self.folder, lambda label, ids, errors: rows.update({label: (ids, errors)}))
+        ids, errors = rows["Moto2StopSearch / favoritos"]
+        self.assertIn("DST-01", ids)
+        self.assertTrue(any("favorites/j;->a(Lg/h/a/l;)V" in e for e in errors))
+        collision = next(row for label, row in rows.items() if label.endswith("TpmsPage.smali"))
+        self.assertTrue(any("já existente" in e for e in collision[1]))
+        self.assertEqual(1, len(list(self.dex.rglob("TpmsPage.smali"))))
+
+    def test_patch_simulation_preserves_input_and_checks_both_hashes(self):
+        source = ".class public LTest;\n.line 1\n"
+        target = source + ".line 1\n"
+        relative = "smali_classes7/co.smali"
+        path = self.folder / relative
+        path.write_text(source, encoding="utf8")
+        patch = dict(inputSha256=c.PATCH["digest"](source), outputSha256=c.PATCH["digest"](target),
+                     edits=[dict(start=2, end=2, replacement=[1])])
+        patches = self.folder / "patches"
+        patches.mkdir()
+        with replace.object(c, "PATCHES", patches):
+            for key in (None, "inputSha256", "outputSha256"):
+                item = patch.copy()
+                if key:
+                    item[key] = "0" * 64
+                (patches / "edits.json").write_text(json.dumps({relative: item}), encoding="utf8")
+                rows = {}
+                c.check_smali(self.folder, lambda label, ids, errors: rows.update({label: errors}))
+                self.assertEqual(bool(key), bool(rows[relative]))
+                self.assertEqual(source, path.read_text(encoding="utf8"))
+
+    def test_bad_apks_do_not_hide_independent_errors(self):
+        with ZipFile(self.folder / "base.apk", "w") as apk:
+            for i in (5, 6, 7, 11):
+                apk.writestr(f"classes{i}.dex", b"")
+            apk.writestr("AndroidManifest.xml", b"invalid")
+        with ZipFile(self.folder / "split_config.arm64_v8a.apk", "w") as apk:
+            apk.writestr("lib/arm64-v8a/libwaze.so", b"changed")
+        rows = []
+        c.check_packages(self.folder, lambda label, ids, errors: rows.append(errors))
+        self.assertEqual(4, len(rows))
+        self.assertTrue(all(rows))
+        self.assertIn("classes11.dex", rows[2][0])
+        self.assertIn("SHA-256", rows[3][0])
+
+
+if __name__ == "__main__":
+    unittest.main()

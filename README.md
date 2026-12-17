@@ -6,6 +6,8 @@ This is an independent, experimental project with no affiliation with Waze or Be
 
 ## Features
 
+See the [feature inventory and upgrade checks](docs/features.md) for implementation details and regression scenarios.
+
 | Area | Integration |
 | --- | --- |
 | Bluetooth and settings | A **Beeline** page in Waze settings lets you pair, connect, and disconnect the device. It offers options for automatic connection and displaying the speed limit. It also shows the Moto II battery level and hardware and firmware versions when available. |
@@ -16,6 +18,7 @@ This is an independent, experimental project with no affiliation with Waze or Be
 | Moto II controls | End Waze navigation, skip the current stop, and choose destinations or stops from the device menus. |
 | Clock and battery | Syncs Android's local time and sends the phone's battery level to the display. Reads the Moto II battery level when the device exposes the corresponding BLE service. |
 | Diagnostics | BLE packet logging in Logcat, minimap render history in JSON, manual capture using a Moto II button, and raw BLE writes over ADB. |
+| Spedal TPMS | Register tire pressure sensors, view the latest readings, configure pressure thresholds, and receive alerts on Android and emergency signals on a connected Moto II. |
 
 ### Search and saved places
 
@@ -56,7 +59,7 @@ The compatible base APK has SHA-256 digest `1f750512e91edc28e0eccd9ee939068369aa
 bash moto2/build-test-apks.sh
 ```
 
-The script decodes the APK, applies the patches, compiles the Java code, reassembles the DEX files, patches the ARM64 split, and aligns and signs the APKs. The output goes to `moto2/test-apks/`. Keep the `moto2/build/moto2-test.p12` signing key so you can install future builds as updates with the same signature.
+The script decodes the APK, applies the patches, compiles the Java code, reassembles the DEX files, patches the ARM64 split, and aligns and signs the APKs. The output goes to `moto2/test-apks/`. Keep the original signing key at `moto2/moto2-test.p12` outside the build directory and reuse it across checkouts.
 
 ### 4. Install and open Waze
 
@@ -72,7 +75,7 @@ adb install-multiple -r \
   moto2/test-apks/split_config.xxhdpi.apk
 ```
 
-The modified build uses the official app's `com.waze` package ID and a local signing key. If Android reports a signature mismatch, uninstall the existing app before installing this build for the first time. Uninstalling may erase local app data. For updates signed with the same key, the command above preserves app data.
+The modified build uses the official app's `com.waze` package ID and a local signing key. If Android reports a signature mismatch, stop and locate the key that signed the installed version. Uninstalling or clearing app data can erase local data. For updates signed with the same key, the command above preserves app data.
 
 Open Waze and go to **Settings → Beeline → Pair device**. Grant Bluetooth access, put the Moto II in pairing mode, and select it. If the device is already paired, tap it on the **Beeline** page to connect. Start a route to see instructions on the display.
 
@@ -103,4 +106,4 @@ adb pull /sdcard/Android/data/com.waze/files/moto2-debug ./moto2-debug-coleta
 
 The JSON files may include coordinates, route geometry, timestamps, and BLE packets. Review them before sharing. Keep APKs, decompiled smali, captures, and the signing key out of Git.
 
-For more details, see the [BLE protocol](docs/protocolo-moto2.md) and the [build and smali editing notes](moto2/README.md).
+For more details, see the [BLE protocol](docs/moto2-protocol.md) and the [build and smali editing notes](moto2/README.md).

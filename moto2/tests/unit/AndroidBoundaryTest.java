@@ -1,0 +1,234 @@
+import android.bluetooth.*;
+import android.content.*;
+import android.location.Location;
+import android.os.Handler;
+import com.waze.moto2.Moto2ConnectionService;
+import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.time.*;
+import java.util.*;
+import org.junit.*;
+import org.junit.rules.TemporaryFolder;
+import static org.junit.Assert.*;
+
+public class AndroidBoundaryTest {
+    @Rule public TemporaryFolder temp = new TemporaryFolder();
+
+    private static Field field(Class<?> type, String name) throws Exception {
+        Field f = type.getDeclaredField(name);
+        f.setAccessible(true);
+        return f;
+    }
+
+    private final Context context = new Context();
+    private final BluetoothGatt link = new BluetoothGatt();
+    private final BluetoothGattDescriptor cccd = new BluetoothGattDescriptor();
+    private final BluetoothGattCharacteristic writer = new BluetoothGattCharacteristic();
+
+    private Moto2Gatt transport() throws Exception {
+        Moto2Gatt g = new Moto2Gatt(context, null, false, () -> {}, null, null, null, null, null);
+        field(Moto2Gatt.class, "session").set(g, link);
+        field(Moto2Gatt.class, "writer").set(g, writer);
+        return g;
+    }
+
+    @Test public void BLE01_staleFailureAndSuccess() throws Exception {
+        var g = transport();
+        g.onDescriptorWrite(new BluetoothGatt(), cccd, 0);
+        assertFalse(g.isReady());
+        assertTrue(link.writes.isEmpty());
+        g.onDescriptorWrite(link, cccd, 1);
+        assertTrue(link.closed);
+        g.onDescriptorWrite(link, cccd, 0);
+        assertFalse(g.isReady());
+    }
+
+    @Test public void BLE01_BLE04_versionsThenBatteryWithoutDeviceBatteryService() throws Exception {
+        context.battery.percentage = 87;
+        var g = transport();
+        g.onDescriptorWrite(link, cccd, 0);
+        assertTrue(g.isReady());
+        assertEquals(1, link.writes.size());
+        assertArrayEquals(new byte[]{1}, link.writes.get(0));
+        g.onCharacteristicWrite(link, writer, 0);
+        assertArrayEquals(new byte[]{2}, link.writes.get(1));
+        g.onCharacteristicWrite(link, writer, 0);
+        assertArrayEquals(new byte[]{12,87}, link.writes.get(2));
+    }
+
+    @Test public void BLE03_leapDayAndQuarterHours() {
+        var time = ZonedDateTime.parse("2024-02-29T23:59:58.500+05:45");
+        assertArrayEquals(new byte[]{-24,7,2,29,23,59,58,4,-128,0}, Moto2Gatt.currentTimeValue(time));
+        assertArrayEquals(new byte[]{23,-1}, Moto2Gatt.localTimeValue(time));
+        assertArrayEquals(new byte[]{-12,-1}, Moto2Gatt.localTimeValue(time.withZoneSameInstant(ZoneOffset.ofHours(-3))));
+    }
+
+    @Test public void BLE06_localMonth() {
+        assertArrayEquals(new byte[]{7,10,1}, Moto2Gatt.vehicle(Month.DECEMBER));
+        assertArrayEquals(new byte[]{7,10,0}, Moto2Gatt.vehicle(Month.JANUARY));
+        assertArrayEquals(new byte[]{7,10,0}, Moto2Gatt.vehicle(Month.NOVEMBER));
+    }
+
+    @Test public void CON01_devicePrefix() {
+        assertTrue(Moto2Waze.isMoto2("Moto II 123"));
+        assertFalse(Moto2Waze.isMoto2("My Moto II"));
+        assertFalse(Moto2Waze.isMoto2(null));
+    }
+
+    @Test public void CON06_serviceLifetime() throws Exception {
+        Field active = field(Moto2ConnectionService.class, "active");
+        assertFalse(Moto2Waze.shouldKeepWazeAlive());
+        try {
+            active.set(null, true);
+            assertTrue(Moto2Waze.shouldKeepWazeAlive());
+        } finally {
+            active.set(null, false);
+        }
+        assertFalse(Moto2Waze.shouldKeepWazeAlive());
+    }
+
+    @Test public void GPS01_fallbackWindow() {
+        assertFalse(Moto2Waze.acceptsFallback(0,4000,1000,true,true));
+        assertTrue(Moto2Waze.acceptsFallback(0,4001,1000,true,true));
+        assertFalse(Moto2Waze.acceptsFallback(0,4001,1000,false,true));
+        assertFalse(Moto2Waze.acceptsFallback(0,4001,1000,true,false));
+        assertFalse(Moto2Waze.acceptsFallback(-1,4001,1000,true,true));
+    }
+
+    @Test public void DST07_transientInactivityKeepsTrip() throws Exception {
+        Field start = field(Moto2Waze.class, "tripStartMillis");
+        Field deferred = field(Moto2Waze.class, "deferredTripEnd");
+        start.setLong(null, 1000);
+        try {
+            Moto2Waze.onWaypointSkipStarted();
+            Moto2Waze.onNavigationStateChanged(false);
+            assertEquals(10000, Handler.delay);
+            assertEquals(10000, deferred.getLong(null));
+            Moto2Waze.onNavigationStateChanged(true);
+            assertEquals(-1, deferred.getLong(null));
+            assertEquals(1000, start.getLong(null));
+        } finally {
+            start.setLong(null, -1);
+            deferred.setLong(null, -1);
+            field(Moto2Waze.class, "waypointSkipDeadline").setLong(null, -1);
+        }
+    }
+
+    @Test public void NAV06_recalculation() throws Exception {
+        int[] route = {0,0,10000,0};
+        Field distance = field(Moto2Waze.class, "routeDistanceRemaining");
+        Moto2Waze.onRoute(route, new Moto2Route.Markers(), "a", 1000);
+        Moto2Waze.onRouteDistanceRemaining(700);
+        Moto2Waze.onRouteGeometry(route.clone());
+        assertEquals(700, distance.getInt(null));
+        Moto2Waze.onRoute(route, new Moto2Route.Markers(), "b", 1000);
+        assertEquals(-1, distance.getInt(null));
+        Moto2Waze.onRouteDistanceRemaining(500);
+        assertEquals(500, distance.getInt(null));
+        Moto2Waze.onRoute(route, new Moto2Route.Markers(), "b", 900);
+        assertEquals(-1, distance.getInt(null));
+    }
+
+    @Test public void MAP04_predictionAndSilence() {
+        var p = new Moto2MinimapPosition();
+        int[] route = {0,0,10000,0};
+        for (int i=0; i<=8; i++) {
+            long now = i*1000;
+            p.update(new Location(now, i<=3 ? i*10/111195.0 : 1, 10, i<=3 ? 5 : 100), now, route);
+            if (i==4) {
+                assertTrue(p.isEstimating());
+                assertEquals(40, p.position(now,route).latitude()*111195, 1);
+            }
+        }
+        assertFalse(p.position(8000,route).moving());
+        assertEquals(80, p.position(8000,route).latitude()*111195, 1);
+        assertEquals(30, p.position(10000,route).latitude()*111195, 1);
+    }
+
+    @Test public void DBG01_rotateFiles() throws Exception {
+        var dir = temp.newFolder();
+        for (int i=1; i<=52; i++) Moto2RenderLog.save(dir, ""+i);
+        var names = dir.list();
+        Arrays.sort(names);
+        assertEquals(50,names.length);
+        assertEquals("3",Files.readString(dir.toPath().resolve(names[0])));
+        assertEquals("52",Files.readString(dir.toPath().resolve(names[49])));
+    }
+
+    @Test public void DBG02_captureWindow() {
+        var frames = new ArrayDeque<String>();
+        for (int i=1; i<=25; i++) Moto2RenderLog.remember(frames,""+i);
+        assertEquals(20,frames.size());
+        assertEquals("6",frames.getFirst());
+        assertEquals("25",frames.getLast());
+    }
+
+    private BroadcastReceiver receiver() throws Exception {
+        return (BroadcastReceiver) field(Moto2Waze.class,"diagnosticReceiver").get(null);
+    }
+
+    @Test public void DBG03_validateBeforeConnection() throws Exception {
+        var receiver = receiver();
+        var i = new Intent();
+        i.action = "com.waze.moto2.SEND_BLE";
+        for (String hex : List.of("A","zz","FF".repeat(21),"")) {
+            i.hex = hex;
+            receiver.onReceive(context,i);
+            assertTrue(receiver.message.contains("1 to 20"));
+        }
+        i.hex = "aF ".repeat(20);
+        receiver.onReceive(context,i);
+        assertEquals("Moto II disconnected",receiver.message);
+    }
+
+    @Test public void DBG04_routeDelay() throws Exception {
+        var receiver = receiver();
+        var i = new Intent();
+        i.action = "com.waze.moto2.START_SAVED_ROUTE";
+        for (int delay : new int[]{-1,60001,0,60000}) {
+            Handler.delay = -1;
+            i.delay = delay;
+            receiver.onReceive(context,i);
+            if (delay == 0 || delay == 60000) {
+                assertTrue(receiver.message.contains("index 2"));
+                assertEquals(delay,Handler.delay);
+            } else {
+                assertEquals(0,receiver.code);
+                assertEquals(-1,Handler.delay);
+            }
+        }
+    }
+
+    @Test public void UI01_distinctIcons() {
+        var canvas = new android.graphics.Canvas();
+        Moto2Settings.icon().draw(canvas);
+        Moto2Settings.tpmsIcon().draw(canvas);
+        assertEquals(List.of(0xff000000,0xffffcf00,0xffff3839,0xffffffff),canvas.colors);
+    }
+
+    @Test public void UI02_englishFallback() {
+        assertEquals("Fuel stations", Moto2Strings.Text.FUEL.get());
+    }
+
+    @Test public void UI03_preferences() {
+        Map<String,Boolean> saved = new HashMap<>(), pending = new HashMap<>();
+        context.prefs = (SharedPreferences) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class[]{SharedPreferences.class,SharedPreferences.Editor.class}, (proxy,method,args) -> {
+                    return switch (method.getName()) {
+                        case "edit" -> proxy;
+                        case "putBoolean" -> { pending.put((String)args[0],(Boolean)args[1]); yield proxy; }
+                        case "apply" -> { saved.putAll(pending); pending.clear(); yield null; }
+                        case "getBoolean" -> saved.getOrDefault(args[0],(Boolean)args[1]);
+                        default -> throw new AssertionError(method);
+                    };
+                });
+        assertFalse(Moto2Settings.read(context,"auto_connect"));
+        assertFalse(Moto2Settings.read(context,"show_speed_limit"));
+        Moto2Settings.write(context,"show_speed_limit",true);
+        Context reopened = new Context();
+        reopened.prefs = context.prefs;
+        assertTrue(Moto2Settings.read(reopened,"show_speed_limit"));
+        assertFalse(Moto2Settings.read(reopened,"auto_connect"));
+    }
+}

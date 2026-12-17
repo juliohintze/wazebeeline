@@ -1,0 +1,69 @@
+# Upgrading Waze
+
+The [5.28.5.0 to 5.29.5.0 migration report](migration-5.29.5.0.md) describes the experimental port and outstanding checks.
+
+The [analyzer](../moto2/tests/migration.py) compares integration points in the supported release and the candidate. It leaves APKs and patches unchanged and installs nothing. Run the commands from the repository root with Python 3.9+, JDK 17+ and Apktool 3.0.3. Set `APKTOOL_JAR` or pass `--apktool path/to/apktool.jar`.
+
+## 1. Compare releases before editing patches
+
+Keep the supported originals in `waze-apks/`. Put the next release in a separate directory such as `waze-apks/candidate/`. Each directory must contain `waze.apk` or `base.apk` and a matching `split_config.arm64_v8a.apk`. If both base names exist, the tool uses `waze.apk`.
+
+```sh
+python moto2/tests/migration.py --candidate waze-apks/candidate
+```
+
+Use `--reference other/directory` to select another reference. The analyzer decodes both base APKs in temporary directories and checks the 11 reference files against the input hashes in `edits.json`. Run the comparison with the old release's source and patch catalog. Save the report before migrating either.
+
+To save the report in a local directory ignored by Git, run
+
+```sh
+python moto2/tests/migration.py --candidate waze-apks/candidate --json > waze-apks/migration.json
+```
+
+If you already decoded both original base APKs with `apktool d -r --no-assets`, reuse the results.
+
+```sh
+python moto2/tests/migration.py --reference moto2/build/original --candidate moto2/build/candidate
+```
+
+The analyzer treats a directory containing `smali*` directories as decoded output. A decoded candidate limits analysis to smali. Pass the candidate APK directory to include the four groups of checks for the APK, manifest, DEX files and ARM64 library. The library check compares hashes only. It cannot locate new native functions.
+
+## 2. Interpret the results
+
+| JSON field | Interpretation |
+|---|---|
+| `checks` | Structural checks and hashes. A new APK usually changes the hash even when many methods remain unchanged. |
+| `sites` | Each edit in `edits.json`, its original zero-based index and its enclosing method when available. The `line` field gives the one-based declaration line. Never use it as an automatic insertion point. |
+| `methods` and `changes` | Total methods compared and differences in signatures, implementations, modifiers or locations. Includes patched methods, calls from smali bridges and the reflection catalog. Field changes may also appear in `checks`. |
+| `candidates` | Up to three possible matches per method with file, line, signature and reasons for the match. |
+| `review_ids` | Combined list of [inventory](features.md) IDs to investigate. Potential impact may extend to the entire modified file. |
+
+Exit code **0** means the checks performed flagged no differences. **1** requires review. **2** indicates a usage error or incomplete analysis, such as an incompatible reference.
+
+If only the file hash changed, look for shifted indices or changes outside the tracked methods. If the name stayed the same but the body changed, compare parameter sources, units and control flow. If a signature disappeared, inspect the highest-ranked candidates first.
+
+The search covers the **same package** across DEX files. It requires compatible static or instance status, constructor status, primitive types, argument shapes and return shape. It generalizes object names. The score combines consecutive instruction pairs (40 points), exact and normalized references (40) and constants (20). Missing categories have their weights redistributed. A match requires at least two matching signals and 70 points. A gap of ten points or less between the top two candidates triggers an ambiguity warning.
+
+The score measures structural similarity. It does not estimate the probability of equivalence. Package moves, native code, short methods and major signature changes may require manual searches. Always verify data semantics and callers. The tool never applies suggestions automatically.
+
+## 3. Validate the port
+
+1. Review flagged sites and update the affected patches and reflection contracts. Check DEX destinations and native contracts before updating build hashes.
+2. Run the [compatibility checks](features.md#automated-compatibility-checks) with the new APKs and the adapted configuration.
+3. Decode another clean copy of the base APK in a private working directory. The first command below **modifies that copy**. The second reads the patched files.
+
+```sh
+python moto2/patch-waze.py moto2/build/candidate-work
+python moto2/tests/migration.py --post-patch moto2/build/candidate-work
+```
+
+Post-patch mode checks the 11 edited files against their output hashes and the 13 added classes against their expected sources. It also checks smali references and reflection contracts. Validation runs before DEX assembly and does not execute Java, JNI, BLE or Waze navigation.
+
+4. Run the local suites and the build documented in [moto2/README.md](../moto2/README.md).
+
+```sh
+python -m unittest discover -s moto2/tests -v
+python moto2/run-unit-tests.py
+```
+
+5. Validate flagged IDs on the phone and Moto II. Record the version and evidence for each outstanding scenario. Keep the original key outside the build directory. If signatures differ, stop the installation and locate the key used for the installed version.

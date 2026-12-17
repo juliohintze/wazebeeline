@@ -1,0 +1,15 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='480' height='480' viewBox='-412 -412 824 824'>
+<circle r='412' fill='#101b26'/>
+<polyline fill='none' stroke='#99b7ce' stroke-width='2' stroke-linejoin='round' points='0,-71 -55,-71'/>
+<polyline fill='none' stroke='#99b7ce' stroke-width='2' stroke-linejoin='round' points='0,-82 -55,-82'/>
+<polyline fill='none' stroke='#758799' stroke-width='8' stroke-linejoin='round' points='0,0 0,26 0,52 0,77 0,103 0,129 0,155 0,180 0,206 0,232 0,258 0,283 0,309 0,335 0,361 0,386 0,412'/>
+<polyline fill='none' stroke='#50e1bb' stroke-width='8' stroke-linejoin='round' points='0,0 0,-30 0,-60 0,-92 0,-122 38,-122 77,-122 114,-122 152,-122 152,-148 152,-176 152,-202 152,-229 199,-229 244,-229'/>
+<circle data-type='-51' cx='84' cy='-122' r='9' fill='#5595ff' stroke='#101b26' stroke-width='2'/>
+<circle data-type='-54' cx='0' cy='-122' r='5' fill='#ffdc6a' stroke='#101b26' stroke-width='2'/>
+<circle data-type='-54' cx='152' cy='-122' r='5' fill='#ffdc6a' stroke='#101b26' stroke-width='2'/>
+<circle data-type='-54' cx='152' cy='-229' r='5' fill='#ffdc6a' stroke='#101b26' stroke-width='2'/>
+<circle data-type='-48' cx='0' cy='-54' r='9' fill='#ff635f' stroke='#101b26' stroke-width='2'/>
+<circle data-type='101' cx='152' cy='-183' r='9' fill='#c891ff' stroke='#101b26' stroke-width='2'/>
+<circle data-type='-55' cx='244' cy='-229' r='9' fill='#ffffff' stroke='#101b26' stroke-width='2'/>
+<path transform='translate(0 0)' d='M0 -13 L10 11 0 7 -10 11Z' fill='white' stroke='#101b26' stroke-width='3'/>
+</svg>

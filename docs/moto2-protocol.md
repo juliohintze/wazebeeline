@@ -20,13 +20,17 @@ Identify characteristics by UUID. ATT handles are specific to the session's GATT
 ## Connection and handshake
 
 1. **Pair the Moto II.** Discover the device over BLE. Android manages bonding with `BluetoothDevice.createBond()` when needed.
-2. **Connect.** Expose the local Current Time Service before calling `connectGatt(autoConnect=false, TRANSPORT_LE)`.
+2. **Connect.** Expose the local Current Time Service before calling `connectGatt` over LE. Manual connections use `autoConnect=false`. Automatic connections use `true` when the reconnect service is active and the target is the last connected device or the only paired Moto II.
 3. On `STATE_CONNECTED`, call `discoverServices()`. Look up the service, write and notification characteristics, and CCCD. Enable notifications locally and write the descriptor.
 4. Once the CCCD write succeeds, the client can send navigation commands. The probe is optional. A manual probe writes `04` and waits for a notification beginning with `05`.
 5. **Start a ride.** Send `28 00 → 0D 05 06 → 16 00 00 00 00 → 24 00`, followed by the frames. On reconnection, resubscribe to notifications, reopen the navigation screen, and restore the frame and pause state. The ride initialization sequence runs once per ride.
 6. Send one write at a time. `onCharacteristicWrite` releases the queue even with Write Without Response and confirms local processing only. Fragment minimap records longer than 20 bytes.
 
 The official app was observed sending `01 → 01 04 03 03 E4` and `04 → 05 4D 00 0F A5`, followed by `03` and `02`, responses `02 00 09 06 02` and `03 63 C1 42 2E`, and writes `0D 01 01`, `07 07 00`, and `28 00`. [UNCONFIRMED] The meaning of the official app's sequence and of the bytes after `05`.
+
+## Home screen decoration
+
+Once the connection is ready, Waze checks the phone's local month. In December it sends `07 0A 01` to put the home screen rider on a sleigh. In other months it sends `07 0A 00` to restore the motorcycle. Reconnect to apply a change of month.
 
 ## Clock
 
@@ -45,7 +49,7 @@ The official app was observed sending `01 → 01 04 03 03 E4` and `04 → 05 4D 
 | `1B 02` / `1B 00` | Shows / clears **Recalculating route**. |
 | `08 DD DD DD DD` | Distance in meters to the current target, as a big-endian uint32. |
 | `0C XX` | Sets the phone battery level shown on the Moto II. `XX` is a one-byte percentage (`0x00` through `0x64`). For example, `0C 4B` indicates 75%. Verified on the Moto II. |
-| `12 HH HH 00 01 00 00 MM MM` | Big-endian heading in degrees, with 0 = north and 90 = east. `02 2C` while moving, `00 00` while stopped. [UNCONFIRMED] The unit of MM and the meaning of the fixed bytes between the fields. |
+| `12 HH HH 00 01 SS SS SS SS` | Big-endian heading in degrees, with 0 = north and 90 = east. The Waze integration writes GPS speed in cm/s as an unsigned big-endian 32-bit value. Earlier captures showed `00 00 02 2C` while moving and zero while stopped. [UNCONFIRMED] The meaning of the fixed bytes between the fields. |
 | `13 SS NN` | Zero-based current stage and total stage count, including the destination. Use `13 00 01` for routes with no stops. Enables the Moto II to skip the current stop when the route has intermediate stages. |
 | `1A PP PP QQ QQ` | Progress on a `0000..0FFF` scale, as two big-endian integers. The test Waze build sends the same fraction in both fields once a second. For example, `1A 08 00 08 00` represents 50%. `1A FF FF FF FF` clears the value when data is unavailable. The Moto II display was checked for progress updates. [UNCONFIRMED] The distinction between PP and QQ when they differ in the official app. |
 | `1C 10 0B 00` / `1C 10 0C 00` | Left / right arrow. `1C 00 00 00` clears it. `1C 01 01 NN` shows roundabout exit NN. |

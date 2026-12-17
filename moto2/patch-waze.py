@@ -11,6 +11,17 @@ def digest(text):
     return sha256(text.encode("utf-8")).hexdigest()
 
 
+def patched_text(original, patch):
+    original_lines = original.splitlines(keepends=True)
+    patched_lines = original_lines.copy()
+    for edit in reversed(patch["edits"]):
+        patched_lines[edit["start"]:edit["end"]] = [
+            original_lines[line] if isinstance(line, int) else line
+            for line in edit["replacement"]
+        ]
+    return "".join(patched_lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("decoded_apk", type=Path)
@@ -25,14 +36,7 @@ def main():
         if digest(original) != patch["inputSha256"]:
             raise ValueError(f"Unexpected original smali: {relative}")
 
-        original_lines = original.splitlines(keepends=True)
-        patched_lines = original_lines.copy()
-        for edit in reversed(patch["edits"]):
-            patched_lines[edit["start"]:edit["end"]] = [
-                original_lines[line] if isinstance(line, int) else line
-                for line in edit["replacement"]
-            ]
-        result = "".join(patched_lines)
+        result = patched_text(original, patch)
         if digest(result) != patch["outputSha256"]:
             raise ValueError(f"Unexpected patched smali: {relative}")
         pending[path] = result

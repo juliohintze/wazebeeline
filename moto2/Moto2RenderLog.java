@@ -138,10 +138,7 @@ final class Moto2RenderLog {
                 }
                 json.endArray().endObject();
                 String frame = json.toString();
-                if (recentFrames.size() == CAPTURE_LIMIT) {
-                    recentFrames.removeFirst();
-                }
-                recentFrames.addLast(frame);
+                remember(recentFrames, frame);
                 save(directory(app, "moto2-render"), frame);
             } catch (IOException | JSONException | RuntimeException error) {
                 Log.w(TAG, "Could not save minimap frame", error);
@@ -166,7 +163,12 @@ final class Moto2RenderLog {
                 .endObject();
     }
 
-    private static void save(File directory, String json) throws IOException {
+    static void remember(ArrayDeque<String> frames, String frame) {
+        if (frames.size() == CAPTURE_LIMIT) frames.removeFirst();
+        frames.addLast(frame);
+    }
+
+    static void save(File directory, String json) throws IOException {
         File[] history = directory.listFiles((dir, name) -> name.matches("[0-9]{19}\\.json"));
         if (history == null) {
             throw new IOException("Could not list render log directory");

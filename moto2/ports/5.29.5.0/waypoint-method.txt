@@ -1,0 +1,10 @@
+
+.method protected final consumeMoto2WaypointJNI()Z
+    .locals 1
+    invoke-static {}, LMoto2WaypointRequest;->consume()Z
+    move-result v0
+    if-eqz v0, :done
+    invoke-static {}, LMoto2Waze;->onWaypointSkipStarted()V
+    :done
+    return v0
+.end method

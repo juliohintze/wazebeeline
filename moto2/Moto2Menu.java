@@ -19,37 +19,38 @@ public final class Moto2Menu implements AutoCloseable {
     private long ledPulseUntil;
     private int ledStep;
     private int displayGeneration;
-    private int stopRequest;
-    private boolean stopBusy;
-    private boolean stopTextVisible;
-    private List<Moto2StopSearch.Stop> stops = List.of();
-    private int stopIndex;
-    private SearchOption searchOption;
-    private boolean choosingCategory;
-    private boolean confirmingReplacement;
-
-    private enum SearchOption {
-        FUEL(Moto2Strings.Text.FUEL, "gas_station"),
-        PARKING(Moto2Strings.Text.PARKING, "parking"),
-        SAVED_PLACES(Moto2Strings.Text.SAVED_PLACES, null);
-
-        private final Moto2Strings.Text label;
-        private final String categoryId;
-
-        SearchOption(Moto2Strings.Text label, String categoryId) {
-            this.label = label;
-            this.categoryId = categoryId;
-        }
-    }
-
-    private static final SearchOption[] SEARCH_OPTIONS = SearchOption.values();
-    private final Runnable closeStopMenu = this::closeStopMenu;
-    private final Runnable stopCalculationTimeout = () -> finishStopCalculation(false);
     private final Runnable policeLedStep = this::advancePoliceLedAlert;
     private final Runnable clearCaptureSaved = this::clearCaptureSaved;
     private final Runnable tick = () -> {
         tickScheduled = false;
         refreshDisplay();
+    };
+
+    private final Moto2StopMenu stopMenu = new Moto2StopMenu() {
+        @Override boolean active() { return navigating && isReady(); }
+        @Override long now() { return SystemClock.elapsedRealtime(); }
+        @Override void post(Runnable task) { main.post(task); }
+        @Override void delay(Runnable task, long millis) { main.postDelayed(task, millis); }
+        @Override void cancel(Runnable task) { main.removeCallbacks(task); }
+        @Override void display(String text) {
+            main.removeCallbacks(clearCaptureSaved);
+            navigation.showText(text);
+            refreshDisplay();
+        }
+        @Override void clearText() { navigation.clearText(); }
+        @Override void pulseLed(boolean green) { Moto2Menu.this.pulseLed(green); }
+        @Override void searchNearby(String category, Consumer<List<Moto2StopSearch.Stop>> complete) {
+            Moto2StopSearch.searchNearby(category, Moto2Waze.fuelSearchOrigin(), complete);
+        }
+        @Override void loadSavedPlaces(Consumer<List<Moto2StopSearch.Stop>> complete) {
+            Moto2StopSearch.loadSavedPlaces(complete);
+        }
+        @Override void checkWaypoint(Consumer<Boolean> complete) { Moto2StopSearch.checkWaypoint(complete); }
+        @Override boolean canAddWaypoint() { return Moto2StopSearch.canAddWaypoint(); }
+        @Override void removeWaypoint() { Moto2Waze.removeWaypoint(); }
+        @Override void addWaypoint(Moto2StopSearch.Stop stop, Consumer<Boolean> complete) {
+            Moto2StopSearch.addWaypoint(stop, complete);
+        }
     };
 
     public Moto2Menu(Context context, BluetoothDevice device, boolean clearPreviousRideOnConnect, boolean waitForDevice,
@@ -59,7 +60,7 @@ public final class Moto2Menu implements AutoCloseable {
             if (!isReady()) {
                 displayGeneration++;
                 main.removeCallbacks(clearCaptureSaved);
-                closeStopMenu();
+                stopMenu.close();
             }
             refreshDisplay();
             stateChanged.run();
@@ -73,13 +74,13 @@ public final class Moto2Menu implements AutoCloseable {
             }
         }, () -> {
             if (navigating) {
-                if (!choosingCategory && stops.isEmpty()) {
+                if (!stopMenu.selecting()) {
                     captureMinimap(context);
                 } else {
-                    moveStop(1);
+                    stopMenu.move(1);
                 }
             }
-        }, () -> moveStop(-1), this::confirmSearchItem);
+        }, () -> stopMenu.move(-1), stopMenu::confirm);
         navigation = new Moto2Navigation(gatt, clearPreviousRideOnConnect);
     }
 
@@ -87,120 +88,13 @@ public final class Moto2Menu implements AutoCloseable {
         int generation = displayGeneration;
         Moto2RenderLog.capture(context, Moto2Gatt.CAPTURE_MINIMAP_HEX, () -> main.post(() -> {
             if (generation == displayGeneration && navigating && gatt.isReady()
-                    && !stopTextVisible) {
+                    && !stopMenu.visible()) {
                 navigation.showText(Moto2Strings.Text.CAPTURE_SAVED.get());
                 refreshDisplay();
                 main.removeCallbacks(clearCaptureSaved);
                 main.postDelayed(clearCaptureSaved, 3_000);
             }
         }));
-    }
-
-    private void confirmSearchItem() {
-        if (!navigating || !gatt.isReady() || stopBusy) {
-            return;
-        }
-        if (choosingCategory) {
-            searchStops();
-        } else if (stops.isEmpty()) {
-            choosingCategory = true;
-            searchOption = SearchOption.FUEL;
-            showStopText(searchOption.label.get());
-        } else {
-            calculateStop();
-        }
-    }
-
-    private void searchStops() {
-        choosingCategory = false;
-        int request = ++stopRequest;
-        stopBusy = true;
-        showStopText(Moto2Strings.Text.SEARCHING.get());
-        Consumer<List<Moto2StopSearch.Stop>> complete = results -> main.post(() -> {
-            if (request != stopRequest) {
-                return;
-            }
-            stopBusy = false;
-            if (results == null || results.isEmpty()) {
-                showStopText(results == null ? Moto2Strings.Text.SEARCH_FAILED.get() : Moto2Strings.Text.NO_RESULTS.get());
-                return;
-            }
-            stops = results;
-            stopIndex = 0;
-            showStopText(stops.get(stopIndex).label(stopIndex + 1));
-        });
-        if (searchOption == SearchOption.SAVED_PLACES) {
-            Moto2StopSearch.loadSavedPlaces(complete);
-        } else {
-            Moto2StopSearch.searchNearby(searchOption.categoryId, Moto2Waze.fuelSearchOrigin(), complete);
-        }
-    }
-
-    private void calculateStop() {
-        int request = ++stopRequest;
-        stopBusy = true;
-        Moto2StopSearch.Stop stop = stops.get(stopIndex);
-        main.removeCallbacks(closeStopMenu);
-        displayStopText(Moto2Strings.Text.CALCULATING.get());
-        main.postDelayed(stopCalculationTimeout, 60_000);
-        if (confirmingReplacement) {
-            confirmingReplacement = false;
-            Moto2Waze.removeWaypoint();
-            awaitWaypointRemoval(request, stop, SystemClock.elapsedRealtime() + 10_000);
-            return;
-        }
-        Moto2StopSearch.checkWaypoint(hasWaypoint -> main.post(() -> {
-            if (request != stopRequest) {
-                return;
-            }
-            if (hasWaypoint == null) {
-                finishStopCalculation(false);
-            } else if (hasWaypoint) {
-                main.removeCallbacks(stopCalculationTimeout);
-                stopBusy = false;
-                confirmingReplacement = true;
-                showStopText(Moto2Strings.Text.REPLACE_STOP.get());
-            } else {
-                addStop(request, stop);
-            }
-        }));
-    }
-
-    private void awaitWaypointRemoval(int request, Moto2StopSearch.Stop stop, long deadline) {
-        if (request != stopRequest) {
-            return;
-        }
-        Moto2StopSearch.checkWaypoint(hasWaypoint -> main.post(() -> {
-            if (request != stopRequest) {
-                return;
-            }
-            if (hasWaypoint == null || SystemClock.elapsedRealtime() >= deadline) {
-                finishStopCalculation(false);
-            } else if (!hasWaypoint && Moto2StopSearch.canAddWaypoint()) {
-                addStop(request, stop);
-            } else {
-                main.postDelayed(() -> awaitWaypointRemoval(request, stop, deadline), 250);
-            }
-        }));
-    }
-
-    private void addStop(int request, Moto2StopSearch.Stop stop) {
-        Moto2StopSearch.addWaypoint(stop, success -> main.post(() -> {
-            if (request == stopRequest) {
-                finishStopCalculation(success);
-            }
-        }));
-    }
-
-    private void finishStopCalculation(boolean success) {
-        closeStopMenu();
-        if (!navigating || !gatt.isReady()) {
-            return;
-        }
-        pulseLed(success);
-        if (!success) {
-            showStopText(Moto2Strings.Text.ROUTE_ERROR.get());
-        }
     }
 
     private void pulseLed(boolean green) {
@@ -212,50 +106,6 @@ public final class Moto2Menu implements AutoCloseable {
         byte full = (byte) 0xff;
         gatt.enqueue(new byte[]{0x26, 0x05, green ? 0 : full, green ? full : 0,
                 0x00, 0x01, 0x00});
-    }
-
-    private void moveStop(int direction) {
-        if (stopBusy || confirmingReplacement) {
-            return;
-        }
-        if (choosingCategory) {
-            int index = Math.floorMod(searchOption.ordinal() + direction, SEARCH_OPTIONS.length);
-            searchOption = SEARCH_OPTIONS[index];
-            showStopText(searchOption.label.get());
-            return;
-        }
-        if (stops.isEmpty()) {
-            return;
-        }
-        stopIndex = Math.floorMod(stopIndex + direction, stops.size());
-        showStopText(stops.get(stopIndex).label(stopIndex + 1));
-    }
-
-    private void showStopText(String text) {
-        main.removeCallbacks(closeStopMenu);
-        displayStopText(text);
-        main.postDelayed(closeStopMenu, 10_000);
-    }
-
-    private void displayStopText(String text) {
-        stopTextVisible = true;
-        main.removeCallbacks(clearCaptureSaved);
-        navigation.showText(text);
-        refreshDisplay();
-    }
-
-    private void closeStopMenu() {
-        main.removeCallbacks(closeStopMenu);
-        main.removeCallbacks(stopCalculationTimeout);
-        stopRequest++;
-        stopBusy = false;
-        choosingCategory = false;
-        confirmingReplacement = false;
-        stops = List.of();
-        if (stopTextVisible) {
-            stopTextVisible = false;
-            navigation.clearText();
-        }
     }
 
     public void connect() {
@@ -332,7 +182,7 @@ public final class Moto2Menu implements AutoCloseable {
         displayGeneration++;
         if (!active) {
             main.removeCallbacks(clearCaptureSaved);
-            closeStopMenu();
+            stopMenu.close();
             navigation.clearText();
         }
         nextMapFrame = 0;

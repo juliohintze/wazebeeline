@@ -8,6 +8,45 @@ import java.util.List;
 final class Moto2Destinations {
     private static final int FRAGMENT_DATA_BYTES = 18;
 
+    static boolean supportsSync(int major, int minor) {
+        return major > 4 || (major == 4 && minor >= 3);
+    }
+
+    /** Only switch the selection index when GATT accepts the final fragment. */
+    static final class Sync {
+        private List<String> sent;
+        private List<Moto2StopSearch.Stop> available = List.of();
+        private List<Moto2StopSearch.Stop> pending;
+        private byte[] lastPacket;
+
+        List<byte[]> update(List<Moto2StopSearch.Stop> places) {
+            if (places == null || lastPacket != null) return List.of();
+            List<String> names = new ArrayList<>(places.size());
+            for (var place : places) names.add(displayName(place.name()));
+            if (names.equals(sent)) {
+                available = places;
+                return List.of();
+            }
+            sent = names;
+            List<byte[]> packets = encode(names);
+            pending = places;
+            lastPacket = packets.get(packets.size() - 1);
+            return packets;
+        }
+
+        void accepted(byte[] payload) {
+            if (lastPacket != null && payload == lastPacket) {
+                available = pending;
+                pending = null;
+                lastPacket = null;
+            }
+        }
+
+        List<Moto2StopSearch.Stop> available() {
+            return available;
+        }
+    }
+
     static String displayName(String name) {
         if (name == null) {
             return Moto2Strings.Text.SAVED_PLACE.get();

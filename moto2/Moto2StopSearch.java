@@ -59,6 +59,21 @@ final class Moto2StopSearch {
         }
     }
 
+    interface NearbyReader {
+        Stop read(Object item) throws ReflectiveOperationException;
+    }
+
+    static List<Stop> nearbyResults(List<?> venues, NearbyReader reader) throws ReflectiveOperationException {
+        List<Stop> stops = new ArrayList<>();
+        for (Object item : venues) {
+            Stop stop = reader.read(item);
+            if (stop == null) continue;
+            stops.add(stop);
+            if (stops.size() == MAX_NEARBY_RESULTS) break;
+        }
+        return List.copyOf(stops);
+    }
+
     private static void deliver(Object result, String categoryId, Location origin,
             Consumer<List<Stop>> complete) {
         try {
@@ -76,12 +91,11 @@ final class Moto2StopSearch {
             var position = venue.getMethod("i");
             var latitude = coordinate.getMethod("a");
             var longitude = coordinate.getMethod("b");
-            List<Stop> stations = new ArrayList<>();
             float[] distance = new float[1];
-            for (Object item : venues) {
+            complete.accept(nearbyResults(venues, item -> {
                 Object point = position.invoke(item);
                 if (point == null) {
-                    continue;
+                    return null;
                 }
                 long kilometers = -1;
                 if (origin != null) {
@@ -92,12 +106,8 @@ final class Moto2StopSearch {
                 String title = (String) name.invoke(item);
                 Moto2Strings.Text fallback = categoryId.equals("gas_station")
                         ? Moto2Strings.Text.FUEL_STOP : Moto2Strings.Text.PARKING_STOP;
-                stations.add(new Stop(item, title, kilometers, fallback));
-                if (stations.size() == MAX_NEARBY_RESULTS) {
-                    break;
-                }
-            }
-            complete.accept(List.copyOf(stations));
+                return new Stop(item, title, kilometers, fallback);
+            }));
         } catch (ReflectiveOperationException | RuntimeException error) {
             Log.e("Moto2Ble", "Could not read nearby search results", error);
             complete.accept(null);
@@ -167,17 +177,22 @@ final class Moto2StopSearch {
         navigate(stop, true, complete);
     }
 
+    static Stop savedPlace(List<Stop> places, int index) {
+        return places != null && index >= 0 && index < places.size() ? places.get(index) : null;
+    }
+
     static void startSavedPlaceRoute(List<Stop> places, int index) {
         if (places == null) {
             Log.w("Moto2Ble", "Could not load saved destination index " + index);
             return;
         }
-        if (index >= places.size()) {
+        Stop place = savedPlace(places, index);
+        if (place == null) {
             Log.w("Moto2Ble", "Saved destination index unavailable: " + index);
             return;
         }
         Log.i("Moto2Ble", "Requesting route to saved destination index " + index);
-        navigate(places.get(index), false, started ->
+        navigate(place, false, started ->
                 Log.i("Moto2Ble", "Saved destination route index " + index + " started=" + started));
     }
 

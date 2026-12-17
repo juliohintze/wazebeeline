@@ -1,0 +1,280 @@
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.PriorityQueue;
+import java.util.function.Consumer;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class StopMenuTest {
+    private static final Moto2StopSearch.Stop HOME = saved("Casa");
+    private static final Moto2StopSearch.Stop WORK = saved("Escritório");
+
+    private static Moto2StopSearch.Stop saved(String name) {
+        return new Moto2StopSearch.Stop(new Object(), name, null, Moto2Strings.Text.SAVED_PLACE);
+    }
+
+    private record Task(long at, Runnable action) {}
+
+    /** A deterministic UI clock. Waze replies are explicitly delivered by each test. */
+    private static final class Menu extends Moto2StopMenu {
+        final PriorityQueue<Task> jobs = new PriorityQueue<>(Comparator.comparingLong(Task::at));
+        final List<Boolean> leds = new ArrayList<>();
+        final List<Moto2StopSearch.Stop> additions = new ArrayList<>();
+        int checks, removals, searches;
+        boolean connected = true;
+        boolean allowed = true;
+        long clock;
+        String text, category;
+        Consumer<List<Moto2StopSearch.Stop>> results;
+        Consumer<Boolean> waypoint, added;
+
+        @Override boolean active() { return connected; }
+        @Override long now() { return clock; }
+        @Override void post(Runnable action) { action.run(); }
+        @Override void delay(Runnable action, long ms) { jobs.add(new Task(clock + ms, action)); }
+        @Override void cancel(Runnable action) { jobs.removeIf(job -> job.action() == action); }
+        @Override void display(String value) { text = value; }
+        @Override void clearText() { text = null; }
+        @Override void pulseLed(boolean green) { leds.add(green); }
+        @Override void searchNearby(String id, Consumer<List<Moto2StopSearch.Stop>> complete) {
+            searches++;
+            category = id;
+            results = complete;
+        }
+        @Override void loadSavedPlaces(Consumer<List<Moto2StopSearch.Stop>> complete) {
+            searchNearby("favorites", complete);
+        }
+        @Override void checkWaypoint(Consumer<Boolean> complete) {
+            checks++;
+            waypoint = complete;
+        }
+        @Override boolean canAddWaypoint() { return allowed; }
+        @Override void removeWaypoint() { removals++; }
+        @Override void addWaypoint(Moto2StopSearch.Stop stop, Consumer<Boolean> complete) {
+            additions.add(stop);
+            added = complete;
+        }
+
+        void advance(long ms) {
+            long end = clock + ms;
+            while (!jobs.isEmpty() && jobs.peek().at() <= end) {
+                Task next = jobs.remove();
+                clock = next.at();
+                next.action().run();
+            }
+            clock = end;
+        }
+    }
+
+    private final Menu menu = new Menu();
+
+    private void openSaved() {
+        menu.confirm();
+        menu.move(-1);
+        menu.confirm();
+        assertEquals("favorites", menu.category);
+        menu.results.accept(List.of(HOME, WORK));
+    }
+
+    private void replace() {
+        openSaved();
+        menu.confirm();
+        menu.waypoint.accept(true);
+        assertEquals("Replace stop?", menu.text);
+        assertEquals(0, menu.removals);
+        menu.move(1);
+        menu.confirm();
+        assertEquals(1, menu.removals);
+    }
+
+    @Test public void DST03_inactiveAndBusyIgnoreConfirmation() {
+        menu.connected = false;
+        menu.confirm();
+        assertFalse(menu.visible());
+        menu.connected = true;
+        menu.confirm();
+        menu.confirm();
+        menu.confirm();
+        menu.move(1);
+        assertEquals("Searching...", menu.text);
+        assertEquals("gas_station", menu.category);
+        assertEquals(1, menu.searches);
+    }
+
+    @Test public void DST03_categoriesWrapAndResetIdleTimeout() {
+        menu.confirm();
+        assertEquals("Fuel stations", menu.text);
+        menu.move(-1);
+        assertEquals("Saved places", menu.text);
+        menu.move(1);
+        assertEquals("Fuel stations", menu.text);
+        menu.advance(9999);
+        menu.move(1);
+        menu.advance(9999);
+        assertEquals("Parking", menu.text);
+        menu.advance(1);
+        assertNull(menu.text);
+        assertFalse(menu.selecting());
+        assertFalse(menu.visible());
+    }
+
+    @Test public void DST03_savedResultsWrapInBothDirections() {
+        openSaved();
+        assertEquals("Casa", menu.text);
+        menu.move(-1);
+        assertEquals("Escritorio", menu.text);
+        menu.move(1);
+        assertEquals("Casa", menu.text);
+        menu.advance(10000);
+        assertNull(menu.text);
+    }
+
+    @Test public void DST04_nearbyAndSavedLabelsFitTheDisplay() {
+        var longName = new Moto2StopSearch.Stop(null, "Árvore da cidade", 12L, Moto2Strings.Text.FUEL_STOP);
+        var noGps = new Moto2StopSearch.Stop(null, "<> ", -1L, Moto2Strings.Text.PARKING_STOP);
+        assertEquals("9 Arvore d 12km", longName.label(9));
+        assertEquals("1 Parking ?km", noGps.label(1));
+        assertEquals("Saved place", saved(null).label(1));
+        assertEquals("123456789012345", saved("1234567890123456").label(1));
+    }
+
+    @Test public void DST04_skipInvalidVenuesBeforeCountingNine() throws ReflectiveOperationException {
+        var venues = List.of(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+        var results = Moto2StopSearch.nearbyResults(venues, item -> {
+            int index = (int) item;
+            if (index == 0) return null;
+            if (index == 10) fail("Read beyond ninth valid result");
+            return new Moto2StopSearch.Stop(item, "Fuel", (long) index, Moto2Strings.Text.FUEL_STOP);
+        });
+        assertEquals(9, results.size());
+        assertEquals("1 Fuel 1km", results.get(0).label(1));
+        assertEquals("9 Fuel 9km", results.get(8).label(9));
+    }
+
+    @Test public void DST04_failureEmptyAndExpiredSearch() {
+        menu.confirm();
+        menu.move(1);
+        menu.confirm();
+        assertEquals("parking", menu.category);
+        menu.results.accept(null);
+        assertEquals("Search failed", menu.text);
+        menu.confirm();
+        menu.confirm();
+        menu.results.accept(List.of());
+        assertEquals("No results", menu.text);
+        menu.confirm();
+        menu.confirm();
+        var stale = menu.results;
+        menu.advance(10000);
+        openSaved();
+        stale.accept(List.of(WORK));
+        assertEquals("Casa", menu.text);
+    }
+
+    @Test public void DST05_addSelectedStopOnlyOnceAndCancelTimeout() {
+        openSaved();
+        menu.move(1);
+        menu.confirm();
+        menu.confirm();
+        assertEquals(1, menu.checks);
+        menu.waypoint.accept(false);
+        assertEquals(List.of(WORK), menu.additions);
+        menu.advance(59999);
+        assertEquals("Calculating...", menu.text);
+        menu.added.accept(true);
+        menu.advance(1000);
+        assertEquals(List.of(true), menu.leds);
+        assertNull(menu.text);
+    }
+
+    @Test public void DST05_timeoutDiscardsLateSuccess() {
+        openSaved();
+        menu.confirm();
+        menu.waypoint.accept(false);
+        menu.advance(60000);
+        menu.added.accept(true);
+        assertEquals(List.of(false), menu.leds);
+        assertEquals("Routing failed", menu.text);
+        menu.advance(10000);
+        assertFalse(menu.visible());
+    }
+
+    @Test public void DST05_failedLookupDoesNotChangeRoute() {
+        openSaved();
+        menu.confirm();
+        menu.waypoint.accept(null);
+        assertEquals(List.of(false), menu.leds);
+        assertTrue(menu.additions.isEmpty());
+        assertEquals(0, menu.removals);
+    }
+
+    @Test public void DST05_closeInvalidatesPendingCheck() {
+        openSaved();
+        menu.confirm();
+        menu.connected = false;
+        menu.close();
+        menu.waypoint.accept(false);
+        menu.advance(60000);
+        assertTrue(menu.leds.isEmpty());
+        assertTrue(menu.additions.isEmpty());
+    }
+
+    @Test public void DST06_noRemovalWithoutSecondConfirmation() {
+        openSaved();
+        menu.confirm();
+        menu.waypoint.accept(true);
+        menu.advance(10000);
+        menu.confirm();
+        assertEquals("Fuel stations", menu.text);
+        assertEquals(0, menu.removals);
+        assertTrue(menu.additions.isEmpty());
+    }
+
+    @Test public void DST06_waitForRemovalAndCoordinatorReadiness() {
+        replace();
+        menu.waypoint.accept(true);
+        menu.advance(249);
+        assertEquals(2, menu.checks);
+        menu.advance(1);
+        assertEquals(3, menu.checks);
+        menu.allowed = false;
+        menu.waypoint.accept(false);
+        assertTrue(menu.additions.isEmpty());
+        menu.advance(250);
+        menu.allowed = true;
+        menu.waypoint.accept(false);
+        assertEquals(List.of(HOME), menu.additions);
+        menu.added.accept(false);
+        assertEquals(List.of(false), menu.leds);
+        assertEquals("Routing failed", menu.text);
+        assertEquals(1, menu.removals);
+    }
+
+    @Test public void DST06_lateRemovalDoesNotAddStop() {
+        replace();
+        menu.advance(10000);
+        menu.waypoint.accept(false);
+        assertEquals(List.of(false), menu.leds);
+        assertTrue(menu.additions.isEmpty());
+    }
+
+    @Test public void DST06_missingReplyFallsBackToCalculationTimeout() {
+        replace();
+        menu.advance(59999);
+        assertEquals("Calculating...", menu.text);
+        menu.advance(1);
+        assertEquals(List.of(false), menu.leds);
+        menu.waypoint.accept(false);
+        assertTrue(menu.additions.isEmpty());
+    }
+
+    @Test public void DST06_disconnectCancelsScheduledPoll() {
+        replace();
+        menu.waypoint.accept(true);
+        menu.close();
+        menu.advance(60000);
+        assertEquals(2, menu.checks);
+        assertTrue(menu.leds.isEmpty());
+    }
+}

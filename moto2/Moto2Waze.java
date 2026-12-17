@@ -20,8 +20,7 @@ import java.util.Optional;
 /** Entry points for the Waze 5.28.5.0 patch. */
 public final class Moto2Waze {
     static final int PERMISSION_REQUEST = 0x4d32;
-    private static final long RETRY_DELAY_MS = 5_000;
-    private static final long MAX_RECONNECT_DELAY_MS = 60_000;
+    private static final Moto2Reconnect reconnect = new Moto2Reconnect();
     private static final String SEND_BLE_ACTION = "com.waze.moto2.SEND_BLE";
     private static final String START_SAVED_ROUTE_ACTION = "com.waze.moto2.START_SAVED_ROUTE";
     private static final int DIAGNOSTIC_DESTINATION_INDEX = 2;
@@ -66,8 +65,6 @@ public final class Moto2Waze {
     private static boolean connecting;
     private static BluetoothDevice lastConnectedDevice;
     private static boolean automaticAttempt;
-    private static boolean autoConnectPaused;
-    private static long reconnectDelayMs = RETRY_DELAY_MS;
     private static final java.util.WeakHashMap<Runnable, Boolean> beelineObservers = new java.util.WeakHashMap<>();
     private static final Runnable retry = Moto2Waze::attemptConnection;
     private static final Runnable autoRetry = Moto2Waze::attemptAutoConnection;
@@ -82,7 +79,7 @@ public final class Moto2Waze {
                     updateDisconnectedService();
                     beelineChanged();
                 } else if (state == BluetoothAdapter.STATE_ON) {
-                    reconnectDelayMs = RETRY_DELAY_MS;
+                    reconnect.resetDelay();
                     startConnectionService();
                 }
             } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(intent.getAction())
@@ -103,10 +100,8 @@ public final class Moto2Waze {
     private static BroadcastReceiver bondReceiver;
     private static final Runnable bondTimeout = Moto2Waze::clearBondReceiver;
     private static Optional<Moto2Navigation.Instruction> instruction = Optional.empty();
+    private static final Moto2Guidance guidance = new Moto2Guidance();
     private static boolean continueStraight;
-    private static Moto2Navigation.Instruction lastAlertInstruction;
-    private static Moto2Route.Maneuver alertManeuver;
-    private static int maneuverAlertLevel;
     private static final java.util.List<Moto2Route.Camera> alertedCameras = new ArrayList<>();
     private static int speedLimitCmPerSecond;
     private static int remainingMinutes = -1;
@@ -332,7 +327,7 @@ public final class Moto2Waze {
             if (owner == null || !isBeelineConnected()) {
                 return;
             }
-            autoConnectPaused = true;
+            reconnect.pause();
             main.removeCallbacks(autoRetry);
             closeControls();
             stopConnectionService();
@@ -428,7 +423,7 @@ public final class Moto2Waze {
 
     static void autoConnectChanged() {
         main.post(() -> {
-            autoConnectPaused = false;
+            reconnect.resume();
             if (!isBeelineConnected() && Moto2ConnectionService.isActive()
                     && !Moto2Settings.read(application, Moto2Settings.AUTO_CONNECT)) {
                 closeControls();
@@ -441,45 +436,40 @@ public final class Moto2Waze {
         });
     }
 
-    private static ArrayList<BluetoothDevice> autoConnectDevices() {
-        if ((owner == null && !Moto2ConnectionService.isActive()) || autoConnectPaused || connecting || bondReceiver != null
-                || (controls != null && controls.isReady())
+    private static BluetoothDevice nextAutoDevice() {
+        boolean service = Moto2ConnectionService.isActive();
+        if (!reconnect.canStart(owner != null, service, connecting, bondReceiver != null, isBeelineConnected())
                 || !Moto2Settings.read(application, Moto2Settings.AUTO_CONNECT)) {
-            return new ArrayList<>();
+            return null;
         }
-        var devices = pairedDevices(application);
-        if (Moto2ConnectionService.isActive() && devices.contains(lastConnectedDevice)) {
-            devices.removeIf(device -> !lastConnectedDevice.equals(device));
-        }
-        devices.sort(java.util.Comparator.comparing(BluetoothDevice::getAddress));
-        return devices;
+        return Moto2Reconnect.next(pairedDevices(application), selectedDevice, lastConnectedDevice, service,
+                java.util.Comparator.comparing(BluetoothDevice::getAddress));
     }
 
     private static void scheduleAutoConnection() {
-        if (autoConnectDevices().isEmpty()) {
+        if (nextAutoDevice() == null) {
             main.removeCallbacks(autoRetry);
         } else if (!main.hasCallbacks(autoRetry)) {
-            main.postDelayed(autoRetry, Moto2ConnectionService.isActive() ? reconnectDelayMs : RETRY_DELAY_MS);
+            main.postDelayed(autoRetry, reconnect.delay(Moto2ConnectionService.isActive()));
         }
     }
 
     private static void attemptAutoConnection() {
-        var devices = autoConnectDevices();
-        if (!devices.isEmpty()) {
-            int next = (devices.indexOf(selectedDevice) + 1) % devices.size();
+        var device = nextAutoDevice();
+        if (device != null) {
             android.util.Log.i("Moto2Ble", "Starting automatic Moto II connection");
-            startConnection(devices.get(next), true);
+            startConnection(device, true);
         }
     }
 
     private static void startConnection(BluetoothDevice device, boolean automatic) {
         main.removeCallbacks(autoRetry);
         if (!automatic) {
-            autoConnectPaused = false;
+            reconnect.resume();
         }
         selectedDevice = device;
         automaticAttempt = automatic;
-        attempts = automatic ? 1 : 3;
+        attempts = Moto2Reconnect.attempts(automatic);
         connecting = true;
         beelineChanged();
         attemptConnection();
@@ -488,8 +478,8 @@ public final class Moto2Waze {
     private static void attemptConnection() {
         closeControls();
         attempts--;
-        boolean waitForDevice = automaticAttempt && Moto2ConnectionService.isActive()
-                && (selectedDevice.equals(lastConnectedDevice) || pairedDevices(application).size() == 1);
+        boolean waitForDevice = Moto2Reconnect.waitForDevice(automaticAttempt, Moto2ConnectionService.isActive(),
+                selectedDevice.equals(lastConnectedDevice), () -> pairedDevices(application).size());
         controls = new Moto2Menu(application, selectedDevice, !automaticAttempt, waitForDevice,
                 Moto2Waze::connectionChanged);
         applyNavigationState();
@@ -515,12 +505,12 @@ public final class Moto2Waze {
         if (controls.isReady()) {
             lastConnectedDevice = selectedDevice;
             attempts = 0;
-            reconnectDelayMs = RETRY_DELAY_MS;
+            reconnect.resetDelay();
             startConnectionService();
             Moto2ConnectionService.updateNotification(application, Moto2Strings.Text.CONNECTED_DEVICE.get());
         } else if (attempts > 0) {
             main.removeCallbacks(retry);
-            long delay = Moto2Settings.read(application, Moto2Settings.AUTO_CONNECT) ? RETRY_DELAY_MS : 1_000;
+            long delay = Moto2Reconnect.manualRetryDelay(Moto2Settings.read(application, Moto2Settings.AUTO_CONNECT));
             main.postDelayed(retry, delay);
             return;
         } else {
@@ -548,7 +538,7 @@ public final class Moto2Waze {
         if (isBeelineConnected()) {
             return Moto2Strings.Text.CONNECTED_DEVICE.get();
         }
-        if (application != null && !autoConnectPaused
+        if (application != null && !reconnect.paused()
                 && Moto2Settings.read(application, Moto2Settings.AUTO_CONNECT)
                 && !pairedDevices(application).isEmpty()) {
             return Moto2Strings.Text.WAITING_FOR_MOTO2.get();
@@ -586,11 +576,11 @@ public final class Moto2Waze {
 
     private static void updateDisconnectedService() {
         if (Moto2ConnectionService.isActive()) {
-            if (!autoConnectPaused && selectedDevice != null
+            if (!reconnect.paused() && selectedDevice != null
                     && hasPermission(application, Manifest.permission.BLUETOOTH_CONNECT)
                     && Moto2Settings.read(application, Moto2Settings.AUTO_CONNECT)) {
                 Moto2ConnectionService.updateNotification(application, Moto2Strings.Text.WAITING_FOR_MOTO2.get());
-                reconnectDelayMs = Math.min(MAX_RECONNECT_DELAY_MS, reconnectDelayMs * 2);
+                reconnect.failed();
             } else {
                 stopConnectionService();
             }
@@ -630,7 +620,7 @@ public final class Moto2Waze {
             continueStraight = name.equals("CONTINUE_STRAIGHT");
             int exitNumber = exit == null ? 0 : exit;
             instruction = continueStraight || name.equals("NAV_INSTR_NONE") || meters < 0 ? Optional.empty()
-                    : Optional.of(new Moto2Navigation.Instruction(arrow(name, exitNumber), meters, exitNumber));
+                    : Optional.of(new Moto2Navigation.Instruction(Moto2Guidance.arrow(name, exitNumber), meters, exitNumber));
         });
     }
 
@@ -764,7 +754,7 @@ public final class Moto2Waze {
             lastRadarSnapshotCount = -1;
             lastRadarSnapshotTotal = -1;
             radarItemDiagnostics.clear();
-            resetManeuverAlerts();
+            guidance.resetManeuverAlerts();
             alertedCameras.clear();
             camerasOnRoute = java.util.List.of();
             policeOnRoute = java.util.List.of();
@@ -778,9 +768,7 @@ public final class Moto2Waze {
     }
 
     public static void onSpeedLimit(int allowedSpeed, boolean metric) {
-        // The Waze speedometer uses km/h in metric mode and mph otherwise.
-        int converted = (int) Math.min(0xffff_ffffL,
-                Math.round(Math.max(0, allowedSpeed) * (metric ? 100.0 / 3.6 : 44.704)));
+        int converted = Moto2Guidance.speedLimit(allowedSpeed, metric);
         main.post(() -> speedLimitCmPerSecond = converted);
     }
 
@@ -832,6 +820,10 @@ public final class Moto2Waze {
         submitLocation(fix, false);
     }
 
+    static boolean acceptsFallback(long start, long fix, long lastWaze, boolean connected, boolean active) {
+        return start >= 0 && fix >= start && connected && active && fix - lastWaze > 3_000;
+    }
+
     private static void submitLocation(Location fix, boolean fallback) {
         if (fix == null || !(Math.abs(fix.getLatitude()) <= 90)
                 || !(Math.abs(fix.getLongitude()) <= 180)) {
@@ -843,8 +835,8 @@ public final class Moto2Waze {
         main.post(() -> {
             if (fallback) {
                 // Prefer Waze fixes whenever its location listener is delivering them.
-                if (tripStartMillis < 0 || fixMillis < tripStartMillis || !isBeelineConnected()
-                        || !Moto2ConnectionService.isActive() || fixMillis - lastWazeFixMillis <= 3_000) {
+                if (!acceptsFallback(tripStartMillis, fixMillis, lastWazeFixMillis,
+                        isBeelineConnected(), Moto2ConnectionService.isActive())) {
                     return;
                 }
             } else {
@@ -862,11 +854,8 @@ public final class Moto2Waze {
             if (tripStartMillis < 0 || fixMillis < tripStartMillis || fixMillis <= lastFixMillis) {
                 return;
             }
-            long intervalMillis = fixMillis - lastFixMillis;
-            // Avoid estimating movement across gaps in GPS reception.
-            if (lastFixMillis >= 0 && intervalMillis <= 5_000
-                    && Float.isFinite(lastSpeed) && lastSpeed >= 0 && Float.isFinite(speed) && speed >= 0) {
-                double meters = ((double) lastSpeed + speed) * intervalMillis / 2_000;
+            double meters = Moto2Guidance.distance(lastFixMillis, lastSpeed, fixMillis, speed);
+            if (Double.isFinite(meters)) {
                 tripMeters += meters;
                 totalMeters += meters;
                 if (fixMillis >= nextMileageSave) {
@@ -915,7 +904,7 @@ public final class Moto2Waze {
                 distanceBeforeWaypoint = -1;
             }
             if (!id.isEmpty() && !routeId.isEmpty() && !id.equals(routeId)) {
-                resetManeuverAlerts();
+                guidance.resetManeuverAlerts();
             }
             routeId = id;
             routeLengthMeters = lengthMeters;
@@ -948,38 +937,15 @@ public final class Moto2Waze {
     }
 
     static double routeProgress() {
-        if (routeDistanceRemaining < 0 || routeLengthMeters <= 0) {
-            return -1;
-        }
-        long remaining = routeProgressEstimate.remaining(routeDistanceRemaining);
-        int waypointMeters = routeMarkers == null ? -1 : routeMarkers.firstWaypointMeters();
-        if (waypointStage == 1) {
-            if (waypointMeters < 0 || waypointMeters >= routeLengthMeters) {
-                return -1;
-            }
-            remaining += routeLengthMeters - waypointMeters;
-        } else if (waypointStage == 2 && distanceBeforeWaypoint >= 0) {
-            if (waypointMeters < 0 || waypointMeters >= routeLengthMeters) {
-                return -1;
-            }
-            // Until the ETA switches to the destination, report the waypoint's position on the route.
-            remaining = Math.max(remaining, routeLengthMeters - waypointMeters);
-        }
-        return Math.max(0, (routeLengthMeters - remaining) / (double) routeLengthMeters);
+        return Moto2Guidance.routeProgress(routeLengthMeters, routeProgressEstimate.remaining(routeDistanceRemaining),
+                routeMarkers, waypointStage, distanceBeforeWaypoint);
     }
 
     static Optional<Moto2Navigation.Instruction> currentInstruction() {
         if (!continueStraight || routeMarkers == null || routeDistanceRemaining < 0) {
             return instruction;
         }
-        long traveledMeters = routeLengthMeters - routeDistanceRemaining;
-        Moto2Route.Maneuver next = routeMarkers.nextManeuver(traveledMeters);
-        if (next == null || next.offsetMeters() > routeLengthMeters) {
-            return Optional.of(new Moto2Navigation.Instruction(
-                    Moto2Navigation.Arrow.CLEAR, routeDistanceRemaining, 0));
-        }
-        return Optional.of(new Moto2Navigation.Instruction(arrow(next.instruction(), next.exit()),
-                next.offsetMeters() - traveledMeters, next.exit()));
+        return Moto2Guidance.nextInstruction(routeMarkers, routeLengthMeters, routeDistanceRemaining);
     }
 
     public static void onRadarPopup(int type, boolean hasLatitude, boolean hasLongitude, int latitude, int longitude) {
@@ -1039,43 +1005,8 @@ public final class Moto2Waze {
         });
     }
 
-    private static void resetManeuverAlerts() {
-        lastAlertInstruction = null;
-        alertManeuver = null;
-        maneuverAlertLevel = 0;
-    }
-
     static int maneuverAlert(Optional<Moto2Navigation.Instruction> current, boolean canAlert) {
-        if (current.isEmpty() || current.get().arrow() == Moto2Navigation.Arrow.CLEAR) {
-            return 0;
-        }
-        Moto2Navigation.Instruction next = current.get();
-        Moto2Route.Maneuver anchor = null;
-        if (routeMarkers != null && routeDistanceRemaining >= 0) {
-            long progress = routeLengthMeters - routeDistanceRemaining;
-            Moto2Route.Maneuver turn = routeMarkers.nextManeuver(progress);
-            if (turn != null && arrow(turn.instruction(), turn.exit()) == next.arrow()
-                    && turn.exit() == next.exit()
-                    && Math.abs(turn.offsetMeters() - progress - next.meters()) <= 35) {
-                anchor = turn;
-            }
-        }
-        if (lastAlertInstruction == null || next.arrow() != lastAlertInstruction.arrow()
-                || next.exit() != lastAlertInstruction.exit()
-                || (anchor != null && alertManeuver != null && !anchor.equals(alertManeuver))
-                || (anchor == null && next.meters() > lastAlertInstruction.meters() + 35)) {
-            resetManeuverAlerts();
-        }
-        if (anchor != null) {
-            alertManeuver = anchor;
-        }
-        lastAlertInstruction = next;
-        int level = next.meters() <= 50 ? 2 : next.meters() <= 200 ? 1 : 0;
-        if (canAlert && level > maneuverAlertLevel) {
-            maneuverAlertLevel = level;
-            return level;
-        }
-        return 0;
+        return guidance.maneuverAlert(current, canAlert, routeMarkers, routeLengthMeters, routeDistanceRemaining);
     }
 
     private static long minimapSpeed(float speedMetersPerSecond) {
@@ -1139,29 +1070,4 @@ public final class Moto2Waze {
             controls.setNavigating(tripStartMillis >= 0);
         }
     }
-
-    private static Moto2Navigation.Arrow arrow(String name, int exit) {
-        if (name.equals("U_TURN")) {
-            return Moto2Navigation.Arrow.U_TURN_LEFT;
-        }
-        if (name.equals("EXIT_LEFT") || name.equals("KEEP_LEFT")) {
-            return Moto2Navigation.Arrow.OFF_RAMP_SLIGHT_LEFT;
-        }
-        if (name.equals("EXIT_RIGHT") || name.equals("KEEP_RIGHT")) {
-            return Moto2Navigation.Arrow.OFF_RAMP_SLIGHT_RIGHT;
-        }
-        if (name.startsWith("ROUNDABOUT")) {
-            return exit > 0 && exit <= 255
-                    ? Moto2Navigation.Arrow.ROUNDABOUT : Moto2Navigation.Arrow.CLEAR;
-        }
-        if (name.endsWith("_LEFT")) {
-            return Moto2Navigation.Arrow.LEFT;
-        }
-        if (name.endsWith("_RIGHT")) {
-            return Moto2Navigation.Arrow.RIGHT;
-        }
-        return Moto2Navigation.Arrow.CLEAR;
-    }
 }
-
-

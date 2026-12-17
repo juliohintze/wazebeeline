@@ -60,6 +60,8 @@ def load_tasks(index_path, packets=None):
         if sha256(raw).hexdigest() != entry["sha256"]:
             raise ValueError(f"Task changed: {name}")
         packet = parse(raw)
+        if entry["kind"] == "method" and entry["label"] != packet["change"]["original"]["method"]:
+            raise ValueError(f"Method label disagrees with task: {name}")
         task_id = entry["task_id"]
         if (task_id in tasks or packet["response"]["task_id"] != task_id
                 or packet["version"] != c.VERSION or packet["review_only"] is not True):

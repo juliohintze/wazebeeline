@@ -44,6 +44,13 @@ class ProposalTests(unittest.TestCase):
         self.assertEqual(code, status, out.getvalue())
         return json.loads(out.getvalue())
 
+    def test_index_cannot_relabel_method_for_scoring(self):
+        index = json.loads(self.index.read_bytes())
+        index["tasks"][1]["label"] = "LOther;->a()V"
+        self.index.write_text(json.dumps(index), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "label"):
+            upgrade.proposals.load_tasks(self.index)
+
     def test_all_kinds_resolve_only_local_targets(self):
         report = self.run_cli(0, self.answer(0, decision="propose", choice="site-1"),
                               self.answer(1, decision="propose", choice="candidate-1"), self.answer(2),

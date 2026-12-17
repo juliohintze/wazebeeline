@@ -14,6 +14,7 @@ public class BackupTest {
         final Map<String, Map<String, Object>> values = new HashMap<>();
         String fail;
         int commits;
+        int interruptAfter;
 
         @Override public SharedPreferences getSharedPreferences(String group, int mode) {
             var saved = values.computeIfAbsent(group, k -> new HashMap<>());
@@ -32,6 +33,7 @@ public class BackupTest {
                         commits++;
                         saved.clear();
                         saved.putAll(pending);
+                        if (commits == interruptAfter) throw new SimulatedProcessExit();
                         if (group.equals(fail)) { fail = null; return false; }
                         return true;
                     default: throw new AssertionError(method);
@@ -40,6 +42,7 @@ public class BackupTest {
         }
     }
 
+    private static class SimulatedProcessExit extends Error {}
     private final Store store = new Store();
     private final Moto2Backup backup = new Moto2Backup(store);
     private static String expected(String token) { return "H_" + Moto2Backup.digest(token); }
@@ -115,6 +118,24 @@ public class BackupTest {
             assertEquals(EMPTY, backup.snapshot(0));
             assertEquals(0L, store.values.get("moto2_mileage").get(Moto2Backup.DISTANCE));
             assertTrue(store.values.get("moto2_restore_journal").isEmpty());
+        }
+    }
+
+    @Test public void APK03_restartAtEachRestoreCommitBoundary() {
+        for (int step = 1; step <= 5; step++) {
+            var disk = new Store();
+            var original = new Moto2Backup(disk);
+            double total = original.restore(SAMPLE, expected(EMPTY), 0);
+            disk.interruptAfter = disk.commits + step;
+            assertThrows(SimulatedProcessExit.class, () -> original.restore(EMPTY, expected(SAMPLE), total));
+            var restart = new Moto2Backup(disk);
+            restart.recover();
+            long bits = (long)disk.values.get("moto2_mileage").get(Moto2Backup.DISTANCE);
+            assertEquals(step < 5 ? SAMPLE : EMPTY, restart.snapshot(Double.longBitsToDouble(bits)));
+            assertTrue(disk.values.get("moto2_restore_journal").isEmpty());
+            int commits = disk.commits;
+            restart.recover();
+            assertEquals(commits, disk.commits);
         }
     }
 

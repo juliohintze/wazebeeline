@@ -1,0 +1,34 @@
+# Maintenance audit
+
+Reviewed the 5.29.5.0 checkout starting at 378c937 on 2026-12-17. The scope was local verification. No device, personal backup, inference service or new Waze release was used. No critical defect was confirmed. The priorities below describe the potential consequences of a missed regression.
+
+## High priority
+
+- **APK-01 and APK-02.** A valid certificate and package identity could conceal an unpatched ARM64 split or base. The runner now compares the signed native digest and manifest with their expected outputs, requires one nonempty integration DEX and checks that each rebuilt DEX differs from the original. Synthetic substitutions exercise each failure. A different DEX can still contain stale code. For release decisions use `python moto2/tools/upgrade.py build` to verify the exact stage it creates. Standalone verification still selects signed artifacts by directory time unless explicitly directed. The runner now decodes the original by default. Explicit decoded inputs remain trusted.
+- **APK-03.** A checksum-valid legacy ZIP could encode mileage as a false boolean and silently turn it into zero. Duplicate JSON keys could conceal a different snapshot. Both inputs now fail before ADB. The tests use synthetic files. The receiver requires DUMP and checks the prior snapshot, active trip and emergency state. A checksum provides no confidentiality or sender authentication. Keep the safety copy private. A failure during BLE or TPMS refresh can occur after preferences have committed. Re-export and compare before retrying. The in-memory preference double cannot establish disk durability or process-death behavior.
+- **MAP-05, MAP-06, DST-06, DST-07 and NAV-08.** The three added smali bridges were listed by stem. Checking outgoing calls did not check their reflective entry points. Their package, public class, static method and descriptor now have explicit checks. Continue checking Java call sites when parameter types change. The catalog covers eight reflection groups and 25 smali groups, but dynamic dispatch and runtime field values require independent evidence.
+
+## Medium priority
+
+- **Coverage.** The baseline had 101 JVM tests, 79 Python tests, 37 structural checks and two integration checks. All 60 IDs had partial evidence. Thirty had only one linked check outside the structural suite. The runner uses names to link tests. Review assertions before adding an ID. Prioritize GATT queue stalls during battery reads (BLE-02 currently exercises destination fragmentation), scan permission and retry (CON-01 checks a prefix), crossings with parallel return legs (MAP-02), and actual alert delivery after reconnection. Preserve the four synthetic SVG references and compare real device output separately.
+- **Migration.** One historical transition cannot calibrate confidence for a distant compiler or obfuscator change. Same-package suggestions can prevent broader search. Similar getters and propagated types can reinforce the same wrong owner. Review competing callers, split or merged classes, receiver changes, register lifetime across branches and exception handlers. A match near a return may be one of several exits. Require manual placement when these checks disagree.
+- **ARM64.** The reader now checks ELF version, header size, table offsets, bounds of every load segment and the allocated executable code section. The old reader checked file bounds only for the executable load. Masked immediates and a short window ending at a return can hide changed call targets. Verify JNI addresses, branch targets, virtual mapping, padding length and original bytes independently. The patcher retains release-specific padding boundaries and instruction guards. Never use a search result as authorization to patch.
+- **Cache.** The native SQL fingerprint includes timestamp. Moto2TileProbe reads data alone. The decoder assumes WZDF v1, format 0x30000 and sections 8, 29 and 43. On a new release sample known public, private and parking roads, including missing tiles. Verify classification and fallback even if the native query survives.
+- **Review packets.** Method labels now have to match the hashed packet before scoring. Keep the index trusted. Rewriting both index and packets defeats local hashes. Validation allows a well-formed wrong answer. Retry enforces the submission limit only across rounds supplied together. Treat APK excerpts and reasons as untrusted text. The first 12 and last eight instructions may omit a decisive call. Add targeted caller evidence for ambiguous cases before increasing packet sizes. Compare multiple seeds before evaluating a reviewer.
+
+## Reproduction and maintenance
+
+Use the [build requirements](../moto2/README.md) and [upgrade procedure](upgrade-waze.md). Keep the existing key outside build output. Recreate both historical decodes with Apktool and retain Git object 425f1bc for historical replay. A shallow clone may lack that object. A fresh decode was exercised on Windows. A clean-machine setup and other operating systems remain unverified.
+
+The checkpoint path checks cleanliness and refuses to move an existing tag. The build verifies original inputs. Analyze can intentionally cover smali alone. Inspect the reported scope. Validate, retry and score operate on files and do not apply decisions. The historical fixture remains separate from packet generation.
+
+**Low priority.** Build and upgrade scripts import reusable modules from tests through path manipulation. Keep the current layout until a move can preserve direct script invocation, test discovery and historical replay together. Document the distinction between tool exit codes and partial scenario evidence when adding commands.
+
+## Local benchmark results
+
+The full build signed and aligned five APKs. The final `upgrade.py verify` used that stage's decoded tree and signed directory. All 224 checks passed, including 101 JVM, 84 Python, 37 structural and two integration checks. Hardware remains outside this count. See the [field checklist](features.md#manual-validation).
+
+- Supported tree against itself yielded 123 methods, zero changes and 33 passing smali and reflection groups.
+- Historical replay examined 124 methods and found 64 differences. Of 47 known mappings, 45 ranked first, 39 led without ambiguity and two were missing. Ten of 11 cross-package targets ranked first. Of 18 retained sites, 11 matched exactly, five were equivalent and two were unresolved. One match had alternatives. One additional edit was obsolete.
+- ARM64 replay found all eight retained routines. This measures location only.
+- The offline exercise with seed 1 had 50 tasks. Always choosing the first option gave 18 correct, 31 wrong and one required manual review. Always deferring produced 45 abstentions and five required reviews. The fixture control passed with 45 correct and five required reviews. These controls measure the evaluator and option availability.

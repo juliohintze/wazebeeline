@@ -110,6 +110,8 @@ Keep real captures, keys, APKs and decompiled code out of version control. Remov
 
 ## Coverage by version
 
+The [maintenance audit](maintenance-audit.md) records local evidence and open risks. For MAP-05, MAP-06, DST-06, DST-07 and NAV-08 the structural checks also verify the public class and static entry point used by Java reflection in each added smali bridge. On hardware, check road lookup, waypoint replacement and removal, and ending a route from the device. A matching descriptor alone cannot establish correct behavior.
+
 Run from the repository root after building the signed APKs.
 
 ```sh

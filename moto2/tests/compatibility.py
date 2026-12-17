@@ -183,6 +183,17 @@ class Smali:
         return sorted(errors - {None})
 
 
+def check_bridge(source, contract):
+    owner, method = contract.split("->")
+    if not re.search(r"^\.class public (?:\S+ )*L" + re.escape(owner) + r";\s*$", source, re.M):
+        return [f"Missing public bridge class: {owner}"]
+    for declaration in MEMBER.findall(source):
+        *flags, signature = declaration.split()
+        if signature == method and {"public", "static"}.issubset(flags):
+            return []
+    return [f"Missing public static bridge method: {contract}"]
+
+
 def check_smali(decoded, report, *, patched=False):
     index = Smali(decoded)
     edits = json.loads((PATCHES / "edits.json").read_text(encoding="utf8"))
@@ -217,6 +228,9 @@ def check_smali(decoded, report, *, patched=False):
 
     for path, name in additions.items():
         errors = index.references(index.local[name])
+        bridge = CATALOG["smali"][BY_STEM[path.stem]].get("publicStaticBridge")
+        if bridge:
+            errors.extend(check_bridge(index.local[name], bridge))
         if patched:
             target = decoded / path.relative_to(PATCHES / "added")
             try:

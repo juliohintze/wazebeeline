@@ -37,6 +37,22 @@ class CompatibilityTests(unittest.TestCase):
             self.assertTrue(keys.split())
             self.assertFalse(set(keys.split()) - set(ids))
 
+    def test_reflective_bridge_requires_public_class_and_static_signature(self):
+        bridges = [row["publicStaticBridge"] for row in c.CATALOG["smali"].values()
+                   if "publicStaticBridge" in row]
+        callers = "\n".join((c.ROOT / name).read_text(encoding="utf8")
+                            for name in ("Moto2Branches.java", "Moto2Waze.java"))
+        names = re.findall(r'Class.forName\("(com\.waze\.[\w.]+\.Moto2\w+)"\)\s*.getMethod\("(\w+)"', callers)
+        self.assertTrue(names)
+        self.assertCountEqual([owner.replace(".", "/") + "->" + method for owner, method in names],
+                              [bridge.split("(")[0] for bridge in bridges])
+        for bridge in bridges:
+            owner, method = bridge.split("->")
+            source = f".class public final L{owner};\n.method public static {method}\n"
+            self.assertEqual([], c.check_bridge(source, bridge))
+            for change in ("public final", "public static", "static", owner, method):
+                self.assertTrue(c.check_bridge(source.replace(change, "other"), bridge))
+
     def test_inherited_public_method_and_signature_changes(self):
         self.write_class("Child", ".super LParent;\n")
         self.write_class("Parent", ".method public read(I)Z\n.method protected hidden()V\n"

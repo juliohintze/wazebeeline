@@ -170,11 +170,13 @@
     },
     "map.probe": {
       "stem": "Moto2RoadProbeBridge",
+      "publicStaticBridge": "com/waze/map/Moto2RoadProbeBridge->nearest(IILjava/util/function/Consumer;)V",
       "ids": "MAP-05 MAP-06",
       "review": "Follow segment keys from the map resolver into the tile lookup."
     },
     "navigation.skip_waypoint": {
       "stem": "Moto2RemoveWaypoint",
+      "publicStaticBridge": "com/waze/navigate/Moto2RemoveWaypoint->request()V",
       "ids": "DST-06 DST-07",
       "review": "Follow native queue recalculation and same-thread request consumption."
     },
@@ -185,6 +187,7 @@
     },
     "navigation.stop": {
       "stem": "Moto2StopNavigation",
+      "publicStaticBridge": "com/waze/navigate/Moto2StopNavigation->request()V",
       "ids": "NAV-08",
       "review": "Trace both StopFollowNTV and stopNavigationNTV."
     },

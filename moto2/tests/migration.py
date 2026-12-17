@@ -183,6 +183,8 @@ def collect(reference, edits, additions, reflection, sites_out=None, origins=Non
                     break
             if sites_out is not None:
                 sites_out.append(dict(file=relative, dependency=key, index=edit["start"], ids=ids,
+                                      edit_sha256=edit_digest(edit),
+                                      static=bool(enclosing and "static" in enclosing.flags),
                                       **patch_sites.describe(lines, enclosing, edit),
                                       original=enclosing.location() if enclosing else None))
             bridge(inserted, ids, key)
@@ -581,6 +583,10 @@ def compare(reference, candidate, targets, origins=None):
     return checked, changed
 
 
+def edit_digest(edit):
+    return c.PATCH["digest"](json.dumps(edit, sort_keys=True))
+
+
 def locate_sites(old, new, sites, changes):
     by_method = {row["original"]["method"]: row for row in changes}
     for site in sites:
@@ -618,7 +624,9 @@ def locate_sites(old, new, sites, changes):
                                           for line in instructions(original)):
                     continue
             for point in patch_sites.positions(site, target, bindings):
-                site["suggestions"].append(dict(**target.location(), **point))
+                source = (new.root / target.path).read_text(encoding="utf8")
+                site["suggestions"].append(dict(**target.location(), **point, static="static" in target.flags,
+                                                source_sha256=c.PATCH["digest"](source)))
         count = len(site["suggestions"])
         if count:
             site["status"] = "ambiguous" if count > 1 or len(options) > 1 else "review"

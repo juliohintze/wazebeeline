@@ -17,6 +17,7 @@ import migration
 import native_analysis
 import proposals
 import review_benchmark
+import adaptation
 
 
 def git(*args):
@@ -166,6 +167,13 @@ def main(argv=None):
     checks.add_argument("--decoded", type=Path)
     checks.add_argument("--signed", type=Path)
     commands.add_parser("build", help="Build the catalog release and verify that exact staging directory")
+    adapt = commands.add_parser("adapt", help="Preview or assemble an isolated smali overlay")
+    adapt.add_argument("decoded", type=Path)
+    adapt.add_argument("index", type=Path, nargs="?")
+    adapt.add_argument("responses", type=Path, nargs="*")
+    adapt.add_argument("--historical", action="store_true")
+    adapt.add_argument("--approve", metavar="PLAN_SHA256")
+    adapt.add_argument("--apktool", default=os.getenv("APKTOOL_JAR", BUILD / "local-tools/apktool_3.0.3.jar"))
     validation = commands.add_parser("validate", help="Check JSON review decisions without applying them")
     validation.add_argument("index", type=Path)
     validation.add_argument("responses", type=Path, nargs="+")
@@ -188,6 +196,9 @@ def main(argv=None):
             return 0
         if args.action == "analyze":
             return analyze(args)
+        if args.action == "adapt":
+            print(json.dumps(adaptation.run(args, BUILD)))
+            return 0
         if args.action == "verify":
             return verify(args.decoded, args.signed)
         if args.action == "validate":
@@ -209,7 +220,7 @@ def main(argv=None):
             return int(not result["passed"])
         return build_and_verify()
     except (OSError, ValueError, KeyError, TypeError, RecursionError, BadZipFile, subprocess.CalledProcessError) as error:
-        if args.action in ("validate", "retry", "benchmark", "score") or getattr(args, "json", False):
+        if args.action in ("adapt", "validate", "retry", "benchmark", "score") or getattr(args, "json", False):
             print(json.dumps(dict(error=str(error))))
         else:
             print(f"Upgrade incomplete: {error}", file=sys.stderr)

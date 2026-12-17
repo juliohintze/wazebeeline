@@ -73,6 +73,28 @@ The default limit is three submitted answers per task. Override it with `--max-a
 
 Exit code 0 means every task has a structurally valid proposal. Code 1 means pending work or human review remains. Check the queue count before requesting more answers. Code 2 indicates an invalid input or failed replay. The `complete` flag counts valid manual responses, so it can be true with exit code 1. The command never invokes a model, applies a decision or modifies the original packets.
 
+### Preview and assemble selected insertions
+
+Run a fresh `analyze` to bind site packets to the current edit, method and decoded file. Keep the local index and packets trusted. Supply a clean candidate decode and only the selected site response files. A partial selection does not close outstanding review tasks.
+
+```sh
+python moto2/tools/upgrade.py adapt <decoded> <index.json> <response.json> [more-responses...]
+python moto2/tools/upgrade.py adapt <decoded> <index.json> <response.json> [more-responses...] --approve <plan-sha256>
+```
+
+The first command creates `plan.json` and `changes.diff` in a fresh ignored `moto2/build/adapt-*` folder. Read the diff, verify each register's type and lifetime, receiver, control flow and the Java callback contract. Use the returned `approval` hash only after reviewing those exact changes. The second command recomputes the plan and checks its digest before creating a separate overlay. It assembles only the affected classes into partial DEX files. Exit code 2 indicates an error. Discard incomplete output without an `assembled.sha256` marker.
+
+Only unambiguous insertions of a single existing static void call into Moto2Waze are eligible. The tool uses replacement lines from the local patch catalog. Responses supply choices only. Changed descriptors, changed static dispatch, differing local register context, line copies, replacements, duplicate locations and manual decisions require separate review. Keep the generated files local. Assembly checks syntax and encoding. It cannot prove semantic equivalence, resolve all dependencies or replace a full build. Never package these partial DEX files. No source, original APK, signing key or installed application is changed.
+
+To rehearse offline using the historical commit and known target placements, run these commands with the clean 5.29.5.0 decode.
+
+```sh
+python moto2/tools/upgrade.py adapt moto2/build/original-5.29.5.0 --historical
+python moto2/tools/upgrade.py adapt moto2/build/original-5.29.5.0 --historical --approve <plan-sha256>
+```
+
+This replay uses the verified locations from `history-sites.json` and compares the old replacement with the supported patch. Four of 19 edits qualified in the 5.28 to 5.29 rehearsal. The plan lists the other 15 under `skipped`. This is a controlled assembly test with known answers. Use the separate historical analyzer benchmark to measure discovery.
+
 ### Offline reviewer benchmark
 
 Run `python moto2/tools/upgrade.py benchmark --seed 1` to generate a local exercise from the historical migration. This requires the Git history and clean decoded trees described in [the regression benchmark](#regression-benchmark-for-analyzer-changes). Pass `--old` and `--new` to select other paths to those same versions. No model, network service, phone or signing key is used.

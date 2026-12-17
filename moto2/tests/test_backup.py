@@ -49,6 +49,24 @@ class BackupTests(unittest.TestCase):
             else:
                 self.assertEqual(SAMPLE, backup.load(path))
 
+    def test_APK03_wrong_preference_types_and_duplicate_fields_never_reach_adb(self):
+        archive = self.folder / "invalid.zip"
+        with ZipFile(archive, "w") as z:
+            sums = []
+            for group in ("settings", "tpms", "mileage"):
+                name = f"moto2_{group}.xml"
+                raw = (b'<map><boolean name="total_distance_meters_bits" value="false"/></map>'
+                       if group == "mileage" else b"<map/>")
+                z.writestr(name, raw)
+                sums.append(f"{sha256(raw).hexdigest()}  {name}")
+            z.writestr("SHA256SUMS.txt", "\n".join(sums))
+        self.path.write_bytes(b'{"snapshot":"ignored",' + self.path.read_bytes()[1:])
+        with patch.object(backup, "broadcast") as adb:
+            for path in (archive, self.path):
+                with self.assertRaises(ValueError):
+                    backup.main(["restore", str(path), "--apply"])
+            adb.assert_not_called()
+
     def test_APK03_preview_and_restore_order(self):
         with patch.object(backup, "broadcast", return_value=EMPTY) as adb, redirect_stdout(StringIO()):
             backup.main(["inspect", str(self.path)])

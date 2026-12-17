@@ -79,6 +79,16 @@ def legacy(archive):
             for item in root:
                 key = item.attrib["name"]
                 require(key not in result)
+                if name == "moto2_settings.xml":
+                    require(key in ("auto_connect", "show_speed_limit") and item.tag == "boolean")
+                elif name == "moto2_mileage.xml":
+                    require(key == "total_distance_meters_bits" and item.tag == "long")
+                elif key == "codes":
+                    require(item.tag == "set")
+                else:
+                    require(re.fullmatch(r"[A-F0-9]{6}\.(name|bar|fahrenheit|limits)", key))
+                    require(item.tag == ("string" if key.endswith((".name", ".limits")) else "boolean"))
+                require(item.tag == "set" or not len(item))
                 if item.tag == "set" and key == "codes":
                     require(all(s.tag == "string" and s.text for s in item))
                     result[key] = sorted(s.text for s in item)
@@ -110,7 +120,12 @@ def load(path):
     if is_zipfile(path):
         token = legacy(path)
     else:
-        data = json.loads(path.read_bytes())
+        def unique(pairs):
+            values = dict(pairs)
+            require(len(values) == len(pairs), "Duplicate backup field")
+            return values
+
+        data = json.loads(path.read_bytes(), object_pairs_hook=unique)
         require(isinstance(data, dict) and data.get("format") == FORMAT)
         token = data["snapshot"]
         require(isinstance(token, str) and data["checksum"] == checksum(token), "Checksum mismatch")

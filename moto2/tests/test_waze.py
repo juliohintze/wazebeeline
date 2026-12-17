@@ -118,6 +118,20 @@ class WazeTests(unittest.TestCase):
         self.assertNotIn("isNavigatingToWaypoint", source)
 
     @unittest.skipUnless(DECODED.is_dir(), "requires a clean local decode")
+    def test_supported_edit_boundaries_are_recovered_exactly(self):
+        from migration import analyze
+        sites = []
+        _, changes = analyze(DECODED, DECODED, sites)
+        self.assertFalse(changes)
+        self.assertEqual(18, len(sites))
+        for site in sites:
+            with self.subTest(file=site["file"], index=site["index"]):
+                self.assertEqual("review", site["status"])
+                hit, = site["suggestions"]
+                for key in ("file", "index", "end"):
+                    self.assertEqual(site[key], hit[key])
+
+    @unittest.skipUnless(DECODED.is_dir(), "requires a clean local decode")
     def test_real_hooks_are_inside_expected_methods(self):
         from migration import methods
         expected = {row["stem"]: row["hooks"] for row in checks.CATALOG["smali"].values()

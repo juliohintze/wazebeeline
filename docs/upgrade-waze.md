@@ -42,12 +42,26 @@ The analyzer treats a directory containing `smali*` directories as decoded outpu
 | JSON field | Interpretation |
 |---|---|
 | `checks` | Structural checks and hashes. A new APK usually changes the hash even when many methods remain unchanged. |
-| `sites` | Each edit in `edits.json`, its catalog `dependency`, its original zero-based index and its enclosing method when available. The `line` field gives the one-based declaration line. Never use it as an automatic insertion point. |
+| `sites` | Each edit in `edits.json`, its catalog `dependency`, reference context and suggested candidate boundaries. The `line` field gives the one-based method declaration line. |
 | `methods` and `changes` | Total methods compared and differences in signatures, implementations, modifiers or locations. Includes patched methods, calls from smali bridges and the reflection catalog. Each change lists all contributing group keys in `dependencies`. Field changes may also appear in `checks`. |
 | `candidates` | Up to three possible matches per method with file, line, signature and reasons for the match. |
 | `review_ids` | Combined list of [inventory](features.md) IDs to investigate. Potential impact may extend to the entire modified file. |
 
 Exit code **0** means the checks performed flagged no differences. **1** requires review. **2** indicates a usage error or incomplete analysis, such as an incompatible reference.
+
+### Review a single edit
+
+Use the `dependency` and original `index` from the full report to request a small JSON context for manual or local model review. For example, inspect the remaining-minutes hook with
+
+```sh
+python moto2/tests/migration.py --candidate moto2/build/candidate --site navigation.progress:395
+```
+
+The selector filters output after analysis. Exit status still covers the entire comparison. The tool invokes no model. Keep reports containing smali excerpts in an ignored local directory.
+
+Each suggestion uses zero-based `[index, end)` coordinates in its candidate file. Equal values indicate an insertion. Compare the reference and suggested instruction windows, review the hook preview and check all registers against the actual method. The `copied` map resolves numeric replacement entries against the original file. Those indices cannot be reused blindly in a candidate. The preview omits later fragments and the nearby registers do not establish liveness.
+
+The locator checks method entry, local declarations, instruction neighbors and same-class file appends. It can follow a callback argument to a getter result when the method starts accepting an object. It ignores debug lines when comparing context and rejects boundaries immediately before a result or exception move. `review` means one proposed location, `ambiguous` means competing methods or boundaries, and `unresolved` requests manual investigation. Up to three locations are shown. No edits or hashes are rewritten. Review the actual file before changing the patch.
 
 If only the file hash changed, look for shifted indices or changes outside the tracked methods. If the name stayed the same but the body changed, compare parameter sources, units and control flow. If a signature disappeared, inspect the highest-ranked candidates first.
 
@@ -77,6 +91,8 @@ The baseline covers 124 methods, including 60 unchanged, 10 changed bodies, four
 With the cross-package pass, 10 of 11 moved-package targets rank first. The remaining category constructor changed from a group ID to a category ID and lacks sufficient supporting evidence. Across all 47 mappings, 26 rank first (24 without ambiguity), 27 appear in the top three and 16 receive no suggestion. Check `cross_package` and `cross_package_first` in the JSON summary separately from DEX moves.
 
 With structural checks and type links, 45 of 47 expected targets rank first, including six ambiguous results. Two cases still require manual investigation, the StopFollow wrapper and the category constructor. The navigation manager split is visible in the replay. Merge detection has synthetic coverage only. These numbers measure one known migration used during development and cannot predict accuracy on a new release.
+
+The [site expectations](../moto2/tests/history-sites.json) pair the old class stem and index with the verified target file, start, exclusive end and required-match flag from the 5.29.5.0 port. The benchmark loads these only after generating suggestions. One obsolete whitespace deletion is marked `null`. Of 18 retained edits, 11 have an exact location and five differ only by blank lines or `.line` directives. One of these 16 matches has ambiguous alternatives. The helper methods in the split route manager and the rewritten alert popup require manual placement. These checks measure location only, not correctness of replacement code.
 
 Exit code 1 flags a changed detection set, missing target, worse rank than a recorded `maxRank`, loss of a previously clear match or a wrong unambiguous first suggestion. Review each failure against the source and the [dependency map](features.md#dependency-map). Raise expectations only after independently verifying improvements. Keep the answers out of candidate generation and scoring.
 

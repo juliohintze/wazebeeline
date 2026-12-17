@@ -1,0 +1,63 @@
+"""Patch boundary tests without APKs or a model runtime."""
+import unittest
+
+import history_check
+import migration as m
+import patch_sites as sites
+
+
+def method(body):
+    return m.Method("sample/Owner", "read()V", set(), "Owner.smali", 1, 99, body)
+
+
+def describe(body, index, end=None):
+    lines = [".method public read()V", *body.splitlines(), ".end method"]
+    return sites.describe(lines, method(body), dict(start=index, end=index if end is None else end,
+                                                   replacement=[1, "invoke-static {v1}, LHook;->use(I)V"]))
+
+
+class PatchSiteTests(unittest.TestCase):
+    def test_shifted_result_register_and_copied_source(self):
+        body = ".locals 2\ninvoke-static {}, LInfo;->count()I\nmove-result v1\n\nreturn-void"
+        site = describe(body, 4)
+        self.assertEqual({"1": ".locals 2"}, site["copied"])
+        self.assertEqual(["v1"], site["patch_registers"])
+        moved = body.replace("invoke-", ".line 10\ninvoke-").replace("v1", "v0")
+        point, = sites.positions(site, method(moved), {})
+        self.assertEqual((5, 5), (point["index"], point["end"]))
+        self.assertEqual(["v0"], point["nearby_registers"])
+        self.assertFalse(sites.positions(describe(body, 3), method(body), {}))
+
+    def test_tied_boundaries_are_retained(self):
+        body = ".locals 1\n" + "const/4 v0, 0x1\n" * 8 + "return-void"
+        points = sites.positions(describe(body, 5), method(body), {})
+        self.assertGreater(len(points), 1)
+
+    def test_only_locals_replacement_is_inferred(self):
+        body = ".locals 2\nconst/4 v0, 0x0\nreturn-void"
+        hit, = sites.positions(describe(body, 1, 2), method(body), {})
+        self.assertEqual((1, 2), (hit["index"], hit["end"]))
+        self.assertFalse(sites.positions(describe(body, 2, 3), method(body), {}))
+
+    def test_move_past_getter_not_before_result(self):
+        site = dict(anchor="entry", patch_registers=["p3"])
+        body = ".locals 3\ninvoke-virtual {p1}, LInfo;->minutes()I\nmove-result v2\nreturn-void"
+        hit, = sites.positions(site, method(body), {"p3": ("v2", "minutes()I")})
+        self.assertEqual(4, hit["index"])
+        self.assertFalse(sites.positions(site, method(body), {"p3": ("v0", "minutes()I")}))
+
+    def test_equivalence_never_crosses_executable_code_or_labels(self):
+        point = dict(index=0, end=0)
+        self.assertEqual("equivalent", history_check.same_boundary(["", ".line 1"], point, 2, 2))
+        for line in ("return-void", ":cond_0", ".locals 1"):
+            self.assertIsNone(history_check.same_boundary([line], point, 1, 1))
+
+    def test_single_site_context_excludes_unrelated_checks(self):
+        site = dict(dependency="navigation.progress", index=10, original=None, file="a")
+        data = dict(reference="old", candidate="new", sites=[site], changes=[],
+                    checks=[dict(check="a"), dict(check="b")])
+        context = m.site_context(data, "navigation.progress:10")
+        self.assertTrue(context["review_only"])
+        self.assertEqual([dict(check="a")], context["checks"])
+        with self.assertRaises(ValueError):
+            m.site_context(data, "navigation.progress:11")

@@ -1,0 +1,113 @@
+"""Read-only, zero-based review locations for smali edits."""
+from bisect import bisect_left
+import re
+
+REGISTER = re.compile(r"(?<![\w/$])([vp]\d+)\b")
+SHORT_TYPE = re.compile(r"(?<=/)[a-z]{1,3}(?=;)")
+DEBUG = (".line ", ".local ", ".end local", ".restart local", ".prologue", "#")
+
+
+def body(method):
+    return [(i, line.strip()) for i, line in enumerate(method.body.splitlines(), method.line)
+            if line.strip() and not line.strip().startswith(DEBUG)]
+
+
+def window(ops, pos):
+    return dict(before=[s for _, s in ops[max(0, pos-3):pos]],
+                after=[s for _, s in ops[pos:pos+3]])
+
+
+def describe(lines, method, edit):
+    start, end = edit["start"], edit["end"]
+    copied = {str(i): lines[i].strip() for i in edit["replacement"] if isinstance(i, int)}
+    inserted = [s.strip() for s in edit["replacement"] if isinstance(s, str) and s.strip()]
+    result = dict(end=end, copied=copied, patch_preview=inserted[:4],
+                  patch_registers=sorted(set(REGISTER.findall("\n".join(inserted)))))
+    if not method:
+        result["anchor"] = "append" if start == end == len(lines) else "outside"
+        return result
+    ops = body(method)
+    pos = bisect_left([i for i, _ in ops], start)
+    result["context"] = window(ops, pos)
+    if start != end:
+        result["anchor"] = ("locals" if end == start + 1 and lines[start].strip().startswith(".locals ")
+                            else "replace")
+    elif pos and ops[pos-1][1].startswith((".locals ", ".registers ")) and (
+            ops[pos-1][0]+1 == start or start < len(lines) and lines[start].strip().startswith(DEBUG)):
+        result["anchor"] = "entry"
+    elif pos < len(ops) and ops[pos][0] == start:
+        result["anchor"] = "before"
+    else:
+        result["anchor"] = "after"
+    return result
+
+
+def normalized(line):
+    code, quote, literal = line.partition('"')
+    code = REGISTER.sub(lambda match: match[1][0] + "#", code)
+    code = re.sub(r":(cond|goto)_[0-9a-f]+", r":\1", code)
+    return SHORT_TYPE.sub("*", code) + quote + literal
+
+
+def strength(left, right):
+    if left == right:
+        return 3
+    if normalized(left) == normalized(right):
+        return 2
+    return 0
+
+
+def positions(site, method, bindings):
+    """Return all best ties. Never infer an arbitrary replacement or split an invoke/result pair."""
+    ops = body(method)
+    anchor = site["anchor"]
+    if anchor in ("replace", "outside") or not ops:
+        return []
+    matches = []
+
+    def add(pos, index, end, reason, score=1):
+        if pos < len(ops) and ops[pos][1].startswith(("move-result", "move-exception")):
+            return
+        context = window(ops, pos)
+        registers = sorted(set(REGISTER.findall("\n".join(context["before"] + context["after"]))))
+        matches.append(dict(index=index, end=end, reason=reason, context=context,
+                            nearby_registers=registers, score=score))
+
+    if bindings:
+        used = [bindings[r] for r in site["patch_registers"] if r in bindings]
+        if len(used) == 1:
+            register, getter = used[0]
+            for n, (idx, line) in enumerate(ops):
+                if (n and ops[n-1][1].endswith("->" + getter)
+                        and re.fullmatch(r"move-result(?:-object|-wide)? " + register, line)):
+                    add(n+1, idx+1, idx+1, f"{register} ← {getter}")
+        return matches
+    if anchor in ("entry", "locals"):
+        if ops[0][1].startswith(".locals ") or (anchor == "entry" and ops[0][1].startswith(".registers ")):
+            idx = ops[0][0]
+            add(int(anchor == "entry"), idx + int(anchor == "entry"), idx+1, anchor)
+        return matches
+
+    left, right = site["context"]["before"], site["context"]["after"]
+    for pos in range(1, len(ops)+1):
+        previous, following = ops[pos-1], ops[pos] if pos < len(ops) else None
+        if anchor == "before":
+            if not following or not right:
+                continue
+            if strength(right[0], following[1]):
+                idx = following[0]
+            elif len(left) >= 2 and left[-1].startswith("if-") and left[-2:] == window(ops, pos)["before"][-2:]:
+                idx = previous[0]+1
+            else:
+                continue
+        else:
+            if not left or not strength(left[-1], previous[1]):
+                continue
+            idx = previous[0]+1
+        context = window(ops, pos)
+        pairs = [*zip(reversed(left), reversed(context["before"])), *zip(right, context["after"])]
+        score = sum(strength(x, y) for x, y in pairs)
+        if score >= 4 or (right and right[0] == "return-void" and anchor == "before"):
+            add(pos, idx, idx, anchor, score)
+    best = max((hit["score"] for hit in matches), default=0)
+    return [hit for hit in matches if hit["score"] == best]

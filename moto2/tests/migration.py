@@ -14,6 +14,7 @@ import sys
 import tempfile
 
 import compatibility as c
+import patch_sites
 
 METHOD = re.compile(r"^\.method ([^\n]+)\n(.*?)^\.end method", re.M | re.S)
 TYPE = re.compile(r"L[\w$/]+;")
@@ -166,6 +167,7 @@ def collect(reference, edits, additions, reflection, sites_out=None, origins=Non
         key = keys[path.stem]
         ids = impact[path.stem].split()
         sites = list(methods(relative, source))
+        lines = source.splitlines()
         for edit in patch["edits"]:
             # Patch indices are zero-based. Edits outside methods are covered by file hashes.
             inserted = "".join(x for x in edit["replacement"] if isinstance(x, str))
@@ -179,6 +181,7 @@ def collect(reference, edits, additions, reflection, sites_out=None, origins=Non
                     break
             if sites_out is not None:
                 sites_out.append(dict(file=relative, dependency=key, index=edit["start"], ids=ids,
+                                      **patch_sites.describe(lines, enclosing, edit),
                                       original=enclosing.location() if enclosing else None))
             bridge(inserted, ids, key)
     added_classes = set()
@@ -310,7 +313,7 @@ def forwarded(method, desc):
     return any(line.startswith("invoke-") and line.endswith(desc) for line in instructions(method))
 
 
-def unpacked_arguments(method, desc):
+def unpacked_arguments(method, desc, bindings=None):
     """Track getter results defined before branching, rejecting visible overwrites."""
     if not re.fullmatch(r"\(L[\w$/]+;\)V", descriptor(method.signature)):
         return []
@@ -329,6 +332,8 @@ def unpacked_arguments(method, desc):
             if len(regs) >= 2 and all(reg in values for reg in regs):
                 types = "".join(values[reg].split("()")[1] for reg in regs)
                 if desc == f"({types})V":
+                    if bindings is not None:
+                        bindings.update({f"p{i}": (reg, values[reg]) for i, reg in enumerate(regs, 1)})
                     return [f"{reg} ← {values[reg]}" for reg in regs]
         write = re.match(r"([\w/-]+) ([vp]\d+)(?:,|$)", line)
         if not write or write[1].startswith(("if-", "iput", "sput", "aput", "check-cast")):
@@ -574,18 +579,59 @@ def compare(reference, candidate, targets, origins=None):
     return checked, changed
 
 
+def locate_sites(old, new, sites, changes):
+    by_method = {row["original"]["method"]: row for row in changes}
+    for site in sites:
+        site.update(status="unresolved", suggestions=[])
+        if not site["original"]:
+            if site["anchor"] == "append":
+                path = new.root / site["file"]
+                if path.is_file():
+                    text = path.read_text(encoding="utf8")
+                    original = (old.root / site["file"]).read_text(encoding="utf8")
+                    if c.CLASS.search(text) and c.CLASS.search(text)[1] == c.CLASS.search(original)[1]:
+                        end = len(text.splitlines())
+                        site["suggestions"].append(dict(file=site["file"], index=end, end=end, reason="append"))
+                        site["status"] = "review"
+            continue
+        name = site["original"]["method"]
+        owner, signature = name[1:].split(";->", 1)
+        match = new.lookup(owner, signature)
+        site["current"] = match.location() if match else None
+        row = by_method.get(name, {})
+        hits = row.get("candidates", [])
+        options = [match.location()] if match else hits[:3] if ambiguous(hits) else hits[:1]
+        for option in options:
+            target = new.lookup(*option["method"][1:].split(";->", 1))
+            bindings = {}
+            if shape(signature) != shape(target.signature):
+                original = old.lookup(owner, signature)
+                if "static" in original.flags:
+                    continue
+                params = descriptor(signature)
+                unpacked_arguments(target, params, bindings)
+                ordered = ", ".join(bindings)
+                if not ordered or not any(line.startswith("invoke-interface {") and line.endswith(params)
+                                          and line.split("}")[0].endswith(", " + ordered)
+                                          for line in instructions(original)):
+                    continue
+            for point in patch_sites.positions(site, target, bindings):
+                site["suggestions"].append(dict(**target.location(), **point))
+        count = len(site["suggestions"])
+        if count:
+            site["status"] = "ambiguous" if count > 1 or len(options) > 1 else "review"
+            site["suggestions"] = site["suggestions"][:3]
+
+
 def analyze(reference, candidate, sites):
     edits = json.loads((c.PATCHES / "edits.json").read_text(encoding="utf8"))
     old = Tree(reference)
     origins = defaultdict(set)
     targets = collect(old, edits, (c.PATCHES / "added").rglob("*.smali"), c.REFLECTION, sites, origins)
     new = Tree(candidate)
-    for site in sites:
-        if site["original"]:
-            owner, signature = site["original"]["method"][1:].split(";->", 1)
-            match = new.lookup(owner, signature)
-            site["current"] = match.location() if match else None
-    return compare(old, new, targets, origins)
+    count, changes = compare(old, new, targets, origins)
+    locate_sites(old, new, sites, changes)
+    return count, changes
 
 
 def run(args):
@@ -645,13 +691,9 @@ def display(data):
             print("  " + error)
         for site in data["sites"]:
             if site["file"] == row["check"]:
-                old = site["original"]
-                if old is None:
-                    print(f"  Edição {site['index']} fora de método")
-                    continue
-                current = site["current"]
-                where = f"{current['file']}:{current['line']}" if current else "assinatura ausente"
-                print(f"  Edição {site['index']} em {old['method']} | início atual: {where}")
+                print(f"  Edição {site['index']} ({site['dependency']}): {site['status']}")
+                for point in site["suggestions"]:
+                    print(f"    {point['file']} [{point['index']}:{point['end']}] {point['reason']}")
     if data["mode"] == "compare":
         print(f"{data['methods']} métodos comparados, {len(data['changes'])} diferenças.")
     for row in data["changes"]:
@@ -675,6 +717,19 @@ def display(data):
     print("Cenários para revisão: " + (", ".join(data["review_ids"]) or "nenhum sinalizado"))
 
 
+def site_context(data, selector):
+    selected = [s for s in data["sites"] if f"{s['dependency']}:{s['index']}" == selector]
+    if len(selected) != 1:
+        raise ValueError(f"Expected a unique dependency:index, got {selector}")
+    site = selected[0]
+    method = site["original"] and site["original"]["method"]
+    change = next((r for r in data["changes"] if r["original"]["method"] == method), None)
+    return dict(reference=data["reference"], candidate=data["candidate"], site=site,
+                review=c.CATALOG["smali"][site["dependency"]]["review"], change=change,
+                checks=[row for row in data["checks"] if row["check"] == site["file"]],
+                review_only=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -683,17 +738,21 @@ def main():
     parser.add_argument("--reference", type=Path, default=c.APKS)
     parser.add_argument("--apktool", default=os.getenv("APKTOOL_JAR", c.ROOT / "build/local-tools/apktool_3.0.3.jar"))
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--site", help="Print one JSON review context by dependency:index")
     args = parser.parse_args()
+    if args.site and args.post_patch:
+        parser.error("--site requires --candidate")
     try:
         data = run(args)
+        output = site_context(data, args.site) if args.site else data
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
-        if args.json:
+        if args.json or args.site:
             print(json.dumps(dict(error=str(error))))
         else:
             print(f"Análise incompleta: {error}", file=sys.stderr)
         return 2
-    if args.json:
-        print(json.dumps(data, indent=2))
+    if args.json or args.site:
+        print(json.dumps(output, indent=2))
     else:
         display(data)
     return int(bool(data["review_ids"]))

@@ -51,9 +51,13 @@ Exit code **0** means the checks performed flagged no differences. **1** require
 
 If only the file hash changed, look for shifted indices or changes outside the tracked methods. If the name stayed the same but the body changed, compare parameter sources, units and control flow. If a signature disappeared, inspect the highest-ranked candidates first.
 
-The search covers the **same package** across DEX files. It requires compatible static or instance status, constructor status, primitive types, argument shapes and return shape. It generalizes object names. The score combines consecutive instruction pairs (40 points), exact and normalized references (40) and constants (20). Missing categories have their weights redistributed. A match requires at least two matching signals and 70 points. A gap of ten points or less between the top two candidates triggers an ambiguity warning.
+The first pass searches the **same package** across DEX files. It requires compatible static or instance status, constructor status, primitive types, argument shapes and return shape. It generalizes object names. The score combines consecutive instruction pairs (40 points), exact and normalized references (40) and constants (20). Missing categories have their weights redistributed. A match requires at least two matching signals and 70 points. A gap of ten points or less between the top two candidates triggers an ambiguity warning.
 
-The score measures structural similarity. It does not estimate the probability of equivalence. Package moves, native code, short methods and major signature changes may require manual searches. Always verify data semantics and callers. The tool never applies suggestions automatically.
+When a missing method has no local suggestions and enough evidence, a second pass searches other packages across all DEX files. This can take several minutes on a cold filesystem. It scans candidate smali once for requested strings and member references, keeping only anchors found in at most 12 files. A candidate must share a rare member reference in its body or at least two rare string literals in its class. The signature shape and similarity checks still apply.
+
+Direct field getters use a separate rule in this second pass. The class must share two rare strings, and the getter must load the same field name and type from the receiver and return the loaded register directly. This earns 70 points. Up to 30 more points reflect the Dice similarity of the two sets of class string literals (at least four characters). Verify the meaning of the field in the constructor and callers before porting. A field can change meaning, and a renamed field may be missed.
+
+The score measures structural similarity. It does not estimate the probability of equivalence. A plausible local candidate can hide a package move. Native code, short methods and major signature changes may require manual searches. Always verify data semantics and callers. The tool never applies suggestions automatically.
 
 ### Regression benchmark for analyzer changes
 
@@ -62,6 +66,8 @@ Run `python moto2/tests/history_check.py` from the repository root. For machine-
 The benchmark reads the old patches and literal contracts from Git in memory. The current analyzer ranks candidates before the benchmark loads [expected mappings](../moto2/tests/history-5.28-5.29.json). These descriptors represent the integration roles used in the two implementations. Some replacements change the API or require new register handling. A match alone cannot establish equivalent behavior.
 
 The baseline covers 124 methods, including 60 unchanged, 10 changed bodies, four DEX moves and 50 missing signatures. Of the missing signatures, two JNI methods disappeared and waypoint detection required a different workflow. The other 47 have direct role mappings. The original analyzer ranked 16 first (15 without ambiguity), found 17 in the top three and missed 30. Of the misses, 26 had no suggestions. Tied favorites and the venue name getter illustrate why names and rank alone are insufficient.
+
+With the cross-package pass, 10 of 11 moved-package targets rank first. The remaining category constructor changed from a group ID to a category ID and lacks sufficient supporting evidence. Across all 47 mappings, 26 rank first (24 without ambiguity), 27 appear in the top three and 16 receive no suggestion. Check `cross_package` and `cross_package_first` in the JSON summary separately from DEX moves.
 
 Exit code 1 flags a changed detection set, missing target, worse rank than a recorded `maxRank`, loss of a previously clear match or a wrong unambiguous first suggestion. Review each failure against the source and the [dependency map](features.md#dependency-map). Raise expectations only after independently verifying improvements. Keep the answers out of candidate generation and scoring.
 

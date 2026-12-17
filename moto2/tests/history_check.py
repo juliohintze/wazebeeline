@@ -36,6 +36,10 @@ def resolve(tree, descriptor):
     return match is not None and match.location()["method"] == descriptor
 
 
+def package(descriptor):
+    return descriptor.split(";->", 1)[0].rpartition("/")[0]
+
+
 def evaluate(count, changes, fixture, new):
     rows = {row["original"]["method"]: row for row in changes}
     errors, results = [], []
@@ -70,8 +74,12 @@ def evaluate(count, changes, fixture, new):
         if case.get("clear") and ambiguous:
             errors.append(f"New ambiguity for {source}")
         results.append(dict(source=source, target=target, rank=rank, ambiguous=ambiguous,
+                            cross_package=package(source) != package(target),
                             suggestions=names))
+    moved = [r for r in results if r["cross_package"]]
     summary = dict(methods=count, differences=len(changes), mappings=len(results),
+                   cross_package=len(moved),
+                   cross_package_first=sum(r["rank"] == 1 for r in moved),
                    first=sum(r["rank"] == 1 for r in results),
                    clear_first=sum(r["rank"] == 1 and not r["ambiguous"] for r in results),
                    top_three=sum(r["rank"] is not None for r in results),

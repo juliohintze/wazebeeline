@@ -82,6 +82,61 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(["Lexample/ca;->a(I)V", "Lexample/cb;->a(I)V", "Lexample/cc;->a(I)V"],
                          [hit["method"] for hit in row["candidates"]])
 
+    def test_cross_package_uses_rare_call_and_reports_ties(self):
+        for name in ("one/aa", "two/bb"):
+            self.write(self.new, name, source(name, "z"), "smali_classes8")
+        row, = self.changes()
+        self.assertIn("Ambíguo", row["review"])
+        self.assertEqual(2, len(row["candidates"]))
+        for hit in row["candidates"]:
+            self.assertIn("outro pacote", hit["evidence"])
+            self.assertIn("Math;->max", " ".join(hit["evidence"]))
+
+    def test_common_reference_does_not_link_unrelated_packages(self):
+        for i in range(13):
+            name = f"other/c{i}"
+            self.write(self.new, name, source(name))
+        row, = self.changes()
+        self.assertEqual([], row["candidates"])
+
+    def test_moved_getter_requires_matching_field_and_return_register(self):
+        def model(owner, getters):
+            body = f""".class public Lexample/{owner};
+.method public labels()V
+    const-string v0, "place label"
+    const-string v1, "street label"
+    return-void
+.end method
+"""
+            for name, field, register in getters:
+                body += f""".method public {name}()Ljava/lang/String;
+    .locals 2
+    iget-object v0, p0, Lexample/{owner};->{field}:Ljava/lang/String;
+    return-object {register}
+.end method
+"""
+            return body
+
+        self.target = {("example/ch", "a()Ljava/lang/String;"): {"DST-04"}}
+        self.write(self.old, "ch", model("ch", [("a", "title", "v0")]))
+        self.write(self.new, "other/card", model("other/card", [
+            ("a", "street", "v0"), ("b", "title", "v1"), ("c", "title", "v0")]))
+        unrelated = model("ads/card", [("a", "title", "v0")]).replace(
+            "    return-void", '    const-string v0, "campaign"\n    const-string v1, "sponsor"\n'
+            '    const-string v0, "advertiser"\n    return-void')
+        self.write(self.new, "ads/card", unrelated)
+        row, = self.changes()
+        hit, other = row["candidates"]
+        self.assertEqual("Lexample/other/card;->c()Ljava/lang/String;", hit["method"])
+        self.assertIn("title:", " ".join(hit["evidence"]))
+        self.assertGreater(hit["score"] - other["score"], 10)
+
+    def test_local_match_avoids_global_scan(self):
+        self.write(self.new, "cq", source("cq"))
+        with patch.object(m, "rare_files") as scan:
+            self.assertEqual(1, len(self.changes()[0]["candidates"]))
+            scan.assert_not_called()
+
     def test_no_guess_from_method_name_alone(self):
         self.write(self.new, "cq", source("cq").replace("a(I)V", "a(II)V"))
         row, = self.changes()

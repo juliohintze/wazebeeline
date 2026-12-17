@@ -1,8 +1,10 @@
 """Compare original Waze builds or verify a tree after applying the smali patches."""
 import argparse
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass
+from itertools import islice
 import json
 import os
 from pathlib import Path
@@ -196,6 +198,101 @@ def ambiguous(matches):
     return len(matches) > 1 and matches[0]["score"] - matches[1]["score"] <= 10
 
 
+def offer(row, method, score, evidence):
+    matches = row["candidates"]
+    matches.append(dict(**method.location(), score=score, evidence=evidence))
+    matches.sort(key=lambda x: (-x["score"], x["method"]))
+    del matches[3:]
+
+
+# Only retain occurrences of anchors requested by unresolved methods.
+ANCHOR = re.compile(rb', ("[^"\r\n]{4,}"|L[\w$/]+;->[^\s,]+)')
+MAX_ANCHOR_FILES = 12
+
+
+def rare_files(tree, wanted):
+    def fail(error):
+        raise error
+
+    def scan(path):
+        return path, wanted.intersection(ANCHOR.findall(path.read_bytes()))
+
+    # Bound outstanding reads even on Python versions where map eagerly submits all jobs.
+    files = defaultdict(list)
+    paths = (Path(folder) / name for dex in tree.roots
+             for folder, _, names in os.walk(dex, onerror=fail)
+             for name in names if name.endswith(".smali"))
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        while batch := list(islice(paths, 512)):
+            for path, tokens in pool.map(scan, batch):
+                for token in tokens:
+                    if len(files[token]) <= MAX_ANCHOR_FILES:
+                        files[token].append(path)
+    return {token: hits for token, hits in files.items() if len(hits) <= MAX_ANCHOR_FILES}
+
+
+def returned_field(method):
+    """Recognize a direct instance getter only when the loaded register is returned."""
+    ops = [line for line in instructions(method) if not line.startswith(".")]
+    if len(ops) == 2:
+        load = re.fullmatch(r"iget[\w-]* (\w+), p0, L" + re.escape(method.owner) + r";->(\S+)", ops[0])
+        if load and re.fullmatch(r"return[\w-]* " + load[1], ops[1]):
+            return load[2]
+    return None
+
+
+def class_strings(source):
+    return {s for s in ANCHOR.findall(source) if s.startswith(b'"')}
+
+
+def search_other_packages(reference, candidate, unresolved):
+    requests, wanted = [], set()
+    for old, fp, row in unresolved:
+        strings = class_strings((reference.root / old.path).read_bytes())
+        refs = {s for s in ANCHOR.findall(old.body.encode()) if s.startswith(b"L")}
+        wanted.update(strings | refs)
+        requests.append((old, fp, row, strings, refs))
+    if not wanted:
+        return
+    index = rare_files(candidate, wanted)
+    for old, fp, row, strings, refs in requests:
+        hits = defaultdict(set)
+        for token in strings | refs:
+            for path in index.get(token, ()):
+                hits[path].add(token)
+        field = returned_field(old)
+        for path, tokens in hits.items():
+            literals = tokens & strings
+            if len(literals) < 2 and (field or not tokens & refs):
+                continue
+            source = path.read_text(encoding="utf8")
+            if field:
+                other = class_strings(source.encode())
+                overlap = 2 * len(strings & other) / (len(strings) + len(other))
+            for method in methods(path.relative_to(candidate.root).as_posix(), source):
+                if (method.kind() != old.kind() or
+                        method.owner.rpartition("/")[0] == old.owner.rpartition("/")[0]):
+                    continue
+                direct = tokens & refs & set(ANCHOR.findall(method.body.encode()))
+                if not direct and len(literals) < 2:
+                    continue
+                if field:
+                    if returned_field(method) != field:
+                        continue
+                    score = 70 + round(30 * overlap)
+                    evidence = ["retorno direto de " + field, f"strings da classe: {overlap:.0%}"]
+                else:
+                    score, evidence = similarity(fp, features(method))
+                    if score < 70 or len(evidence) < 2:
+                        continue
+                evidence.append("outro pacote")
+                if literals:
+                    evidence.append(f"{len(literals)} strings raras na classe")
+                if direct:
+                    evidence.append("referência rara " + min(direct).decode())
+                offer(row, method, score, evidence)
+
+
 def compare(reference, candidate, targets, origins=None):
     changed = []
     pending = defaultdict(list)
@@ -236,14 +333,15 @@ def compare(reference, candidate, targets, origins=None):
                 score, evidence = similarity(fingerprint, fp)
                 if score < 70 or len(evidence) < 2:
                     continue
-                matches = row["candidates"]
-                matches.append(dict(**method.location(), score=score, evidence=evidence))
-                matches.sort(key=lambda x: (-x["score"], x["method"]))
-                del matches[3:]
+                offer(row, method, score, evidence)
+    search_other_packages(reference, candidate, [
+        request for requests in pending.values() for request in requests
+        if request[2]["change"] == "ausente" and not request[2]["candidates"]])
+    for requests in pending.values():
         for _, _, row in requests:
             matches = row["candidates"]
             if not matches:
-                row["review"] = "Sem candidato suficiente no mesmo pacote"
+                row["review"] = "Sem candidato com evidência suficiente"
             elif ambiguous(matches):
                 row["review"] = "Ambíguo, comparar os candidatos manualmente"
             else:

@@ -20,16 +20,24 @@
       "target": "Lcom/waze/ba/c/e;-><init>(Ljava/lang/String;)V"
     },
     "Lcom/waze/az/c/l;->d()Ljava/util/List;": {
-      "target": "Lcom/waze/ba/c/l;->d()Ljava/util/List;"
+      "target": "Lcom/waze/ba/c/l;->d()Ljava/util/List;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/az/d/n;->C()Ljava/lang/String;": {
-      "target": "Lcom/waze/ba/d/n;->D()Ljava/lang/String;"
+      "target": "Lcom/waze/ba/d/n;->D()Ljava/lang/String;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/az/d/n;->i()Lcom/waze/shared_infra/h/b;": {
-      "target": "Lcom/waze/ba/d/n;->i()Lcom/waze/shared_infra/h/b;"
+      "target": "Lcom/waze/ba/d/n;->i()Lcom/waze/shared_infra/h/b;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/az/d/s;->i(Lcom/waze/az/d/n;)Lcom/waze/place/data/r;": {
-      "target": "Lcom/waze/ba/d/x;->p(Lcom/waze/ba/d/n;)Lcom/waze/place/data/q;"
+      "target": "Lcom/waze/ba/d/x;->p(Lcom/waze/ba/d/n;)Lcom/waze/place/data/q;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/favorites/j;->a(Lg/h/a/l;)V": {
       "target": "Lcom/waze/favorites/k;->a(Lg/h/a/l;)V",
@@ -145,16 +153,24 @@
       "clear": true
     },
     "Lcom/waze/z/b;-><init>(Lcom/waze/jni/protos/favorites/Favorite;)V": {
-      "target": "Lcom/waze/favorites/d;-><init>(Lcom/waze/jni/protos/favorites/Favorite;)V"
+      "target": "Lcom/waze/favorites/d;-><init>(Lcom/waze/jni/protos/favorites/Favorite;)V",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/z/b;->h()Lcom/waze/place/data/AddressItem;": {
-      "target": "Lcom/waze/favorites/d;->d()Lcom/waze/place/data/AddressItem;"
+      "target": "Lcom/waze/favorites/d;->d()Lcom/waze/place/data/AddressItem;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/z/b;->i()Ljava/lang/String;": {
-      "target": "Lcom/waze/favorites/d;->e()Ljava/lang/String;"
+      "target": "Lcom/waze/favorites/d;->e()Ljava/lang/String;",
+      "maxRank": 1,
+      "clear": true
     },
     "Ld/a/h/ad;->d(Ljava/lang/Object;)V": {
-      "target": "Ld/b/c;->b(Ljava/lang/Object;)V"
+      "target": "Ld/b/c;->b(Ljava/lang/Object;)V",
+      "maxRank": 1,
+      "clear": true
     },
     "Lg/a/r;->l([Ljava/lang/Object;)Ljava/util/List;": {
       "target": "Lg/a/i;->l([Ljava/lang/Object;)Ljava/util/List;",
@@ -168,10 +184,13 @@
       "target": "Lkotlinx/coroutines/an;->c(Lg/d/e;)Ljava/lang/Object;"
     },
     "Lkotlinx/coroutines/db;->u(Ljava/lang/Class;)Ljava/lang/Object;": {
-      "target": "Ld/c/a/d;->e(Ljava/lang/Class;)Ljava/lang/Object;"
+      "target": "Ld/c/a/d;->e(Ljava/lang/Class;)Ljava/lang/Object;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lkotlinx/coroutines/db;->x()Lorg/a/d/a;": {
-      "target": "Ld/c/a/d;->h()Lorg/a/d/a;"
+      "target": "Ld/c/a/d;->h()Lorg/a/d/a;",
+      "maxRank": 1
     }
   },
   "removed": [

@@ -1,24 +1,31 @@
-"""Regression checks for the isolated 5.29.5.0 migration."""
-from collections import Counter
+"""Regression checks for the supported Waze integration."""
 import hashlib
 import json
+import os
 from pathlib import Path
-import runpy
 import struct
 import subprocess
 import tempfile
 import unittest
 from zipfile import ZipFile
 
+import compatibility as checks
+
 ROOT = Path(__file__).resolve().parents[1]
-PORT = ROOT / "ports/5.29.5.0"
-port = runpy.run_path(str(PORT / "prepare.py"))
-BASE = ROOT / "build/compat-original"
-NEW = ROOT / "build/original-5.29.5.0"
-ARM = ROOT.parent / "waze-apks/5.29.5.0/split_config.arm64_v8a.apk"
+DECODED = Path(os.getenv("MOTO2_DECODED", ROOT / ("build/original-" + checks.VERSION)))
+ARM = checks.APKS / "split_config.arm64_v8a.apk"
 
 
-class PortTests(unittest.TestCase):
+class WazeTests(unittest.TestCase):
+    def test_APK01_supported_release_is_self_contained(self):
+        self.assertEqual(ROOT.parent / "waze-apks" / checks.VERSION, checks.APKS)
+        self.assertEqual({"base.apk", "split_config.arm64_v8a.apk", "split_config.pt.apk",
+                          "split_config.en.apk", "split_config.xxhdpi.apk"}, set(checks.HASHES))
+        for digest in checks.HASHES.values():
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+        self.assertTrue((ROOT / "Moto2WaypointRequest.java").is_file())
+        self.assertTrue((ROOT / "tests/unit/WaypointRequestTest.java").is_file())
+
     @unittest.skipUnless(ARM.is_file(), "requires local 5.29.5.0 split")
     def test_native_waypoint_and_background_contracts(self):
         with ZipFile(ARM) as apk:
@@ -27,7 +34,7 @@ class PortTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             lib = Path(tmp) / "libwaze.so"
             lib.write_bytes(source)
-            command = ["node", PORT / "patch-waypoint-native.js", lib]
+            command = ["node", ROOT / "tools/patch-waypoint-native.js", lib]
             subprocess.run(command, check=True)
             result = lib.read_bytes()
             self.assertNotEqual(0, subprocess.run(command, capture_output=True).returncode)
@@ -60,22 +67,14 @@ class PortTests(unittest.TestCase):
         self.assertEqual(0x2d041f0, target(timer + 36, True))
         self.assertEqual(0x2eeca50, target(timer + 56))
 
-    def test_every_original_edit_accounted_for_except_blank_line(self):
-        catalog = json.loads((ROOT / "smali-patches/edits.json").read_text(encoding="utf8"))
-        expected = Counter((Path(path).stem, index) for path, patch in catalog.items()
-                           for index in range(len(patch["edits"])))
-        del expected["cv", 2]
-        actual = Counter((stem, index) for stem, _, indexes in port["SITES"]
-                         for index, line in enumerate(indexes) if line is not None)
-        self.assertEqual(expected, actual)
-        paths = {"smali_classes" + path.replace("/", "/com/waze/", 1) + ".smali"
-                 for _, path, _ in port["SITES"]}
-        for name in ("inputs.json", "outputs.json"):
-            self.assertEqual(paths, set(json.loads((PORT / name).read_text(encoding="utf8"))))
+    def test_catalog_covers_each_rebuilt_dex(self):
+        edits = json.loads((checks.PATCHES / "edits.json").read_text(encoding="utf8"))
+        self.assertEqual(18, sum(len(patch["edits"]) for patch in edits.values()))
+        self.assertEqual({f"smali_classes{i}" for i in checks.DEX},
+                         {Path(path).parts[0] for path in edits})
 
     def test_search_uses_correct_venue_name_and_favorite_fields(self):
-        text = (ROOT / "Moto2StopSearch.java").read_text(encoding="utf8")
-        source = port["adapt_search"](port["replace"](text, port["JAVA"]))
+        source = (ROOT / "Moto2StopSearch.java").read_text(encoding="utf8")
         for fragment in ('venue.getMethod("D")', 'favorite.getMethod("d")', 'favorite.getMethod("e")',
                          'waze("favorites.k")', 'waze("ba.c.e")', 'waze("search.bc").getMethod("n")',
                          'waze("ba.d.x").getMethod("p"', 'navigation.getMethod("P")',
@@ -83,7 +82,7 @@ class PortTests(unittest.TestCase):
             self.assertIn(fragment, source)
         self.assertNotIn("isNavigatingToWaypoint", source)
 
-    @unittest.skipUnless(BASE.is_dir() and NEW.is_dir(), "requires both locally decoded original versions")
+    @unittest.skipUnless(DECODED.is_dir(), "requires a clean local decode")
     def test_real_hooks_are_inside_expected_methods(self):
         from migration import methods
         expected = {
@@ -102,18 +101,17 @@ class PortTests(unittest.TestCase):
                                   "consumeMoto2WaypointJNI": "consume"},
             "WazeAppService": {"onDestroy": "shouldKeepWazeAlive"},
         }
-        with tempfile.TemporaryDirectory() as tmp:
-            patches, _, _ = port["generate"](BASE, NEW, Path(tmp))
-            edits = json.loads((patches / "edits.json").read_text(encoding="utf8"))
-            self.assertEqual(set(expected), {Path(rel).stem for rel in edits})
-            for rel, patch in edits.items():
-                original = (NEW / rel).read_text(encoding="utf8")
-                result = port["checks"].PATCH["patched_text"](original, patch)
-                parsed = list(methods(rel, result))
-                for name, hook in expected[Path(rel).stem].items():
-                    token = hook if hook.startswith(":") else "->" + hook + "("
-                    matches = [method for method in parsed if method.signature.startswith(name + "(")
-                               and token in method.body]
-                    self.assertEqual(1, len(matches), (rel, name, hook))
-                    if hook == "onRemainingMinutes":
-                        self.assertRegex(matches[0].body, r"move-result v2\s+invoke-static \{v2\}, LMoto2Waze;->onRemainingMinutes")
+        patches = checks.PATCHES
+        edits = json.loads((patches / "edits.json").read_text(encoding="utf8"))
+        self.assertEqual(set(expected), {Path(rel).stem for rel in edits})
+        for rel, patch in edits.items():
+            original = (DECODED / rel).read_text(encoding="utf8")
+            result = checks.PATCH["patched_text"](original, patch)
+            parsed = list(methods(rel, result))
+            for name, hook in expected[Path(rel).stem].items():
+                token = hook if hook.startswith(":") else "->" + hook + "("
+                matches = [method for method in parsed if method.signature.startswith(name + "(")
+                           and token in method.body]
+                self.assertEqual(1, len(matches), (rel, name, hook))
+                if hook == "onRemainingMinutes":
+                    self.assertRegex(matches[0].body, r"move-result v2\s+invoke-static \{v2\}, LMoto2Waze;->onRemainingMinutes")

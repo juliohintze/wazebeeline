@@ -16,17 +16,17 @@
     invoke-static {v3}, Lcom/waze/ui/ab/b;->d(Ljava/lang/String;)Lcom/waze/ui/aa/n;
     move-result-object v3
     sget-object v4, Lcom/waze/settings/tree/c;->a:Lcom/waze/settings/tree/c;
-    sget-object v5, Lcom/waze/settings/bj;->a:Lcom/waze/settings/bj;
+    sget-object v5, Lcom/waze/settings/bi;->a:Lcom/waze/settings/bi;
     invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
     move-result-object v6
-    invoke-direct/range {v0 .. v6}, Lcom/waze/settings/tree/d/o;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bj;Ljava/util/List;)V
+    invoke-direct/range {v0 .. v6}, Lcom/waze/settings/tree/d/o;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bi;Ljava/util/List;)V
     return-void
 .end method
 
-.method protected O(Lcom/waze/settings/cx;)Landroid/view/View;
+.method protected O(Lcom/waze/settings/cv;)Landroid/view/View;
     .locals 2
 
-    invoke-super {p0, p1}, Lcom/waze/settings/tree/d/o;->O(Lcom/waze/settings/cx;)Landroid/view/View;
+    invoke-super {p0, p1}, Lcom/waze/settings/tree/d/o;->O(Lcom/waze/settings/cv;)Landroid/view/View;
     move-result-object v0
     new-instance v1, Ljava/lang/ref/WeakReference;
     invoke-direct {v1, v0}, Ljava/lang/ref/WeakReference;-><init>(Ljava/lang/Object;)V
@@ -35,7 +35,7 @@
     return-object v0
 .end method
 
-.method public h(Lcom/waze/settings/cx;)V
+.method public h(Lcom/waze/settings/cv;)V
     .locals 0
     invoke-static {p0}, LMoto2Waze;->observeBeeline(Ljava/lang/Runnable;)V
     return-void

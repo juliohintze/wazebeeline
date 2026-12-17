@@ -31,13 +31,13 @@ final class Moto2StopSearch {
 
     static void searchNearby(String categoryId, Location origin, Consumer<List<Stop>> complete) {
         try {
-            Class<?> service = waze("search.be");
-            Class<?> query = waze("ab.a.f.e");
-            Object category = waze("az.c.d").getConstructor(String.class).newInstance(categoryId);
-            Class<?> client = waze("cn.d");
+            Class<?> service = waze("search.bd");
+            Class<?> query = waze("ba.d.x");
+            Object category = waze("ba.c.e").getConstructor(String.class).newInstance(categoryId);
+            Class<?> client = waze("co.d");
             Class<?> continuation = Class.forName("g.d.e");
             Object suspended = Class.forName("g.d.a.a").getField("a").get(null);
-            Object context = Class.forName("g.d.k").getField("a").get(null);
+            Object context = Class.forName("g.d.l").getField("a").get(null);
             Object callback = Proxy.newProxyInstance(continuation.getClassLoader(),
                     new Class<?>[]{continuation}, (proxy, method, arguments) -> {
                         if (method.getName().equals("getContext")) {
@@ -48,7 +48,7 @@ final class Moto2StopSearch {
                         }
                         return null;
                     });
-            Object result = service.getMethod("g", query, Set.class, client, continuation)
+            Object result = service.getMethod("h", query, Set.class, client, continuation)
                     .invoke(resolve(service), category, Set.of(), client.getField("MOBILE").get(null), callback);
             if (result != suspended) {
                 deliver(result, categoryId, origin, complete);
@@ -77,17 +77,17 @@ final class Moto2StopSearch {
     private static void deliver(Object result, String categoryId, Location origin,
             Consumer<List<Stop>> complete) {
         try {
-            Class.forName("d.a.h.ad").getMethod("d", Object.class).invoke(null, result);
-            if (!waze("search.bd").isInstance(result)) {
+            Class.forName("d.b.c").getMethod("b", Object.class).invoke(null, result);
+            if (!waze("search.bc").isInstance(result)) {
                 Log.w("Moto2Ble", "Nearby search returned " + (result == null ? "null" : result.getClass().getName()));
                 complete.accept(null);
                 return;
             }
-            Object response = waze("search.bd").getMethod("a").invoke(result);
-            List<?> venues = (List<?>) waze("az.c.l").getMethod("d").invoke(response);
-            Class<?> venue = waze("az.d.n");
+            Object response = waze("search.bc").getMethod("n").invoke(result);
+            List<?> venues = (List<?>) waze("ba.c.l").getMethod("d").invoke(response);
+            Class<?> venue = waze("ba.d.n");
             Class<?> coordinate = waze("shared_infra.h.b");
-            var name = venue.getMethod("C");
+            var name = venue.getMethod("D");
             var position = venue.getMethod("i");
             var latitude = coordinate.getMethod("a");
             var longitude = coordinate.getMethod("b");
@@ -116,7 +116,7 @@ final class Moto2StopSearch {
 
     static void loadSavedPlaces(Consumer<List<Stop>> complete) {
         try {
-            Class<?> service = waze("favorites.j");
+            Class<?> service = waze("favorites.k");
             Class<?> function = Class.forName("g.h.a.l");
             Object unit = Class.forName("g.ab").getField("a").get(null);
             Object callback = Proxy.newProxyInstance(function.getClassLoader(),
@@ -137,10 +137,10 @@ final class Moto2StopSearch {
         try {
             List<?> favorites = (List<?>) waze("jni.protos.favorites.Favorites")
                     .getMethod("getFavoritesList").invoke(result);
-            Class<?> favorite = waze("z.b");
+            Class<?> favorite = waze("favorites.d");
             var wrapper = favorite.getConstructor(waze("jni.protos.favorites.Favorite"));
-            var address = favorite.getMethod("h");
-            var title = favorite.getMethod("i");
+            var address = favorite.getMethod("d");
+            var title = favorite.getMethod("e");
             List<Stop> stops = new ArrayList<>();
             for (Object item : favorites) {
                 Object savedPlace = wrapper.newInstance(item);
@@ -156,17 +156,10 @@ final class Moto2StopSearch {
 
     static void checkWaypoint(Consumer<Boolean> complete) {
         try {
-            Class<?> drive = waze("navigate.DriveToNativeManager");
-            Class<?> function = Class.forName("g.h.a.l");
-            Object unit = Class.forName("g.ab").getField("a").get(null);
-            Object callback = Proxy.newProxyInstance(function.getClassLoader(),
-                    new Class<?>[]{function}, (proxy, method, arguments) -> {
-                        if (method.getName().equals("invoke")) {
-                            complete.accept((Boolean) arguments[0]);
-                        }
-                        return unit;
-                    });
-            drive.getMethod("isNavigatingToWaypoint", function).invoke(resolve(drive), callback);
+            Class<?> navigation = waze("navigate.dw");
+            Object positions = navigation.getMethod("P").invoke(resolve(navigation));
+            Object position = Class.forName("kotlinx.coroutines.b.cd").getMethod("d").invoke(positions);
+            complete.accept(position != null);
         } catch (ReflectiveOperationException | RuntimeException error) {
             Log.e("Moto2Ble", "Could not check current waypoint", error);
             complete.accept(null);
@@ -201,8 +194,8 @@ final class Moto2StopSearch {
             Object target = stop.place();
             Class<?> place = waze("place.data.AddressItem");
             if (stop.kilometers() != null) {
-                target = waze("az.d.s").getMethod("i", waze("az.d.n")).invoke(null, target);
-                place = waze("place.data.r");
+                target = waze("ba.d.x").getMethod("p", waze("ba.d.n")).invoke(null, target);
+                place = waze("place.data.q");
             }
             Object destination = waze("modules.navigation.ae").getConstructor(place).newInstance(target);
             Class<?> request = waze("modules.navigation.ak");
@@ -211,7 +204,7 @@ final class Moto2StopSearch {
             Class<?> routeSelection = waze("modules.navigation.ao");
             // Use the same request as search navigation or the Home shortcut.
             Object arguments = request.getConstructor(source, waze("modules.navigation.ag"),
-                    waze("az.d.s"), boolean.class, waypointMode, routeSelection, boolean.class,
+                    waze("modules.a.a.b"), boolean.class, waypointMode, routeSelection, boolean.class,
                     waze("modules.navigation.an"), java.util.UUID.class, int.class)
                     .newInstance(source.getField("z").get(null), destination, null, waypoint,
                             waypointMode.getField(waypoint ? "b" : "a").get(null),
@@ -220,7 +213,7 @@ final class Moto2StopSearch {
             Class<?> coordinator = waze("modules.navigation.bn");
             Class<?> continuation = Class.forName("g.d.e");
             Object suspended = Class.forName("g.d.a.a").getField("a").get(null);
-            Object context = Class.forName("g.d.k").getField("a").get(null);
+            Object context = Class.forName("g.d.l").getField("a").get(null);
             Object started = waze("modules.navigation.ah").getField("a").get(null);
             Object callback = Proxy.newProxyInstance(continuation.getClassLoader(),
                     new Class<?>[]{continuation}, (proxy, method, values) -> {
@@ -236,7 +229,7 @@ final class Moto2StopSearch {
                     .invoke(resolve(coordinator), arguments);
             Object deferred = waze("shared_infra.coordinators.c").getMethod("d").invoke(operation);
             // Await the coordinator's NAVIGATION_STARTED, ERROR or CANCELED result.
-            Object result = Class.forName("kotlinx.coroutines.am").getMethod("c", continuation)
+            Object result = Class.forName("kotlinx.coroutines.an").getMethod("c", continuation)
                     .invoke(deferred, callback);
             if (result != suspended) {
                 complete.accept(result == started);
@@ -250,8 +243,8 @@ final class Moto2StopSearch {
     static boolean canAddWaypoint() {
         try {
             // The coordinator uses this state to decide if a request can remain a waypoint.
-            Class<?> navigation = waze("navigate.ej");
-            return (boolean) navigation.getMethod("E").invoke(resolve(navigation));
+            Class<?> navigation = waze("navigate.dw");
+            return (boolean) navigation.getMethod("y").invoke(resolve(navigation));
         } catch (ReflectiveOperationException | RuntimeException error) {
             Log.e("Moto2Ble", "Could not check active route", error);
             return false;
@@ -259,7 +252,7 @@ final class Moto2StopSearch {
     }
 
     private static Object resolve(Class<?> service) throws ReflectiveOperationException {
-        return Class.forName("kotlinx.coroutines.db").getMethod("u", Class.class).invoke(null, service);
+        return Class.forName("d.c.a.d").getMethod("e", Class.class).invoke(null, service);
     }
 
     private static Class<?> waze(String name) throws ClassNotFoundException {

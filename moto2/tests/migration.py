@@ -333,7 +333,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--candidate", type=Path, help="Original APK folder or original decoded tree")
     mode.add_argument("--post-patch", type=Path, help="Decoded tree after patch-waze.py")
-    parser.add_argument("--reference", type=Path, default=c.ROOT.parent / "waze-apks")
+    parser.add_argument("--reference", type=Path, default=c.APKS)
     parser.add_argument("--apktool", default=os.getenv("APKTOOL_JAR", c.ROOT / "build/local-tools/apktool_3.0.3.jar"))
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()

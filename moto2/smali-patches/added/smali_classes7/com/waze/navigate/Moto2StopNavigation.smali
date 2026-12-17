@@ -10,19 +10,19 @@
 
 .method public static request()V
     .locals 2
-    invoke-static {}, Lcom/waze/NativeManager;->getInstance()Lcom/waze/NativeManager;
+    invoke-static {}, Lcom/waze/NativeManager;->g()Lcom/waze/NativeManager;
     move-result-object v0
     new-instance v1, Lcom/waze/navigate/Moto2StopNavigation;
     invoke-direct {v1}, Lcom/waze/navigate/Moto2StopNavigation;-><init>()V
-    invoke-virtual {v0, v1}, Lcom/waze/NativeManager;->PostRunnable(Ljava/lang/Runnable;)Z
+    invoke-virtual {v0, v1}, Lcom/waze/NativeManager;->br(Ljava/lang/Runnable;)Z
     return-void
 .end method
 
 .method public run()V
     .locals 1
-    invoke-static {}, Lcom/waze/NativeManager;->getInstance()Lcom/waze/NativeManager;
+    invoke-static {}, Lcom/waze/NativeManager;->g()Lcom/waze/NativeManager;
     move-result-object v0
-    invoke-virtual {v0}, Lcom/waze/NativeManagerBase;->StopFollow()V
-    invoke-virtual {v0}, Lcom/waze/NativeManagerBase;->stopNavigation()V
+    invoke-virtual {v0}, Lcom/waze/NativeManagerBase;->cG()V
+    invoke-virtual {v0}, Lcom/waze/NativeManagerBase;->cv()V
     return-void
 .end method

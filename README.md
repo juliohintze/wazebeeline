@@ -33,46 +33,46 @@ The Moto II also has a **built-in saved places screen**. The integration syncs t
 ### 1. Set up your environment
 
 - Download or clone this repository and open a terminal at its root.
-- Install **Bash** (Git Bash on Windows), **Python 3**, **Node.js**, **JDK 17 or later**, and the **Apktool 3.0.3** JAR.
+- Install **Python 3.9+**, **Node.js**, **JDK 17 or later**, and the **Apktool 3.0.3** JAR.
 - Install the **Android SDK** with a platform containing `android.jar`, **Build Tools 36.0.0** (the version used for validation), and **Platform Tools** for `adb`.
-- Set `JAVA_HOME` and `ANDROID_HOME` to your JDK and SDK locations. Add Python, Node.js, and ADB to your `PATH`. If the script cannot find Apktool, set `APKTOOL_JAR` to the JAR path. Set `PYTHON` if you need to use a different interpreter.
+- Set `JAVA_HOME` and `ANDROID_HOME` to your JDK and SDK locations. Add Python, Node.js, and ADB to your `PATH`. If the script cannot find Apktool, set `APKTOOL_JAR` to the JAR path. Install the [JVM test dependencies](moto2/README.md#run-the-jvm-tests).
 - Use an **ARM64** phone running **Android 13 or later** and a **Beeline Moto II**.
 
 ### 2. Supply the original APKs
 
-Create `waze-apks/` at the repository root and add the files from the same **Waze 5.28.5.0** release. This project provides the patches and integration code. Supply the APKs locally.
+Create `waze-apks/5.29.5.0/` at the repository root and add the files from the same **Waze 5.29.5.0** release. This project provides the patches and integration code. Supply the APKs locally.
 
 ```text
-waze-apks/
-├── waze.apk                       (or base.apk)
+waze-apks/5.29.5.0/
+├── base.apk
 ├── split_config.arm64_v8a.apk
 ├── split_config.en.apk
 ├── split_config.pt.apk
 └── split_config.xxhdpi.apk
 ```
 
-The compatible base APK has SHA-256 digest `1f750512e91edc28e0eccd9ee939068369aa9e397298296c7bc05687856ac094`. The build checks this digest, and the native patch also verifies the library in the ARM64 split. The patches depend on this specific Waze version.
+The compatible base APK has SHA-256 digest `4064336d10e4a9b4aafdb77421ae44310aa9a2ec1e0ab05bfc1cc1510fe13435`. The build checks [all five digests](moto2/apks.sha256), and the native patch also verifies the library in the ARM64 split. The patches depend on this specific Waze version.
 
 ### 3. Build the signed APKs
 
 ```bash
-bash moto2/build-test-apks.sh
+python moto2/build.py
 ```
 
-The script decodes the APK, applies the patches, compiles the Java code, reassembles the DEX files, patches the ARM64 split, and aligns and signs the APKs. The output goes to `moto2/test-apks/`. Keep the original signing key at `moto2/moto2-test.p12` outside the build directory and reuse it across checkouts.
+The script decodes the APK, applies the patches, compiles the Java code, reassembles the DEX files, patches the ARM64 split, and aligns and signs the APKs. The last line prints the new `signed` directory under `moto2/build/`. The build requires the existing key and verifies the signing certificate. Keep the original signing key at `moto2/moto2-test.p12` outside the build directory and reuse it across checkouts.
 
 ### 4. Install and open Waze
 
-Enable USB debugging, connect your phone, and authorize the computer. From the repository root, check the connection and install the splits together.
+Enable USB debugging, connect your phone, and authorize the computer. From the printed `signed` directory, check the connection and install the splits together.
 
 ```bash
 adb devices
 adb install-multiple -r \
-  moto2/test-apks/base.apk \
-  moto2/test-apks/split_config.arm64_v8a.apk \
-  moto2/test-apks/split_config.en.apk \
-  moto2/test-apks/split_config.pt.apk \
-  moto2/test-apks/split_config.xxhdpi.apk
+  base.apk \
+  split_config.arm64_v8a.apk \
+  split_config.en.apk \
+  split_config.pt.apk \
+  split_config.xxhdpi.apk
 ```
 
 The modified build uses the official app's `com.waze` package ID and a local signing key. If Android reports a signature mismatch, stop and locate the key that signed the installed version. Uninstalling or clearing app data can erase local data. For updates signed with the same key, the command above preserves app data.

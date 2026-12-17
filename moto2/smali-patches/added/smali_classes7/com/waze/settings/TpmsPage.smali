@@ -10,10 +10,10 @@
     invoke-static {p2}, Lcom/waze/ui/ab/b;->d(Ljava/lang/String;)Lcom/waze/ui/aa/n;
     move-result-object v3
     move-object v4, p3
-    sget-object v5, Lcom/waze/settings/bj;->a:Lcom/waze/settings/bj;
+    sget-object v5, Lcom/waze/settings/bi;->a:Lcom/waze/settings/bi;
     invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
     move-result-object v6
-    invoke-direct/range {v0 .. v6}, Lcom/waze/settings/tree/d/o;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bj;Ljava/util/List;)V
+    invoke-direct/range {v0 .. v6}, Lcom/waze/settings/tree/d/o;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bi;Ljava/util/List;)V
     return-void
 .end method
 
@@ -41,7 +41,7 @@
     invoke-direct {v1, v2, p0}, Lcom/waze/settings/TpmsContent;-><init>(Ljava/lang/String;Ljava/lang/Runnable;)V
     invoke-virtual {v0, v1}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
 
-    invoke-static {}, Lcom/waze/ls;->a()Landroid/content/Context;
+    invoke-static {}, Lcom/waze/lo;->a()Landroid/content/Context;
     move-result-object v1
     invoke-static {v1}, LMoto2Tpms;->codes(Landroid/content/Context;)[Ljava/lang/String;
     move-result-object v2

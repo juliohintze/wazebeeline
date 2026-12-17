@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.zip.InflaterInputStream;
 
-/** Loads the per-line access classification in the Waze 5.28.5.0 tile cache. */
+/** Loads the per-line access classification in the Waze 5.29.5.0 tile cache. */
 final class Moto2RoadTypes {
     private static final int HEADER_BYTES = 20;
     private static final int MAX_TILE_BYTES = 8 * 1024 * 1024;

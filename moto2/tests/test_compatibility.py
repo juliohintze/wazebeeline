@@ -55,13 +55,13 @@ class CompatibilityTests(unittest.TestCase):
         self.assertEqual(2, len(errors))
 
     def test_changed_favorites_and_collision_are_reported_together(self):
-        self.write_class("com/waze/favorites/j", ".method public a(I)V")
+        self.write_class("com/waze/favorites/k", ".method public a(I)V")
         self.write_class("com/waze/settings/TpmsPage", ".super Ljava/lang/Object;")
         rows = {}
         c.check_smali(self.folder, lambda label, ids, errors: rows.update({label: (ids, errors)}))
         ids, errors = rows["Moto2StopSearch / favoritos"]
         self.assertIn("DST-01", ids)
-        self.assertTrue(any("favorites/j;->a(Lg/h/a/l;)V" in e for e in errors))
+        self.assertTrue(any("favorites/k;->a(Lg/h/a/l;)V" in e for e in errors))
         collision = next(row for label, row in rows.items() if label.endswith("TpmsPage.smali"))
         self.assertTrue(any("já existente" in e for e in collision[1]))
         self.assertEqual(1, len(list(self.dex.rglob("TpmsPage.smali"))))
@@ -69,7 +69,7 @@ class CompatibilityTests(unittest.TestCase):
     def test_patch_simulation_preserves_input_and_checks_both_hashes(self):
         source = ".class public LTest;\n.line 1\n"
         target = source + ".line 1\n"
-        relative = "smali_classes7/co.smali"
+        relative = "smali_classes7/ch.smali"
         path = self.folder / relative
         path.write_text(source, encoding="utf8")
         patch = dict(inputSha256=c.PATCH["digest"](source), outputSha256=c.PATCH["digest"](target),
@@ -89,7 +89,7 @@ class CompatibilityTests(unittest.TestCase):
 
     def test_bad_apks_do_not_hide_independent_errors(self):
         with ZipFile(self.folder / "base.apk", "w") as apk:
-            for i in (5, 6, 7, 11):
+            for i in (4, 5, 6, 7, 11):
                 apk.writestr(f"classes{i}.dex", b"")
             apk.writestr("AndroidManifest.xml", b"invalid")
         with ZipFile(self.folder / "split_config.arm64_v8a.apk", "w") as apk:

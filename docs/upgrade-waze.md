@@ -1,18 +1,18 @@
 # Upgrading Waze
 
-The [5.28.5.0 to 5.29.5.0 migration report](migration-5.29.5.0.md) describes the experimental port and outstanding checks.
+Maintain one supported version at a time. Commit and tag the working state before migrating. Compare the current release directly with the target, even across skipped releases. Keep originals in separate version directories outside Git.
 
 The [analyzer](../moto2/tests/migration.py) compares integration points in the supported release and the candidate. It leaves APKs and patches unchanged and installs nothing. Run the commands from the repository root with Python 3.9+, JDK 17+ and Apktool 3.0.3. Set `APKTOOL_JAR` or pass `--apktool path/to/apktool.jar`.
 
 ## 1. Compare releases before editing patches
 
-Keep the supported originals in `waze-apks/`. Put the next release in a separate directory such as `waze-apks/candidate/`. Each directory must contain `waze.apk` or `base.apk` and a matching `split_config.arm64_v8a.apk`. If both base names exist, the tool uses `waze.apk`.
+Keep the supported originals in `waze-apks/5.29.5.0/`. Put the next release in a separate directory such as `waze-apks/candidate/`. Each directory must contain `waze.apk` or `base.apk` and a matching `split_config.arm64_v8a.apk`. If both base names exist, the tool uses `waze.apk`.
 
 ```sh
 python moto2/tests/migration.py --candidate waze-apks/candidate
 ```
 
-Use `--reference other/directory` to select another reference. The analyzer decodes both base APKs in temporary directories and checks the 11 reference files against the input hashes in `edits.json`. Run the comparison with the old release's source and patch catalog. Save the report before migrating either.
+Use `--reference other/directory` to select another reference. The analyzer decodes both base APKs in temporary directories and checks the 12 reference files against the input hashes in `edits.json`. Run the comparison with the old release's source and patch catalog. Save the report before migrating either.
 
 To save the report in a local directory ignored by Git, run
 
@@ -48,7 +48,7 @@ The score measures structural similarity. It does not estimate the probability o
 
 ## 3. Validate the port
 
-1. Review flagged sites and update the affected patches and reflection contracts. Check DEX destinations and native contracts before updating build hashes.
+1. Review flagged sites and update the affected patches and reflection contracts. Check DEX destinations and native contracts before updating [APK hashes](../moto2/apks.sha256), the native input and output digests, and `VERSION` and `DEX` in `moto2/tests/compatibility.py`. Update the integration in place and retain prior implementations in Git.
 2. Run the [compatibility checks](features.md#automated-compatibility-checks) with the new APKs and the adapted configuration.
 3. Decode another clean copy of the base APK in a private working directory. The first command below **modifies that copy**. The second reads the patched files.
 
@@ -57,13 +57,13 @@ python moto2/patch-waze.py moto2/build/candidate-work
 python moto2/tests/migration.py --post-patch moto2/build/candidate-work
 ```
 
-Post-patch mode checks the 11 edited files against their output hashes and the 13 added classes against their expected sources. It also checks smali references and reflection contracts. Validation runs before DEX assembly and does not execute Java, JNI, BLE or Waze navigation.
+Post-patch mode checks the 12 edited files against their output hashes and the 13 added classes against their expected sources. It also checks smali references and reflection contracts. Validation runs before DEX assembly and does not execute Java, JNI, BLE or Waze navigation.
 
 4. Run the local suites and the build documented in [moto2/README.md](../moto2/README.md).
 
 ```sh
-python -m unittest discover -s moto2/tests -v
-python moto2/run-unit-tests.py
+python moto2/build.py
+python moto2/run_tests.py
 ```
 
 5. Validate flagged IDs on the phone and Moto II. Record the version and evidence for each outstanding scenario. Keep the original key outside the build directory. If signatures differ, stop the installation and locate the key used for the installed version.

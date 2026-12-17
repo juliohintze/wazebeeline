@@ -17,7 +17,7 @@ import com.waze.moto2.Moto2ConnectionService;
 import java.util.ArrayList;
 import java.util.Optional;
 
-/** Entry points for the Waze 5.28.5.0 patch. */
+/** Entry points for the Waze 5.29.5.0 patch. */
 public final class Moto2Waze {
     static final int PERMISSION_REQUEST = 0x4d32;
     private static final Moto2Reconnect reconnect = new Moto2Reconnect();

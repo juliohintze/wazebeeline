@@ -5,20 +5,21 @@ import json
 import os
 from pathlib import Path
 import re
-import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import traceback
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
-BASE = "5.28.5.0"
-NEW = "5.29.5.0"
-PORT = ROOT / "ports" / NEW
-CERT = "b81f5e5839ecbff5b8bddaf799041e6439b6c84bf5f7c3cc0c8a29dafa9d2b25"
+sys.path.insert(0, str(ROOT / "tests"))
+import compatibility as checks
+
+VERSION = checks.VERSION
+
 
 
 def inventory():
@@ -62,10 +63,8 @@ def python_tests(add):
         add("python", test.id(), [], "failed", "unexpected success")
 
 
-def java_tests(add, sources, extra):
-    cmd = [sys.executable, ROOT / "run-unit-tests.py", "--events", "--sources", sources]
-    if extra:
-        cmd.extend(["--extra", extra])
+def java_tests(add):
+    cmd = [sys.executable, ROOT / "run-unit-tests.py", "--events"]
     run = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
     events = [line.split("\t") for line in run.stdout.splitlines() if line.startswith("JVM\t")]
     for _, status, name in events:
@@ -76,49 +75,26 @@ def java_tests(add, sources, extra):
         add("jvm", "JUnit", [], "skipped" if missing else "failed", reason)
 
 
-def structural_rows(rows, add):
-    if not rows:
-        raise ValueError("Nenhum contrato verificado")
-    for row in rows:
-        add("structure", row["check"], row["ids"], "failed" if row["errors"] else "passed",
-            "\n".join(row["errors"]))
+def suites(add, decoded):
+    apktool = os.getenv("APKTOOL_JAR", BUILD / "local-tools/apktool_3.0.3.jar")
 
+    def report(label, ids, errors):
+        add("structure", label, ids.split(), "failed" if errors else "passed", "\n".join(errors))
 
-def suites(version, add):
-    ref = BUILD / "compat-original"
-    candidate = BUILD / ("original-" + NEW)
-    if version == BASE:
-        java_tests(add, ROOT, None)
-        cmd = [sys.executable, ROOT / "tests/compatibility.py", "--json"]
-        if ref.is_dir():
-            cmd.extend(["--decoded", ref])
-        run = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
-        if not run.stdout:
-            raise RuntimeError(run.stderr)
-        structural_rows(json.loads(run.stdout), add)
-    else:
-        for folder in (ref, candidate):
-            if not folder.is_dir():
-                for suite in ("structure", "jvm", "integration"):
-                    add(suite, "prepare", [], "skipped", f"Falta {folder}")
-                return
-        port = runpy.run_path(str(PORT / "prepare.py"))
-        with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
-            stage = Path(tmp)
-            status = port["review"](ref, candidate, stage)
-            structural_rows(json.loads((stage / "review.json").read_text(encoding="utf8")), add)
-            if not status:
-                java_tests(add, stage, PORT / "WaypointRequestTest.java")
-                port["verify"](stage, candidate, run_tests=False)
-                add("integration", "patch + AssembleSmali", ["APK-01"])
-            else:
-                add("jvm", "prepare", [], "skipped", "Contratos incompatíveis")
-
-
-def check_signers(output):
-    digests = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\S+)", output, re.M)
-    if digests != [CERT]:
-        raise ValueError("Certificado incompatível ou ausente")
+    base = checks.check_packages(checks.APKS, report)
+    with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
+        stage = Path(tmp)
+        if not decoded.is_dir():
+            try:
+                decoded = checks.decode(base, apktool, stage)
+            except (OSError, subprocess.CalledProcessError):
+                python_tests(add)
+                raise
+        with patch.dict(os.environ, MOTO2_DECODED=str(decoded)):
+            python_tests(add)
+        checks.check_smali(decoded, report)
+        checks.assemble_subset(decoded, stage, apktool)
+        add("integration", "patch + AssembleSmali", ["APK-01"])
 
 
 def package_code(line, name, version, base_code):
@@ -136,8 +112,7 @@ def package_code(line, name, version, base_code):
 
 def signed_apks(version, folder, add):
     if not folder:
-        options = ([ROOT / "test-apks"] if version == BASE else
-                   list(BUILD.glob(f"port-{NEW}-*/signed")))
+        options = list(BUILD.glob(f"waze-{version}-*/signed"))
         folder = max(options, key=lambda p: p.stat().st_mtime if p.exists() else 0, default=None)
     ids = ["APK-01", "APK-02"]
     if not folder or not folder.is_dir() or not os.getenv("ANDROID_HOME"):
@@ -152,8 +127,7 @@ def signed_apks(version, folder, add):
     if not (tools / "lib/apksigner.jar").is_file():
         add("integration", "APKs", ids, "skipped", "Falta apksigner.jar")
         return
-    names = ["base.apk", "split_config.arm64_v8a.apk", "split_config.en.apk",
-             "split_config.pt.apk", "split_config.xxhdpi.apk"]
+    names = ["base.apk", *sorted(set(checks.HASHES) - {"base.apk"})]
     code = None
     for name in names:
         apk = folder / name
@@ -166,14 +140,15 @@ def signed_apks(version, folder, add):
                                  "verify", "--print-certs", apk], capture_output=True, text=True)
         if result.returncode:
             raise ValueError(f"{apk}: {result.stdout} {result.stderr}")
-        check_signers(result.stdout)
+        checks.check_signers(result.stdout)
     add("integration", str(folder.resolve()), ids)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("version", choices=[BASE, NEW])
+    parser.add_argument("version", nargs="?", default=VERSION, choices=[VERSION])
     parser.add_argument("--signed", type=Path)
+    parser.add_argument("--decoded", type=Path, default=BUILD / ("original-" + VERSION))
     args = parser.parse_args()
     ids = inventory()
     BUILD.mkdir(exist_ok=True)
@@ -182,8 +157,8 @@ def main():
     def add(suite, name, linked, status="passed", detail=""):
         rows.append(dict(suite=suite, name=name, ids=linked, status=status, detail=detail))
 
-    for name, action in [("python", lambda: python_tests(add)),
-                         ("compatibility", lambda: suites(args.version, add)),
+    for name, action in [("jvm", lambda: java_tests(add)),
+                         ("compatibility", lambda: suites(add, args.decoded)),
                          ("integration", lambda: signed_apks(args.version, args.signed, add))]:
         try:
             action()

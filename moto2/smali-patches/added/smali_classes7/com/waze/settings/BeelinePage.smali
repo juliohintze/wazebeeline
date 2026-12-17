@@ -5,10 +5,10 @@
 .field private final defaultRows:Ljava/util/List;
 .field private final devicePage:Lcom/waze/settings/BeelineDevicePage;
 
-.method public constructor <init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bj;Ljava/util/List;)V
+.method public constructor <init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bi;Ljava/util/List;)V
     .locals 1
 
-    invoke-direct/range {p0 .. p6}, Lcom/waze/settings/tree/d/o;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bj;Ljava/util/List;)V
+    invoke-direct/range {p0 .. p6}, Lcom/waze/settings/tree/d/o;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bi;Ljava/util/List;)V
     iput-object p6, p0, Lcom/waze/settings/BeelinePage;->defaultRows:Ljava/util/List;
     new-instance v0, Lcom/waze/settings/BeelineDevicePage;
     invoke-direct {v0}, Lcom/waze/settings/BeelineDevicePage;-><init>()V
@@ -16,7 +16,7 @@
     return-void
 .end method
 
-.method public h(Lcom/waze/settings/cx;)V
+.method public h(Lcom/waze/settings/cv;)V
     .locals 0
     invoke-static {p0}, LMoto2Waze;->observeBeeline(Ljava/lang/Runnable;)V
     return-void
@@ -33,7 +33,7 @@
     goto :replace
 
     :disconnected
-    invoke-static {}, Lcom/waze/ls;->a()Landroid/content/Context;
+    invoke-static {}, Lcom/waze/lo;->a()Landroid/content/Context;
     move-result-object v0
     invoke-static {v0}, LMoto2Waze;->disconnectedPairedDevice(Landroid/content/Context;)Landroid/bluetooth/BluetoothDevice;
     move-result-object v0

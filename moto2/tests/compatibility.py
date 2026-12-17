@@ -8,42 +8,49 @@ import re
 import runpy
 import subprocess
 import struct
+import shutil
 import sys
 import tempfile
 from functools import lru_cache
 from zipfile import ZipFile, BadZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = "5.29.5.0"
+APKS = ROOT.parent / "waze-apks" / VERSION
+HASHES = {name: digest for digest, name in
+          (line.split() for line in (ROOT / "apks.sha256").read_text().splitlines())}
+DEX = (4, 5, 6, 7)
 PATCHES = ROOT / "smali-patches"
 PATCH = runpy.run_path(str(ROOT / "patch-waze.py"))
 MANIFEST = runpy.run_path(str(ROOT / "tools/patch-manifest.py"))["add_connection_service"]
 
 # Keys are file stems. Keep the inventory IDs independent of obfuscated names.
 IMPACT = {
-    "LocationSensorListener": "GPS-01 GPS-02 VIA-01 VIA-02 MAP-01 MAP-04",
-    "LocationSensorListenerBase": "NAV-07",
+    "bp": "GPS-01 GPS-02 VIA-01 VIA-02 MAP-01 MAP-04",
+    "LocationSensorNativeManagerBase": "NAV-07",
     "MainActivity": "CON-01 CON-04 CON-05 CON-06 ALT-02 TPM-05 DBG-01 DBG-03 DBG-04",
-    "co": "NAV-02 NAV-03 ALT-01",
-    "NavigationInfoNativeManager": "NAV-03 NAV-04 NAV-05 NAV-06 GPS-02 MAP-02 MAP-03 ALT-02 DST-07",
-    "NavigationInfoNativeManagerBase": "NAV-01 NAV-08 VIA-01 VIA-02 DST-07",
-    "RtAlertsNativeManagerBase": "ALT-02 ALT-03",
-    "cv": "UI-01 TPM-01 TPM-03",
-    "gh": "UI-01 UI-03 CON-01 CON-03 TPM-01",
+    "ch": "NAV-02 NAV-03 ALT-01",
+    "NavigationSessionEtaNativeManager": "NAV-03 NAV-04 NAV-05 NAV-06 GPS-02 MAP-02 MAP-03 ALT-02 DST-07",
+    "ActiveNavigationRouteNativeManager": "NAV-03 NAV-04 NAV-05 NAV-06 GPS-02 MAP-02 MAP-03 ALT-02 DST-07",
+    "NavigationSessionEtaNativeManagerBase": "NAV-01 NAV-08 VIA-01 VIA-02 DST-07",
+    "RtAlertsPopupNativeManager": "ALT-02 ALT-03",
+    "ct": "UI-01 TPM-01 TPM-03",
+    "gf": "UI-01 UI-03 CON-01 CON-03 TPM-01",
     "NativeManagerBase": "CON-06 GPS-01",
     "WazeAppService": "CON-06 GPS-01",
     "Moto2RoadProbeBridge": "MAP-05 MAP-06",
     "Moto2RemoveWaypoint": "DST-06 DST-07",
-    "Moto2StopNavigation": "NAV-08",
     "Moto2RouteMarkers": "NAV-02 NAV-03 NAV-05 MAP-03 ALT-01 ALT-02 ALT-03",
+    "Moto2StopNavigation": "NAV-08",
     "Moto2RadarQuery": "ALT-02 ALT-03 ALT-04 ALT-05",
-    "TpmsContent": "UI-01 TPM-01 TPM-03 TPM-04",
-    "TpmsPage": "UI-01 TPM-01 TPM-03",
     "BeelineDevicePage": "UI-01 CON-03",
     "BeelineDeviceRow": "UI-01 CON-03",
     "BeelineDevices": "UI-01 CON-03",
     "BeelinePage": "UI-01 UI-03 CON-01 CON-03",
     "BeelinePairedDevice": "UI-01 CON-03",
     "BeelineSetting": "UI-01 UI-03 CON-01 TPM-01",
+    "TpmsContent": "UI-01 TPM-01 TPM-03 TPM-04",
+    "TpmsPage": "UI-01 TPM-01 TPM-03"
 }
 
 # Java reflection has no invoke-* instruction to extract. '+' denotes static.
@@ -57,42 +64,43 @@ com/waze/jni/protos/Position$IntPosition getLatitude()I getLongitude()I
 com/waze/settings/SettingsNativeManager getLanguagesLocaleNTV()Ljava/lang/String;
 """),
     "Moto2StopSearch / serviços": ("UI-02 DST-01 DST-02 DST-04 DST-05 DST-06 DBG-04", """
-kotlinx/coroutines/db +u(Ljava/lang/Class;)Ljava/lang/Object;
+d/c/a/d +e(Ljava/lang/Class;)Ljava/lang/Object;
 """),
     "Moto2StopSearch / callbacks": ("DST-01 DST-02 DST-04 DST-05 DST-06 DBG-04", """
-g/d/e getContext()Lg/d/j; resumeWith(Ljava/lang/Object;)V
+g/d/e getContext()Lg/d/k; resumeWith(Ljava/lang/Object;)V
 g/d/a/a +a:Lg/d/a/a;
-g/d/k +a:Lg/d/k;
+g/d/l +a:Lg/d/l;
 g/h/a/l invoke(Ljava/lang/Object;)Ljava/lang/Object;
 g/ab +a:Lg/ab;
 """),
     "Moto2StopSearch / busca": ("DST-04 DST-05", """
-com/waze/search/be g(Lcom/waze/ab/a/f/e;Ljava/util/Set;Lcom/waze/cn/d;Lg/d/e;)Ljava/lang/Object;
-com/waze/ab/a/f/e
-com/waze/az/c/d <init>(Ljava/lang/String;)V
-com/waze/cn/d +MOBILE:Lcom/waze/cn/d;
-d/a/h/ad +d(Ljava/lang/Object;)V
-com/waze/search/bd a()Lcom/waze/az/c/l;
-com/waze/az/c/l d()Ljava/util/List;
-com/waze/az/d/n C()Ljava/lang/String; i()Lcom/waze/shared_infra/h/b;
+com/waze/search/bd h(Lcom/waze/ba/d/x;Ljava/util/Set;Lcom/waze/co/d;Lg/d/e;)Ljava/lang/Object;
+com/waze/ba/d/x
+com/waze/ba/c/e <init>(Ljava/lang/String;)V
+com/waze/co/d +MOBILE:Lcom/waze/co/d;
+d/b/c +b(Ljava/lang/Object;)V
+com/waze/search/bc n()Lcom/waze/ba/c/l;
+com/waze/ba/c/l d()Ljava/util/List;
+com/waze/ba/d/n D()Ljava/lang/String; i()Lcom/waze/shared_infra/h/b;
 com/waze/shared_infra/h/b a()D b()D
-com/waze/az/d/s +i(Lcom/waze/az/d/n;)Lcom/waze/place/data/r;
+com/waze/ba/d/x +p(Lcom/waze/ba/d/n;)Lcom/waze/place/data/q;
 """),
     "Moto2StopSearch / favoritos": ("DST-01 DST-02 DST-04 DBG-04", """
-com/waze/favorites/j a(Lg/h/a/l;)V
+com/waze/favorites/k a(Lg/h/a/l;)V
 com/waze/jni/protos/favorites/Favorites getFavoritesList()Ljava/util/List;
 com/waze/jni/protos/favorites/Favorite
-com/waze/z/b <init>(Lcom/waze/jni/protos/favorites/Favorite;)V h()Lcom/waze/place/data/AddressItem; i()Ljava/lang/String;
+com/waze/favorites/d <init>(Lcom/waze/jni/protos/favorites/Favorite;)V d()Lcom/waze/place/data/AddressItem; e()Ljava/lang/String;
 """),
     "Moto2StopSearch / parada": ("DST-05 DST-06", """
-com/waze/navigate/DriveToNativeManager isNavigatingToWaypoint(Lg/h/a/l;)V
-com/waze/navigate/ej E()Z
+com/waze/navigate/dw P()Lkotlinx/coroutines/b/cd;
+kotlinx/coroutines/b/cd d()Ljava/lang/Object;
+com/waze/navigate/dw y()Z
 """),
     "Moto2StopSearch / navegação": ("DST-02 DST-05 DST-06 DBG-04", """
 com/waze/place/data/AddressItem
-com/waze/place/data/r
-com/waze/modules/navigation/ae <init>(Lcom/waze/place/data/AddressItem;)V <init>(Lcom/waze/place/data/r;)V
-com/waze/modules/navigation/ak <init>(Lcom/waze/modules/navigation/ad;Lcom/waze/modules/navigation/ag;Lcom/waze/az/d/s;ZLcom/waze/modules/navigation/ap;Lcom/waze/modules/navigation/ao;ZLcom/waze/modules/navigation/an;Ljava/util/UUID;I)V
+com/waze/place/data/q
+com/waze/modules/navigation/ae <init>(Lcom/waze/place/data/AddressItem;)V <init>(Lcom/waze/place/data/q;)V
+com/waze/modules/navigation/ak <init>(Lcom/waze/modules/navigation/ad;Lcom/waze/modules/navigation/ag;Lcom/waze/modules/a/a/b;ZLcom/waze/modules/navigation/ap;Lcom/waze/modules/navigation/ao;ZLcom/waze/modules/navigation/an;Ljava/util/UUID;I)V
 com/waze/modules/navigation/ad +z:Lcom/waze/modules/navigation/ad;
 com/waze/modules/navigation/ag
 com/waze/modules/navigation/an
@@ -100,8 +108,8 @@ com/waze/modules/navigation/ap +a:Lcom/waze/modules/navigation/ap; +b:Lcom/waze/
 com/waze/modules/navigation/ao +b:Lcom/waze/modules/navigation/ao;
 com/waze/modules/navigation/ah +a:Lcom/waze/modules/navigation/ah;
 com/waze/modules/navigation/bn e(Lcom/waze/modules/navigation/ak;)Lcom/waze/shared_infra/coordinators/c;
-com/waze/shared_infra/coordinators/c d()Lkotlinx/coroutines/am;
-kotlinx/coroutines/am c(Lg/d/e;)Ljava/lang/Object;
+com/waze/shared_infra/coordinators/c d()Lkotlinx/coroutines/an;
+kotlinx/coroutines/an c(Lg/d/e;)Ljava/lang/Object;
 """),
 }
 
@@ -110,6 +118,15 @@ PARENT = re.compile(r"^\.(?:super|implements) L([^;]+);", re.M)
 MEMBER = re.compile(r"^\.(?:field|method) (.+)$", re.M)
 REFERENCE = re.compile(r"L([\w$/]+);->([^\s,]+)")
 EXTERNAL = ("java/", "android/", "javax/", "Moto2")
+
+
+CERT = "b81f5e5839ecbff5b8bddaf799041e6439b6c84bf5f7c3cc0c8a29dafa9d2b25"
+
+
+def check_signers(output):
+    digests = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\S+)", output, re.M)
+    if digests != [CERT]:
+        raise ValueError("Certificado incompatível ou ausente")
 
 
 def sha(stream):
@@ -136,7 +153,7 @@ def check_packages(folder, report):
 
     def check_base():
         with base.open("rb") as stream:
-            compare_hash(sha(stream), expected(ROOT / "build-test-apks.sh", "expected_hash"))
+            compare_hash(sha(stream), HASHES["base.apk"])
 
     def check_manifest():
         with ZipFile(base) as apk:
@@ -144,7 +161,7 @@ def check_packages(folder, report):
 
     def check_dex():
         with ZipFile(base) as apk:
-            for index in (5, 6, 7):
+            for index in DEX:
                 apk.getinfo(f"classes{index}.dex")
             if "classes11.dex" in apk.namelist():
                 raise ValueError("classes11.dex já ocupado pelo Waze")
@@ -156,7 +173,7 @@ def check_packages(folder, report):
     for label, ids, check in [
         (base.name, "APK-01", check_base),
         ("AndroidManifest.xml / patch-manifest.py", "APK-01 CON-05 CON-06 GPS-01", check_manifest),
-        ("DEX / package-apks.py", "APK-01", check_dex),
+        ("DEX / build.py", "APK-01", check_dex),
         ("libwaze.so / patch-waypoint-native.js", "APK-01 CON-06 DST-06 DST-07", check_arm),
     ]:
         try:
@@ -288,6 +305,28 @@ def check_smali(decoded, report, *, patched=False):
         report(title, ids, sorted(errors - {None}))
 
 
+def assemble_subset(decoded, stage, apktool):
+    """Patch a private subset and check every edited DEX before packaging."""
+    work = stage / "subset"
+    edits = json.loads((PATCHES / "edits.json").read_text(encoding="utf8"))
+    for relative in edits:
+        destination = work / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(decoded / relative, destination)
+    subprocess.run([sys.executable, ROOT / "patch-waze.py", work], check=True)
+    for relative, patch in edits.items():
+        compare_hash(PATCH["digest"]((work / relative).read_text(encoding="utf8")),
+                     patch["outputSha256"])
+    for source in (PATCHES / "added").rglob("*.smali"):
+        copy = work / source.relative_to(PATCHES / "added")
+        if copy.read_bytes() != source.read_bytes():
+            raise ValueError(f"Unexpected added class: {copy}")
+    java = Path(os.environ["JAVA_HOME"]) / "bin/java" if os.getenv("JAVA_HOME") else "java"
+    for dex in sorted(work.glob("smali_classes*")):
+        subprocess.run([java, "-cp", apktool, ROOT / "tools/AssembleSmali.java", dex,
+                        stage / (dex.name + ".dex")], check=True)
+
+
 def decode(base, apktool, tmp):
     java = str(Path(os.environ["JAVA_HOME"]) / "bin/java") if os.getenv("JAVA_HOME") else "java"
     decoded = Path(tmp) / "decoded"
@@ -299,7 +338,7 @@ def decode(base, apktool, tmp):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apks", type=Path, default=ROOT.parent / "waze-apks")
+    parser.add_argument("--apks", type=Path, default=APKS)
     parser.add_argument("--decoded", type=Path, help="Original, unpatched Apktool output for this APK")
     parser.add_argument("--apktool", default=os.getenv("APKTOOL_JAR", ROOT / "build/local-tools/apktool_3.0.3.jar"))
     parser.add_argument("--json", action="store_true")

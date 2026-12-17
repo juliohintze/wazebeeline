@@ -28,8 +28,8 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual("none", item["level"])
 
     def test_APK02_reject_unsigned_mixed_and_wrong_signers(self):
-        verify = runner["check_signers"]
-        good = "Signer #1 certificate SHA-256 digest: " + runner["CERT"]
+        verify = runner["checks"].check_signers
+        good = "Signer #1 certificate SHA-256 digest: " + runner["checks"].CERT
         verify(good)
         for output in ("", good[:-1]+"0", good+"\nSigner #2 certificate SHA-256 digest: 123"):
             with self.assertRaises(ValueError):
@@ -38,10 +38,10 @@ class CoverageTests(unittest.TestCase):
     def test_APK02_split_identity(self):
         check = runner["package_code"]
         line = "package: name='com.waze' versionCode='123' versionName='' split='config.pt'"
-        self.assertEqual("123", check(line, "split_config.pt.apk", runner["NEW"], "123"))
+        self.assertEqual("123", check(line, "split_config.pt.apk", runner["VERSION"], "123"))
         for name, code in [("split_config.en.apk","123"), ("split_config.pt.apk","124")]:
             with self.assertRaises(ValueError):
-                check(line, name, runner["NEW"], code)
+                check(line, name, runner["VERSION"], code)
 
     def test_APK01_replace_dex_preserve_resources(self):
         rewrite = runpy.run_path(str(ROOT / "tools/package-apks.py"))["rewrite_apk"]

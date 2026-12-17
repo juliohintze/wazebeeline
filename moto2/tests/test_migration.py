@@ -10,7 +10,7 @@ import compatibility as c
 import migration as m
 
 
-def source(name="co", method="a", value="0x1", line=5):
+def source(name="ch", method="a", value="0x1", line=5):
     return f""".class public Lexample/{name};
 .super Ljava/lang/Object;
 
@@ -31,8 +31,8 @@ class MigrationTests(unittest.TestCase):
         self.folder = Path(temp.name)
         self.old = self.folder / "old"
         self.new = self.folder / "new"
-        self.target = {("example/co", "a(I)V"): {"NAV-02"}}
-        self.write(self.old, "co", source())
+        self.target = {("example/ch", "a(I)V"): {"NAV-02"}}
+        self.write(self.old, "ch", source())
 
     def write(self, root, name, body, dex="smali_classes7"):
         path = root / dex / "example" / (name + ".smali")
@@ -46,21 +46,21 @@ class MigrationTests(unittest.TestCase):
         return rows
 
     def test_line_numbers_are_not_behavior(self):
-        self.write(self.new, "co", source(line=900))
+        self.write(self.new, "ch", source(line=900))
         self.assertEqual([], self.changes())
 
     def test_changed_body_with_same_signature(self):
-        self.write(self.new, "co", source(value="0x2"))
+        self.write(self.new, "ch", source(value="0x2"))
         row, = self.changes()
         self.assertEqual("alterado", row["change"])
         self.assertEqual(row["original"]["method"], row["current"]["method"])
         self.assertEqual(["NAV-02"], row["ids"])
 
     def test_changed_dex(self):
-        self.write(self.new, "co", source(), "smali_classes5")
+        self.write(self.new, "ch", source(), "smali_classes5")
         row, = self.changes()
         self.assertEqual("movido", row["change"])
-        self.assertEqual("smali_classes5/example/co.smali", row["current"]["file"])
+        self.assertEqual("smali_classes5/example/ch.smali", row["current"]["file"])
 
     def test_class_and_method_renamed_across_dex(self):
         self.write(self.new, "cq", source("cq", "z"), "smali_classes8")
@@ -89,25 +89,25 @@ class MigrationTests(unittest.TestCase):
 
     def test_missing_reference_is_not_a_pass(self):
         with self.assertRaisesRegex(ValueError, "referência"):
-            m.compare(m.Tree(self.old), m.Tree(self.new), {("example/co", "b(I)V"): {"DST-01"}})
+            m.compare(m.Tree(self.old), m.Tree(self.new), {("example/ch", "b(I)V"): {"DST-01"}})
 
     def test_inherited_method_changes(self):
-        child = ".class public Lexample/Child;\n.super Lexample/co;\n"
+        child = ".class public Lexample/Child;\n.super Lexample/ch;\n"
         for root in (self.old, self.new):
             self.write(root, "Child", child)
-        self.write(self.new, "co", source(value="0x2"))
+        self.write(self.new, "ch", source(value="0x2"))
         self.target = {("example/Child", "a(I)V"): {"DST-01"}}
         row, = self.changes()
-        self.assertEqual("Lexample/co;->a(I)V", row["original"]["method"])
+        self.assertEqual("Lexample/ch;->a(I)V", row["original"]["method"])
 
     def test_collect_sites_and_reject_wrong_base(self):
-        edits = {"smali_classes7/example/co.smali": dict(
+        edits = {"smali_classes7/example/ch.smali": dict(
             inputSha256=c.PATCH["digest"](source()), edits=[dict(start=6, replacement=[
                 "    invoke-static {}, Lexample/Helper;->save()V\n"])])}
-        targets = m.collect(m.Tree(self.old), edits, [], {"search": ("DST-01", "example/co a(I)V")})
-        self.assertEqual({"NAV-02", "NAV-03", "ALT-01", "DST-01"}, targets["example/co", "a(I)V"])
+        targets = m.collect(m.Tree(self.old), edits, [], {"search": ("DST-01", "example/ch a(I)V")})
+        self.assertEqual({"NAV-02", "NAV-03", "ALT-01", "DST-01"}, targets["example/ch", "a(I)V"])
         self.assertIn(("example/Helper", "save()V"), targets)
-        self.write(self.old, "co", source(value="0x2"))
+        self.write(self.old, "ch", source(value="0x2"))
         with self.assertRaisesRegex(ValueError, "Referência incompatível"):
             m.collect(m.Tree(self.old), edits, [], {})
 
@@ -115,9 +115,9 @@ class MigrationTests(unittest.TestCase):
         patches = self.folder / "patches"
         self.write(patches / "added", "TpmsPage", source("TpmsPage"))
         expected = source(value="0x2")
-        edits = {"smali_classes7/example/co.smali": dict(outputSha256=c.PATCH["digest"](expected), edits=[])}
+        edits = {"smali_classes7/example/ch.smali": dict(outputSha256=c.PATCH["digest"](expected), edits=[])}
         (patches / "edits.json").write_text(json.dumps(edits), encoding="utf8")
-        target = self.write(self.new, "co", expected)
+        target = self.write(self.new, "ch", expected)
         addition = self.write(self.new, "TpmsPage", source("TpmsPage"))
 
         def errors():
@@ -138,12 +138,12 @@ class MigrationTests(unittest.TestCase):
     def test_file_change_outside_method_reports_new_start_without_claiming_body_change(self):
         patches = self.folder / "patches"
         patches.mkdir()
-        edits = {"smali_classes7/example/co.smali": dict(
+        edits = {"smali_classes7/example/ch.smali": dict(
             inputSha256=c.PATCH["digest"](source()),
             outputSha256=c.PATCH["digest"](source().replace("    const/4", "\n    const/4")),
             edits=[dict(start=6, end=6, replacement=["\n"])])}
         (patches / "edits.json").write_text(json.dumps(edits), encoding="utf8")
-        self.write(self.new, "co", "\n\n" + source())
+        self.write(self.new, "ch", "\n\n" + source())
         args = Namespace(reference=self.old, candidate=self.new, post_patch=None)
         with patch.object(c, "PATCHES", patches), patch.object(c, "REFLECTION", {}):
             data = m.run(args)

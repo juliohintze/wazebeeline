@@ -27,6 +27,10 @@
       "manager": "0x2c9f760",
       "javaBoolean": "0x3f561d4"
     },
+    "exports": {
+      "reroute": "Java_com_waze_navigate_DriveToNativeManager_rerouteNTV",
+      "nearestLine": "Java_com_waze_map_MapLineResolverNativeManager_findNearestLineNTV"
+    },
     "signature": "()Z",
     "keepAlive": "isMoto2ConnectedJNI",
     "skipWaypoint": "consumeMoto2WaypointJNI"

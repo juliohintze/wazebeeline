@@ -3,14 +3,57 @@ import argparse
 import ast
 from io import BytesIO
 import json
+import re
 from pathlib import Path
 import subprocess
 import zipfile
+import sys
 
 import migration as m
+import native_analysis as native
 
 BUILD = m.c.ROOT / "build"
 REVISION = "425f1bc17d6a75bbc3284ce8b8880e60de317dcd"
+
+
+def native_replay():
+    """Freeze both inputs and read the answer key only after locating old routines."""
+    def historical(path):
+        return subprocess.check_output(["git", "show", path], cwd=m.c.ROOT.parent).decode("utf8")
+
+    source = historical(REVISION + ":moto2/tools/patch-waypoint-native.js")
+    old = native.Elf(native.library(m.c.APKS.parent / "5.28.5.0"))
+    new = native.Elf(native.library(m.c.APKS.parent / "5.29.5.0"))
+    m.c.compare_hash(old.digest, re.search(r"expectedHash = '([a-f0-9]{64})'", source)[1])
+    offsets = {key: int(value, 16) for key, value in re.findall(r"const (\w+) = (0x\w+);", source)
+               if key != "command"}
+    prefix = "Java_com_waze_navigate_DriveToNativeManager_"
+    exports = {key: prefix + key + "NTV" for key in ("resumeNavigation", "isNavigatingToWaypoint", "reroute")}
+    comparison = native.compare(old, new, offsets, exports)
+    target = json.loads(historical("9605a2b8306e65d4e6cbf47d310ce5480c0e460c:moto2/dependencies.json"))["native"]
+    m.c.compare_hash(new.digest, target["inputSha256"])
+    names = dict(resetNearWaypoint="resetNearWaypoint", skipWaypoint="skipWaypoint",
+                 backgroundTimeout="timeout", getBackgroundDelay="getDelay",
+                 prepareBackgroundTimer="prepareTimer", scheduleTimer="schedule",
+                 nativeManagerBridge="manager", callJavaBoolean="javaBoolean")
+    errors = []
+    matched = 0
+    for key, expected in names.items():
+        row = comparison["routines"][key]
+        if row["status"] == "unique" and row["candidates"][0]["offset"] == target["offsets"][expected]:
+            matched += 1
+        else:
+            errors.append(f"Unexpected native match: {key}")
+    for key in ("resumeNavigation", "isNavigatingToWaypoint"):
+        if comparison["exports"][key]["candidate"] is not None:
+            errors.append(f"Unexpected retained export: {key}")
+    if comparison["routines"]["resumeNavigation"]["candidates"]:
+        errors.append("Suggested a replacement for the removed JNI entry")
+    if comparison["exports"]["reroute"]["candidate"] != target["offsets"]["reroute"]:
+        errors.append("Wrong reroute JNI location")
+    if not comparison["cache_query_count"]:
+        errors.append("Missing tile cache query")
+    return dict(summary=dict(retained=len(names), matched=matched), errors=errors, native=comparison)
 
 
 def replay(old, new, sites=None):
@@ -141,7 +184,19 @@ def main():
     parser.add_argument("--old", type=Path, default=BUILD / "compat-original")
     parser.add_argument("--new", type=Path, default=BUILD / "original-5.29.5.0")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--native-only", action="store_true", help="Replay the original ARM64 split comparison")
     args = parser.parse_args()
+    if args.native_only:
+        try:
+            report = native_replay()
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
+            if args.json:
+                print(json.dumps(dict(error=str(error))))
+            else:
+                print(f"Incomplete ARM64 replay: {error}", file=sys.stderr)
+            return 2
+        print(json.dumps(report if args.json else {k: report[k] for k in ("summary", "errors")}, indent=2))
+        return int(bool(report["errors"]))
     old, new = m.Tree(args.old), m.Tree(args.new)
     if not old.roots or not new.roots:
         parser.error("Provide clean decoded trees with --old and --new (see docs/upgrade-waze.md)")

@@ -1,0 +1,76 @@
+"""ARM64 comparison regressions using synthetic words and the supported split."""
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import compatibility as c
+import native_analysis as native
+import migration
+
+
+def text(*blocks):
+    data = b"".join(native.WINDOW.pack(*block) for block in blocks)
+    return SimpleNamespace(start=0, end=len(data), data=data)
+
+
+class NativeTests(unittest.TestCase):
+    def setUp(self):
+        self.words = [0x90000008, 0x91000108, 0x94000001] + [0x52800000 + 32*i for i in range(13)]
+        self.ref = text(self.words)
+
+    def test_displacements_can_move_but_registers_must_match(self):
+        moved = self.words.copy()
+        moved[:3] = [0xb0000008, 0x91004108, 0x94000007]
+        report = native.locate(self.ref, text([0]*16, moved), 0)
+        self.assertEqual("unique", report["status"])
+        self.assertEqual([dict(offset="0x40", exact_words=13)], report["candidates"])
+        moved[1] += 1
+        self.assertEqual("missing", native.locate(self.ref, text(moved), 0)["status"])
+
+    def test_multiple_windows_are_ambiguous(self):
+        report = native.locate(self.ref, text(self.words, self.words), 0)
+        self.assertEqual("ambiguous", report["status"])
+        self.assertEqual(2, len(report["candidates"]))
+
+    def test_short_return_and_weak_windows(self):
+        self.words[6] = 0xd65f03c0
+        changed = self.words.copy()
+        changed[-1] ^= 1
+        report = native.locate(text(self.words), text(changed), 0)
+        self.assertEqual(7, report["window_words"])
+        weak = text([0x94000000]*16)
+        self.assertEqual("insufficient", native.locate(weak, weak, 0)["status"])
+
+    def test_invalid_elf_and_range(self):
+        header = b"\x7fELF\x02\x01\x01\0" + bytes(8) + b"\x03\0\xb7\0" + bytes(44)
+        for data in (b"", bytes(64), header):
+            with self.assertRaises(ValueError):
+                native.Elf(data)
+        for offset in (-4, 1, 4):
+            with self.assertRaises(ValueError):
+                native.locate(self.ref, self.ref, offset)
+
+    def test_native_only_requires_review_for_a_changed_digest(self):
+        args = SimpleNamespace(native_only=True, candidate=c.APKS, reference=c.APKS, post_patch=None)
+        with patch.object(native, "analyze", return_value={"errors": ["ARM64 SHA-256 changed"]}), \
+                patch.object(c, "decode") as decode:
+            report = migration.run(args)
+        self.assertEqual("native", report["mode"])
+        self.assertIn("MAP-06", report["review_ids"])
+        self.assertIn("DST-07", report["review_ids"])
+        decode.assert_not_called()
+
+    def test_invalid_library_cannot_pass_native_only(self):
+        args = SimpleNamespace(native_only=True, candidate=c.APKS, reference=c.APKS, post_patch=None)
+        with patch.object(native, "library", return_value=b"not ELF"):
+            with self.assertRaisesRegex(ValueError, "Incomplete ARM64"):
+                migration.run(args)
+
+    @unittest.skipUnless((c.APKS / c.NATIVE["split"]).is_file(), "requires original ARM64 split")
+    def test_APK01_MAP05_DST07_supported_native_contracts(self):
+        report = native.analyze(c.APKS)
+        self.assertEqual([], report["errors"])
+        self.assertEqual({"nearestLine", "reroute"}, set(report["exports"]))
+        self.assertEqual(10, len(report["routines"]))
+        for row in report["routines"].values():
+            self.assertEqual([dict(offset=row["reference"], exact_words=16)], row["candidates"])

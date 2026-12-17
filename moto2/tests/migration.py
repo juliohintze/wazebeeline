@@ -12,8 +12,10 @@ import re
 import subprocess
 import sys
 import tempfile
+from zipfile import BadZipFile
 
 import compatibility as c
+import native_analysis
 import patch_sites
 
 METHOD = re.compile(r"^\.method ([^\n]+)\n(.*?)^\.end method", re.M | re.S)
@@ -641,6 +643,20 @@ def run(args):
         rows.append(dict(check=label, ids=ids.split(), errors=errors))
 
     data = dict(checks=rows, changes=[], sites=[], methods=0, packages=False)
+    if not args.post_patch and (getattr(args, "native_only", False) or not c.Smali(args.candidate).roots):
+        ref = c.APKS if c.Smali(args.reference).roots else args.reference
+        ids = c.PACKAGES["native.arm64"]["ids"]
+        try:
+            data["native"] = native_analysis.analyze(args.candidate, ref)
+            report("ARM64 / ELF", ids, data["native"]["errors"])
+        except (BadZipFile, OSError, ValueError, KeyError) as error:
+            report("ARM64 / ELF", ids, [str(error)])
+            if getattr(args, "native_only", False):
+                raise ValueError(f"Incomplete ARM64 analysis: {error}") from error
+        if getattr(args, "native_only", False):
+            data.update(mode="native", candidate=str(args.candidate), reference=str(ref),
+                        review_ids=ids.split() if data["native"]["errors"] else [])
+            return data
     with ExitStack() as stack:
         def original(folder, role):
             if c.Smali(folder).roots:
@@ -681,7 +697,17 @@ def run(args):
 
 def display(data):
     print(f"Modo {data['mode']} | {data.get('reference', '')} -> {data['candidate']}")
-    if not data["packages"]:
+    if "native" in data:
+        native = data["native"]
+        print(f"ARM64 | SHA-256 {native['candidate_sha256']} | SQL: {native['cache_query_count']}")
+        print(f"ELF: {native['candidate_layout']}")
+        for key, symbol in native["exports"].items():
+            print(f"JNI {key}: {symbol['reference']} -> {symbol['candidate'] or 'ausente'}")
+        for key, row in native["routines"].items():
+            hits = ", ".join(item["offset"] for item in row["candidates"])
+            print(f"  {key}: {row['reference']} -> {hits or '-'} "
+                  f"({row['status']}, janela de {row.get('window_words', 0)} instruções)")
+    elif not data["packages"]:
         print("Escopo smali. APK, manifesto, DEX e biblioteca ARM64 não verificados.")
     failures = [r for r in data["checks"] if r["errors"]]
     print(f"{len(data['checks'])} grupos estruturais, {len(failures)} com falha.")
@@ -739,9 +765,12 @@ def main():
     parser.add_argument("--apktool", default=os.getenv("APKTOOL_JAR", c.ROOT / "build/local-tools/apktool_3.0.3.jar"))
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--site", help="Print one JSON review context by dependency:index")
+    parser.add_argument("--native-only", action="store_true", help="Compare only the original ARM64 splits")
     args = parser.parse_args()
     if args.site and args.post_patch:
         parser.error("--site requires --candidate")
+    if args.native_only and (args.post_patch or args.site):
+        parser.error("--native-only requires --candidate without --site")
     try:
         data = run(args)
         output = site_context(data, args.site) if args.site else data

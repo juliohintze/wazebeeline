@@ -1,0 +1,191 @@
+"""Read-only comparison of original AArch64 ELF libraries. No disassembler required."""
+from hashlib import sha256
+import struct
+from zipfile import ZipFile
+
+import compatibility as c
+
+
+def library(folder):
+    with ZipFile(folder / c.NATIVE["split"]) as apk:
+        return apk.read(c.NATIVE["library"])
+
+
+class Elf:
+    def __init__(self, data):
+        self.data = data
+        self.digest = sha256(data).hexdigest()
+        if (len(data) < 64 or data[:7] != b"\x7fELF\x02\x01\x01"
+                or struct.unpack_from("<HH", data, 16) != (3, 183)):
+            raise ValueError("Expected an ELF64 little-endian AArch64 shared library")
+        ph, sh = struct.unpack_from("<QQ", data, 32)
+        ps, pc, ss, sc, names = struct.unpack_from("<5H", data, 54)
+        if (ps != 56 or ss != 64 or ph + pc*ps > len(data) or sh + sc*ss > len(data)
+                or not 0 < names < sc):
+            raise ValueError("Invalid or missing ELF tables")
+        loads = [struct.unpack_from("<II6Q", data, ph+i*ps) for i in range(pc)]
+        loads = [p for p in loads if p[0] == 1]
+        rx = [p for p in loads if p[1] == 5]
+        if len(rx) != 1:
+            raise ValueError("Expected one read-only executable segment")
+        segment = rx[0]
+        end = segment[2] + segment[5]
+        if end > len(data) or segment[6] < segment[5]:
+            raise ValueError("Invalid executable segment")
+        following = min((p[2] for p in loads if p[2] > segment[2]), default=end)
+        self.layout = dict(rx_end=hex(end), next_load=hex(following),
+                           zero_gap=following > end and following <= len(data) and not any(data[end:following]),
+                           identity_mapping=segment[2] == segment[3], equal_sizes=segment[5] == segment[6])
+        sections = [struct.unpack_from("<II4QII2Q", data, sh+i*ss) for i in range(sc)]
+
+        def string(table, index):
+            if table[1] != 3 or index >= table[5] or table[4]+table[5] > len(data):
+                raise ValueError("Invalid ELF string table")
+            start = table[4]+index
+            stop = data.find(b"\0", start, table[4]+table[5])
+            if stop < 0:
+                raise ValueError("Unterminated ELF string")
+            return data[start:stop]
+
+        text = [s for s in sections if string(sections[names], s[0]) == b".text"]
+        if len(text) != 1 or not text[0][2] & 4:
+            raise ValueError("Missing executable .text section")
+        section = text[0]
+        self.start, self.end = section[4], section[4] + section[5]
+        if (not segment[2] <= self.start < self.end <= end or self.start % 4 or self.end % 4
+                or section[3]-self.start != segment[3]-segment[2]):
+            raise ValueError("Invalid .text mapping")
+        self.exports = {}
+        text_index = sections.index(section)
+        for s in sections:
+            if s[1] != 11:
+                continue
+            if s[9] != 24 or s[5] % 24 or s[4]+s[5] > len(data) or s[6] >= sc:
+                raise ValueError("Invalid dynamic symbol table")
+            for pos in range(s[4], s[4]+s[5], 24):
+                key, info, visibility, owner, addr, size = struct.unpack_from("<IBBHQQ", data, pos)
+                if (owner != text_index or info & 15 != 2 or info >> 4 not in (1, 2)
+                        or visibility & 3 not in (0, 3)):
+                    continue
+                name = string(sections[s[6]], key)
+                offset = addr - section[3] + self.start
+                if name.startswith(b"Java_") and self.start <= offset < self.end and offset+size <= self.end:
+                    self.exports[name.decode("ascii")] = (offset, size)
+
+
+WINDOW = struct.Struct("<16I")
+
+
+def masks(words):
+    """Ignore PC-relative displacements and page offsets, retaining opcodes and registers."""
+    pages = {}
+    for i, word in enumerate(words):
+        if word & 0x7c000000 == 0x14000000:  # B / BL
+            yield 0xfc000000
+        elif word & 0x1f000000 == 0x10000000:  # ADR / ADRP
+            if word >> 31:
+                pages[word & 31] = i
+            yield 0x9f00001f
+        elif word & 0xff000010 == 0x54000000 or word & 0x7e000000 == 0x34000000:
+            yield 0xff00001f
+        elif word & 0x7e000000 == 0x36000000:
+            yield 0xfff8001f
+        elif (i - pages.get((word >> 5) & 31, -3) <= 2 and
+              (word & 0xffc00000 == 0x91000000 or word & 0x3b000000 == 0x39000000)):
+            yield 0xffc003ff
+        else:
+            yield 0xffffffff
+
+
+def locate(reference, candidate, offset):
+    if offset % 4 or offset < reference.start or offset+WINDOW.size > reference.end:
+        raise ValueError(f"Reference offset outside .text: {offset:#x}")
+    words = WINDOW.unpack_from(reference.data, offset)
+    result = search(reference, candidate, offset, words)
+    if result["status"] == "missing" and 0xd65f03c0 in words:
+        length = words.index(0xd65f03c0) + 1
+        if 5 <= length < len(words):
+            short = search(reference, candidate, offset, words[:length])
+            if short["candidates"]:
+                return short
+    return result
+
+
+def search(reference, candidate, offset, words):
+    window = struct.Struct(f"<{len(words)}I")
+    mask = tuple(masks(words))
+    # Search the longest consecutive run of unchanged words first.
+    runs = []
+    for i, value in enumerate(mask):
+        if value == 0xffffffff:
+            if not runs or runs[-1][1] != i:
+                runs.append([i, i])
+            runs[-1][1] += 1
+    if mask.count(0xffffffff) < 3:
+        return dict(status="insufficient", candidates=[], window_words=len(words),
+                    fixed_words=mask.count(0xffffffff))
+    lo, hi = max(runs, key=lambda pair: pair[1]-pair[0])
+    seed = reference.data[offset+lo*4:offset+hi*4]
+    found = []
+    pos = candidate.start
+    while True:
+        hit = candidate.data.find(seed, pos, candidate.end)
+        if hit < 0:
+            break
+        pos = hit+1
+        start = hit-lo*4
+        if start % 4 or start < candidate.start or start+window.size > candidate.end:
+            continue
+        other = window.unpack_from(candidate.data, start)
+        if all((a ^ b) & m == 0 for a, b, m in zip(words, other, mask)):
+            found.append(dict(offset=hex(start), exact_words=sum(a == b for a, b in zip(words, other))))
+            if len(found) == 3:
+                break
+    status = "ambiguous" if len(found) > 1 else "unique" if found else "missing"
+    return dict(status=status, candidates=found, window_words=len(words), fixed_words=mask.count(0xffffffff))
+
+
+def compare(reference, candidate, offsets, exports):
+    routines = {}
+    for key, offset in offsets.items():
+        row = locate(reference, candidate, offset)
+        row["reference"] = hex(offset)
+        routines[key] = row
+    symbols = {}
+    for key, name in exports.items():
+        left, right = reference.exports.get(name), candidate.exports.get(name)
+        if not left or (key in offsets and left[0] != offsets[key]):
+            raise ValueError(f"Reference JNI contract mismatch: {name}")
+        symbols[key] = dict(name=name, reference=hex(left[0]), candidate=hex(right[0]) if right else None,
+                            reference_size=left[1], candidate_size=right[1] if right else None)
+    return dict(reference_sha256=reference.digest, candidate_sha256=candidate.digest,
+                reference_layout=reference.layout, candidate_layout=candidate.layout,
+                cache_query_count=candidate.data.count(c.CACHE_QUERY), exports=symbols, routines=routines)
+
+
+def analyze(folder, reference_folder=c.APKS):
+    reference = Elf(library(reference_folder))
+    c.compare_hash(reference.digest, c.NATIVE["inputSha256"])
+    candidate = reference if folder.resolve() == reference_folder.resolve() else Elf(library(folder))
+    offsets = {name: int(value, 16) for name, value in c.NATIVE["offsets"].items()}
+    report = compare(reference, candidate, offsets, c.NATIVE["exports"])
+    errors = []
+    if reference.digest != candidate.digest:
+        errors.append("ARM64 SHA-256 changed. Review all native contracts.")
+    if not report["cache_query_count"]:
+        errors.append("Missing map cache query")
+    for check in ("identity_mapping", "equal_sizes", "zero_gap"):
+        if not candidate.layout[check]:
+            errors.append(f"Unexpected executable segment: {check}")
+    for key, symbol in report["exports"].items():
+        if not symbol["candidate"]:
+            errors.append(f"Missing JNI export: {key}")
+        elif symbol["candidate_size"] != symbol["reference_size"]:
+            errors.append(f"JNI symbol size changed: {key}")
+    for key, row in report["routines"].items():
+        if row["status"] != "unique":
+            errors.append(f"{key}: {row['status']}")
+        elif key in report["exports"] and row["candidates"][0]["offset"] != report["exports"][key]["candidate"]:
+            errors.append(f"JNI offset disagrees with instruction match: {key}")
+    report["errors"] = errors
+    return report

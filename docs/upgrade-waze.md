@@ -35,13 +35,29 @@ If you already decoded both original base APKs with `apktool d -r --no-assets`, 
 python moto2/tests/migration.py --reference moto2/build/original --candidate moto2/build/candidate
 ```
 
-The analyzer treats a directory containing `smali*` directories as decoded output. A decoded candidate limits analysis to smali. Pass the candidate APK directory to include the four groups of checks for the APK, manifest, DEX files and ARM64 library. The library check verifies the digest and tile query. It cannot locate new native functions.
+The analyzer treats a directory containing `smali*` directories as decoded output. A decoded candidate limits analysis to smali. Pass the candidate APK directory to include the APK, manifest, DEX and ARM64 checks and the native comparison. If the reference is a decoded directory, the native comparison reads the original supported ARM64 split from the catalog's APK directory.
+
+### Compare ARM64 splits independently
+
+Run these commands from the repository root. The first needs only the original ARM64 splits in the supported and candidate directories. The second replays the historical port using the original splits in `waze-apks/5.28.5.0` and `waze-apks/5.29.5.0` and Git commits `425f1bc` and `9605a2b`.
+
+```sh
+python moto2/tests/migration.py --native-only --candidate waze-apks/candidate --json
+python moto2/tests/history_check.py --native-only --json
+```
+
+The reference library must match the supported SHA-256. Any candidate digest change requires review even if all routines match. The comparison checks the ELF64 machine and section layout, executable segment mapping, padding, named JNI exports and the tile query independently. Offsets in the report are hexadecimal **file offsets**. Inspect the available gap, segment sizes and virtual addresses before revisiting the layout assumptions in the native patch. A zero-filled gap alone does not establish usable space.
+
+For each catalog offset, the analyzer searches aligned positions in the candidate's executable `.text` section. It compares 16 instruction words, ignoring selected PC-relative displacements and immediate offsets of nearby page-based loads, stores and additions. If the full window is missing, it also tries a shorter prefix through the first return, requiring at least five words. At least three fully fixed words are required. The report retains up to three matches. `exact_words` counts identical words before masking. The window can include neighboring code. A unique match is a review lead and does not establish identical behavior, argument conventions or branch destinations.
+
+The historical replay checks eight retained locations, two removed JNI exports and the replacement reroute entry. Seven retained locations match full windows. The manager bridge uses a five-word prefix. Recheck the native queue, timer, ordinary rerouting, explicit waypoint removal and map classifications on hardware. The analyzer never writes an offset or changes a library.
 
 ## 2. Interpret the results
 
 | JSON field | Interpretation |
 |---|---|
 | `checks` | Structural checks and hashes. A new APK usually changes the hash even when many methods remain unchanged. |
+| `native` | ELF layout, JNI export offsets and sizes, tile query count, and routine candidates. Missing when only smali is provided or the ELF comparison cannot run. |
 | `sites` | Each edit in `edits.json`, its catalog `dependency`, reference context and suggested candidate boundaries. The `line` field gives the one-based method declaration line. |
 | `methods` and `changes` | Total methods compared and differences in signatures, implementations, modifiers or locations. Includes patched methods, calls from smali bridges and the reflection catalog. Each change lists all contributing group keys in `dependencies`. Field changes may also appear in `checks`. |
 | `candidates` | Up to three possible matches per method with file, line, signature and reasons for the match. |

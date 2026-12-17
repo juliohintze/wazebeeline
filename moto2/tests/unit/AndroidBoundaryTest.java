@@ -107,6 +107,53 @@ public class AndroidBoundaryTest {
         }
     }
 
+    @Test public void CON06_BLE02_reconnectDiscardsOldQueueAndCallbacks() throws Exception {
+        var g = transport();
+        g.onDescriptorWrite(link, cccd, 0);
+        g.enqueue(new byte[]{99});
+        g.onConnectionStateChange(link, 133, 0);
+        assertTrue(link.closed);
+        assertFalse(g.isReady());
+        var handler = (Handler)field(Moto2Gatt.class, "main").get(g);
+        assertEquals(0, handler.fireDelay(5000));
+        var next = new BluetoothGatt();
+        field(Moto2Gatt.class, "session").set(g, next);
+        field(Moto2Gatt.class, "writer").set(g, writer);
+        g.onDescriptorWrite(next, cccd, 0);
+        g.onConnectionStateChange(link, 0, 0);
+        g.onCharacteristicWrite(link, writer, 0);
+        assertTrue(g.isReady());
+        assertEquals(1, next.writes.size());
+        assertArrayEquals(new byte[]{1}, next.writes.get(0));
+        for (int i = 0; i < 4; i++) g.onCharacteristicWrite(next, writer, 0);
+        assertEquals(4, next.writes.size());
+        assertTrue(g.canQueueMinimap());
+        assertFalse(next.closed);
+    }
+
+    @Test public void TPM07_TPM08_acknowledgmentCancelsQueuedBeepsAndPrioritizesLedOff() throws Exception {
+        var g = transport();
+        g.onDescriptorWrite(link, cccd, 0);
+        for (int i = 0; i < 4; i++) g.onCharacteristicWrite(link, writer, 0);
+        assertTrue(g.canQueueMinimap());
+        g.pulsePressureEmergency(true);
+        assertArrayEquals(new byte[]{38,1,-1,0,0,1,0}, link.writes.get(4));
+        g.pulsePressureEmergency(false);
+        g.pulsePressureEmergency(true);
+        g.onCharacteristicWrite(link, writer, 0);
+        assertArrayEquals(new byte[]{35,1,20,5}, link.writes.get(5));
+        g.enqueue(new byte[]{99});
+        g.pulsePressureEmergency(true);
+        g.clearPressureEmergency();
+        g.onCharacteristicWrite(link, writer, 0);
+        assertArrayEquals(new byte[]{38,0,0,0,0,1,0}, link.writes.get(6));
+        g.onCharacteristicWrite(link, writer, 0);
+        assertArrayEquals(new byte[]{99}, link.writes.get(7));
+        g.onCharacteristicWrite(link, writer, 0);
+        assertEquals(8, link.writes.size());
+        assertTrue(g.canQueueMinimap());
+    }
+
     @Test public void BLE03_leapDayAndQuarterHours() {
         var time = ZonedDateTime.parse("2024-02-29T23:59:58.500+05:45");
         assertArrayEquals(new byte[]{-24,7,2,29,23,59,58,4,-128,0}, Moto2Gatt.currentTimeValue(time));

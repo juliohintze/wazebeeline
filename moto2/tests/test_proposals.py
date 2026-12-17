@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from test_upgrade import upgrade
 
@@ -29,7 +30,7 @@ class ProposalTests(unittest.TestCase):
 
     def answer(self, number, **overrides):
         entry = self.tasks[number]
-        spec = json.loads((self.root / entry["file"]).read_bytes())["response"]
+        spec = json.loads((self.index.parent / entry["file"]).read_bytes())["response"]
         answer = dict(format=spec["format"], task_id=spec["task_id"], decision="manual",
                       choice=None, reason="Need caller evidence.")
         answer.update(overrides)
@@ -80,3 +81,70 @@ class ProposalTests(unittest.TestCase):
         self.run_cli(1, path)
         (other / self.tasks[0]["file"]).write_text("{}", encoding="utf8")
         self.assertIn("Task changed", self.run_cli(2, path)["error"])
+
+    def batch(self, name, answers):
+        folder = self.root / name
+        folder.mkdir()
+        for number, fields in answers.items():
+            target = folder / self.tasks[number]["file"]
+            target.write_bytes(self.answer(number, **fields).read_bytes())
+        return folder
+
+    def retry(self, status, *args):
+        with patch.object(upgrade, "BUILD", self.root), redirect_stdout(StringIO()) as out:
+            result = upgrade.main(["retry", str(self.index), *map(str, args)])
+        self.assertEqual(status, result, out.getvalue())
+        return json.loads(out.getvalue())
+
+    def test_retry_keeps_valid_decisions_and_only_exports_pending_tasks(self):
+        original = self.index.read_bytes()
+        first = self.batch("a", {0: dict(decision="propose", choice="site-1"),
+                                 1: dict(decision="propose", choice="invented"), 2: {}})
+        summary = self.retry(1, first)
+        self.assertEqual((2, 1, 3), (summary["decisions"], summary["manual"], summary["pending"]))
+        queue = Path(summary["queue"])
+        self.assertEqual({self.tasks[i]["file"] for i in (1, 3, 4)}, {p.name for p in queue.iterdir()})
+        packet = json.loads((queue / self.tasks[1]["file"]).read_bytes())
+        self.assertEqual(2, packet["feedback"]["attempt"])
+        self.assertIn("candidate-1", packet["feedback"]["error"])
+        self.assertEqual(self.tasks[1]["task_id"], packet["response"]["task_id"])
+        second = self.batch("b", {1: dict(decision="propose", choice="candidate-1"),
+                                  3: dict(decision="propose", choice="first-1"), 4: {}})
+        final = self.retry(1, first, second)
+        self.assertTrue(final["complete"])
+        self.assertEqual((5, 2, 0), (final["decisions"], final["manual"], final["pending"]))
+        self.assertTrue(queue.is_dir())
+        self.assertNotEqual(summary["queue"], final["queue"])
+        self.assertEqual(original, self.index.read_bytes())
+
+    def test_retry_exhaustion_does_not_count_missing_answers(self):
+        first = self.batch("a", {0: {}})
+        (first / self.tasks[0]["file"]).write_bytes(b"{")
+        second = self.batch("b", {0: dict(task_id="stale")})
+        summary = self.retry(1, first, second, "--max-attempts", 2)
+        self.assertEqual(1, summary["exhausted"])
+        self.assertEqual(4, summary["pending"])
+        report = json.loads(Path(summary["report"]).read_bytes())
+        self.assertEqual(2, len(report["attempts"][self.tasks[0]["file"]]))
+        self.assertEqual([], report["attempts"][self.tasks[1]["file"]])
+        self.assertFalse(report["complete"])
+
+    def test_retry_rejects_duplicate_rounds_closed_tasks_and_unexpected_files(self):
+        first = self.batch("a", {0: {}})
+        again = self.batch("b", {0: dict(decision="propose", choice="site-1")})
+        self.retry(2, first, first)
+        self.retry(2, first, again)
+        self.retry(2, first, "--max-attempts", 0)
+        (again / "unknown.json").write_text("{}")
+        self.retry(2, again)
+
+    def test_retry_success_after_correction(self):
+        self.data.update(checks=[], sites=[], native=dict(routines={}))
+        folder = self.root / "only"
+        folder.mkdir()
+        upgrade.export_review(self.data, folder)
+        self.index = folder / "index.json"
+        self.tasks = json.loads(self.index.read_bytes())["tasks"]
+        first = self.batch("a", {0: dict(reason="")})
+        second = self.batch("b", {0: dict(decision="propose", choice="candidate-1")})
+        self.assertEqual(1, self.retry(0, first, second)["decisions"])

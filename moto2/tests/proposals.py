@@ -44,7 +44,7 @@ def parse(raw):
     return data
 
 
-def load_tasks(index_path):
+def load_tasks(index_path, packets=None):
     index = parse(index_path.read_bytes())
     if index.get("format") != FORMAT or index.get("version") != c.VERSION:
         raise ValueError("Unsupported review index or Waze version. Run analyze again.")
@@ -65,6 +65,8 @@ def load_tasks(index_path):
                 or packet["version"] != c.VERSION or packet["review_only"] is not True):
             raise ValueError(f"Inconsistent task: {name}")
         tasks[task_id] = (entry, choices(entry["kind"], packet))
+        if packets is not None:
+            packets[task_id] = packet
     return tasks
 
 
@@ -90,16 +92,20 @@ def validate_one(response, tasks):
                 choice=choice, target=options.get(choice), reason=reason)
 
 
+def read_response(path):
+    with path.open("rb") as stream:
+        raw = stream.read(65537)
+    if len(raw) > 65536:
+        raise ValueError("Response exceeds 64 KiB")
+    return parse(raw)
+
+
 def validate(index_path, responses, complete=False):
     tasks = load_tasks(index_path)
     accepted, errors, seen = {}, [], set()
     for path in responses:
         try:
-            with path.open("rb") as stream:
-                raw = stream.read(65537)
-            if len(raw) > 65536:
-                raise ValueError("Response exceeds 64 KiB")
-            response = parse(raw)
+            response = read_response(path)
             key = response.get("task_id")
             if isinstance(key, str):
                 if key in seen:
@@ -114,3 +120,59 @@ def validate(index_path, responses, complete=False):
         errors.append(dict(error="Missing valid responses", count=len(missing)))
     return dict(review_only=True, valid=not errors, complete=not missing, missing=missing,
                 decisions=list(accepted.values()), errors=errors)
+
+
+def retry(index_path, rounds, limit=3):
+    """Replay immutable answer batches. Only a submitted answer consumes an attempt."""
+    if limit < 1:
+        raise ValueError("max-attempts must be positive")
+    packets = {}
+    tasks = load_tasks(index_path, packets)
+    names = {entry["file"]: key for key, (entry, _) in tasks.items()}
+    attempts = {key: [] for key in tasks}
+    decisions, seen = {}, set()
+    for folder in rounds:
+        folder = folder.resolve(strict=True)
+        if folder in seen or folder == index_path.parent.resolve() or not folder.is_dir():
+            raise ValueError(f"Expected a distinct response directory: {folder}")
+        seen.add(folder)
+        for path in sorted(folder.glob("*.json")):
+            if path.name not in names or path.resolve().parent != folder or not path.is_file():
+                raise ValueError(f"Unexpected answer file: {path}")
+            key = names[path.name]
+            history = attempts[key]
+            if key in decisions or len(history) >= limit:
+                raise ValueError(f"Task already closed: {path}")
+            try:
+                try:
+                    response = read_response(path)
+                except (ValueError, RecursionError):
+                    raise ValueError("Return one JSON object with unique keys, at most 64 KiB")
+                if response.get("task_id") != key:
+                    raise ValueError("Use the task_id from the original response contract")
+                if set(response) != set(FIELDS):
+                    raise ValueError("Use exactly these fields: " + ", ".join(FIELDS))
+                decisions[key] = validate_one(response, tasks)
+                history.append(dict(file=str(path), status=response["decision"]))
+            except ValueError as error:
+                history.append(dict(file=str(path), status="invalid", error=str(error)[:512]))
+
+    pending, manual, exhausted = [], [], []
+    corrections = {}
+    for name, key in names.items():
+        history = attempts[key]
+        if key in decisions:
+            if decisions[key]["decision"] == "manual":
+                manual.append(name)
+        elif len(history) >= limit:
+            exhausted.append(name)
+        else:
+            pending.append(name)
+            feedback = dict(attempt=len(history)+1, limit=limit,
+                            error=history[-1]["error"] if history else "No answer received")
+            corrections[name] = {**packets[key], "feedback": feedback}
+    report = dict(review_only=True, index=str(index_path.resolve()), max_attempts=limit,
+                  complete=not pending and not exhausted, pending=pending, manual=manual,
+                  exhausted=exhausted, decisions=list(decisions.values()),
+                  attempts={name: attempts[key] for name, key in names.items()})
+    return report, corrections

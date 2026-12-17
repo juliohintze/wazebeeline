@@ -134,6 +134,21 @@ def build_and_verify():
     return result
 
 
+def retry(args):
+    report, packets = proposals.retry(args.index, args.rounds, args.max_attempts)
+    BUILD.mkdir(exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix=f"review-{c.VERSION}-", dir=BUILD))
+    queue = folder / "pending"
+    queue.mkdir()
+    for name, packet in packets.items():
+        save(queue / name, packet)
+    save(folder / "report.json", report)
+    summary = {key: len(report[key]) for key in ("pending", "manual", "exhausted", "decisions")}
+    print(json.dumps(dict(**summary, review_only=True, complete=report["complete"],
+                          report=str(folder / "report.json"), queue=str(queue))))
+    return int(not report["complete"] or bool(report["manual"]))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -152,6 +167,10 @@ def main(argv=None):
     validation.add_argument("index", type=Path)
     validation.add_argument("responses", type=Path, nargs="+")
     validation.add_argument("--complete", action="store_true", help="Require a decision for every task")
+    correction = commands.add_parser("retry", help="Replay answer folders and export outstanding tasks")
+    correction.add_argument("index", type=Path)
+    correction.add_argument("rounds", type=Path, nargs="+", help="Response directories, oldest first")
+    correction.add_argument("--max-attempts", type=int, default=3)
     args = parser.parse_args(argv)
     try:
         if args.action == "checkpoint":
@@ -165,9 +184,11 @@ def main(argv=None):
             report = proposals.validate(args.index, args.responses, args.complete)
             print(json.dumps(report, indent=2))
             return int(not report["valid"])
+        if args.action == "retry":
+            return retry(args)
         return build_and_verify()
     except (OSError, ValueError, KeyError, TypeError, RecursionError, BadZipFile, subprocess.CalledProcessError) as error:
-        if args.action == "validate" or getattr(args, "json", False):
+        if args.action in ("validate", "retry") or getattr(args, "json", False):
             print(json.dumps(dict(error=str(error))))
         else:
             print(f"Upgrade incomplete: {error}", file=sys.stderr)

@@ -55,6 +55,24 @@ Partial batches are allowed by default. With `--complete`, every indexed task mu
 
 Exit code 0 means the supplied responses satisfy the contract. Code 1 returns validation errors for correction. Code 2 means the input files or analysis could not be loaded. The JSON output is for review only. Validation cannot confirm the reasoning, resolve ambiguities or authorize edits. No response text is executed and no patch is applied.
 
+### Retry invalid or missing responses
+
+Use `retry` to prepare the next batch for a reviewer or a local model. Keep each answer in a separate JSON file with the original task filename, such as `site-001.json`. Store each round in a new directory under `moto2/build/`, separate from the analysis and its task files. Leave previous answer directories unchanged.
+
+```sh
+python moto2/tools/upgrade.py retry <analysis-directory>/index.json <round-1>
+python moto2/tools/upgrade.py retry <analysis-directory>/index.json <round-1> <round-2>
+```
+
+Pass all rounds in chronological order. Each invocation revalidates the original packets and replays the supplied answers. The command returns a JSON summary with two local paths.
+
+- `queue` contains only outstanding packets, retaining the original task IDs and allowed choices. Each packet adds `feedback` with the next attempt number, limit and validation error. Return answers for those filenames only. Using an empty first directory exports all tasks without consuming attempts.
+- `report` records attempts, accepted decisions, manual requests and exhausted tasks. A valid decision closes its task. The command rejects repeated directories, unexpected JSON filenames and answers for closed tasks.
+
+The default limit is three submitted answers per task. Override it with `--max-attempts N` and use the same limit throughout the replay. Missing files do not count. After the limit, unresolved tasks move to `exhausted` for human review. A valid `manual` decision goes directly to `manual`. Neither appears in the next queue.
+
+Exit code 0 means every task has a structurally valid proposal. Code 1 means pending work or human review remains. Check the queue count before requesting more answers. Code 2 indicates an invalid input or failed replay. The `complete` flag counts valid manual responses, so it can be true with exit code 1. The command never invokes a model, applies a decision or modifies the original packets.
+
 ## Maintain the dependency catalog
 
 Edit [dependencies.json](../moto2/dependencies.json) in place for the single supported release. Keep group keys stable when Waze renames a class. Each group has space-separated inventory `ids` and a `review` hint for locating or validating the dependency. Record field evidence and assumptions in the [dependency map](features.md#dependency-map).

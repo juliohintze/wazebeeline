@@ -105,19 +105,7 @@ class Tree:
         if owner in seen or owner.startswith(c.EXTERNAL):
             return None
         seen.add(owner)
-        if owner not in self.classes:
-            self.classes[owner] = ({}, [])
-            for dex in self.roots:
-                file = dex / (owner + ".smali")
-                if not file.is_file():
-                    continue
-                text = file.read_text(encoding="utf8")
-                declared = c.CLASS.search(text)
-                if declared and declared[1] == owner:
-                    table = {m.signature: m for m in methods(file.relative_to(self.root).as_posix(), text)}
-                    self.classes[owner] = table, c.PARENT.findall(text)
-                    break
-        table, parents = self.classes[owner]
+        table, parents = self.load(owner)
         if signature in table or signature.startswith("<"):
             return table.get(signature)
         for parent in parents:
@@ -134,6 +122,21 @@ class Tree:
                 for method in methods(file.relative_to(self.root).as_posix(), text):
                     if method.owner.rpartition("/")[0] == package and method.kind() in kinds:
                         yield method
+
+    def load(self, owner):
+        if owner not in self.classes:
+            self.classes[owner] = ({}, [])
+            for dex in self.roots:
+                file = dex / (owner + ".smali")
+                if not file.is_file():
+                    continue
+                text = file.read_text(encoding="utf8")
+                declared = c.CLASS.search(text)
+                if declared and declared[1] == owner:
+                    table = {m.signature: m for m in methods(file.relative_to(self.root).as_posix(), text)}
+                    self.classes[owner] = table, c.PARENT.findall(text)
+                    break
+        return self.classes[owner]
 
 
 def collect(reference, edits, additions, reflection, sites_out=None, origins=None, *, impact=None, keys=None):
@@ -200,6 +203,12 @@ def ambiguous(matches):
 
 def offer(row, method, score, evidence):
     matches = row["candidates"]
+    for hit in matches:
+        if hit["method"] == method.location()["method"]:
+            if hit["score"] >= score:
+                return
+            matches.remove(hit)
+            break
     matches.append(dict(**method.location(), score=score, evidence=evidence))
     matches.sort(key=lambda x: (-x["score"], x["method"]))
     del matches[3:]
@@ -293,6 +302,206 @@ def search_other_packages(reference, candidate, unresolved):
                 offer(row, method, score, evidence)
 
 
+def descriptor(signature):
+    return signature[signature.index("("):]
+
+
+def forwarded(method, desc):
+    return any(line.startswith("invoke-") and line.endswith(desc) for line in instructions(method))
+
+
+def unpacked_arguments(method, desc):
+    """Track getter results defined before branching, rejecting visible overwrites."""
+    if not re.fullmatch(r"\(L[\w$/]+;\)V", descriptor(method.signature)):
+        return []
+    owner = descriptor(method.signature)[1:-2]
+    ops = instructions(method)
+    values = {}
+    prefix = "invoke-virtual {p1}, " + owner + "->"
+    collecting = True
+    for i, line in enumerate(ops):
+        if line.startswith(("goto", "return", "throw", "packed-switch", "sparse-switch")):
+            break
+        if line.startswith(("if-", ":")):
+            collecting = False
+        if line.startswith("invoke-interface {") and line.endswith(desc):
+            regs = line.split("{")[1].split("}")[0].split(", ")[1:]
+            if len(regs) >= 2 and all(reg in values for reg in regs):
+                types = "".join(values[reg].split("()")[1] for reg in regs)
+                if desc == f"({types})V":
+                    return [f"{reg} ← {values[reg]}" for reg in regs]
+        write = re.match(r"([\w/-]+) ([vp]\d+)(?:,|$)", line)
+        if not write or write[1].startswith(("if-", "iput", "sput", "aput", "check-cast")):
+            continue
+        reg = write[2]
+        values.pop(reg, None)
+        if reg == "p1":
+            collecting = False
+        if collecting and write[1].startswith("move-result") and i:
+            if ops[i-1].startswith(prefix) and "()" in ops[i-1]:
+                values[reg] = ops[i-1][len(prefix):]
+    return []
+
+
+def abstract_match(reference, candidate, old, new):
+    if old.flags != new.flags or old.kind() != new.kind():
+        return
+
+    def contract(method):
+        return TYPE.sub(lambda t: t[0] if t[0].startswith(("Ljava/", "Landroid/")) else "L;",
+                        descriptor(method.signature))
+
+    if contract(old) != contract(new):
+        return
+    left = Counter(m.kind() for m in reference.load(old.owner)[0].values())
+    right = Counter(m.kind() for m in candidate.load(new.owner)[0].values())
+    common = sum((left & right).values())
+    total = sum(left.values()) + sum(right.values())
+    if common >= 4 and 2 * common / total >= 0.85:
+        return 88, ["contrato abstrato " + contract(old), f"{common} assinaturas de classe compatíveis"]
+
+
+def structural_match(old, new):
+    """Additional local evidence for rewritten callbacks with little opcode overlap."""
+    before, after = descriptor(old.signature), descriptor(new.signature)
+    if old.owner == new.owner and old.flags == new.flags and old.kind() == new.kind():
+        name = old.signature.split("(")[0]
+        if (len(name) > 3 and new.signature.startswith(name + "(")
+                and "abstract" in old.flags and before.split(")")[0] == after.split(")")[0]):
+            return 86, ["mesma classe e método abstrato", "mesmos argumentos"]
+        if before == after and before.endswith(")L" + old.owner + ";") and "static" in old.flags:
+            def local_ops(method):
+                pattern = re.compile(r"(L" + re.escape(method.owner) + r";->)[\w$]+(?=[:(])")
+                return tuple(pattern.sub(r"\1*", line) for line in instructions(method))
+
+            ops = local_ops(old)
+            if len(ops) >= 5 and ops == local_ops(new):
+                return 94, ["mesma classe e assinatura de tipos", "mesmo fluxo com membros renomeados"]
+        if (name == new.signature.split("(")[0] and not name.startswith("<")
+                and before != after and len(instructions(old)) >= 4
+                and similarity(features(old), features(new))[0] >= 85):
+            return 98, ["mesma classe e nome", "instruções semelhantes com tipos alterados"]
+    if not before.endswith(")V") or old.signature.startswith("<"):
+        return
+    if "static" in old.flags and "static" not in new.flags:
+        receiver = "(L" + old.owner + ";"
+        if (before.startswith(receiver) and "(" + before[len(receiver):] == after
+                and TYPE.search(after) and forwarded(old, after) and forwarded(new, after)):
+            return 85, ["receptor estático convertido em instância", "repasse de " + after]
+        return
+    if "static" in old.flags or "static" in new.flags:
+        return
+    if before != after:
+        if any(line.startswith("invoke-interface ") and line.endswith(before) for line in instructions(old)):
+            args = unpacked_arguments(new, before)
+            if args:
+                return 87, ["argumentos extraídos de um objeto", "callback " + before, *args]
+        return
+    if old.signature == new.signature and "JNI(" in old.signature and old.flags == new.flags:
+        return 92, ["assinatura JNI preservada", "mesmos modificadores"]
+    types = {t[1:-1] for t in TYPE.findall(before) if not t.startswith(("Ljava/", "Landroid/"))}
+    if not types:
+        return
+    def reads(method):
+        return [(owner, member) for owner, member in c.REFERENCE.findall(method.body)
+                if owner in types and "(" in member]
+
+    calls = reads(old)
+    if len(set(calls)) >= 2 and calls == reads(new):
+        return 95, ["mesmo parâmetro " + before, f"mesma sequência de {len(calls)} chamadas no tipo"]
+    def transfers(method):
+        return {descriptor(member) for _, member in c.REFERENCE.findall(method.body)
+                if "(" in member and any("L" + t + ";" in member.split(")")[0] for t in types)}
+
+    shared = transfers(old) & transfers(new)
+    if shared and any(len(t.rsplit("/", 1)[-1]) > 3 for t in types):
+        return 85, ["mesmo parâmetro " + before, "repasse de " + min(shared)]
+
+    def call_sites(method):
+        return [(line.split("}")[0], descriptor(line)) for line in instructions(method)
+                if line.startswith("invoke-") and "(" in line]
+
+    sites = call_sites(old)
+    if len(sites) >= 3 and sites == call_sites(new):
+        constants = {line for line in instructions(old) if line.startswith("const/")}
+        same = constants.intersection(instructions(new))
+        if same:
+            return 82, ["mesmos registradores e descritores nas chamadas", min(same)]
+
+
+def type_links(changes):
+    """Only align object positions when the entire descriptor shape agrees."""
+    links = defaultdict(set)
+    for row in changes:
+        hits = row["candidates"]
+        if row["change"] != "ausente" or not hits or ambiguous(hits):
+            continue
+        owner, old = row["original"]["method"].split(";->")
+        target, new = hits[0]["method"].split(";->")
+        links[owner[1:]].add(target[1:])
+        if shape(old) == shape(new):
+            for left, right in zip(TYPE.findall(descriptor(old)), TYPE.findall(descriptor(new))):
+                links[left[1:-1]].add(right[1:-1])
+    return {key: next(iter(values)) for key, values in links.items() if len(values) == 1}
+
+
+def refine_types(candidate, requests, changes):
+    # One further hop allows a getter's return type to identify another getter's owner.
+    for _ in range(2):
+        links = type_links(changes)
+        for old, _, row in requests:
+            if row["change"] != "ausente" or (row["candidates"] and not ambiguous(row["candidates"])):
+                continue
+            field = returned_field(old)
+            if not field and "abstract" not in old.flags:
+                continue
+            owner = links.get(old.owner)
+            result = descriptor(old.signature).split(")")[1]
+            mapped = links.get(result[1:-1]) if result.startswith("L") else None
+            if owner:
+                options = candidate.load(owner)[0].values()
+            elif field and mapped and "L" + mapped + ";" != result:
+                options = candidate.candidates(old.owner.rpartition("/")[0], {old.kind()})
+            else:
+                continue
+            for new in options:
+                if new.kind() != old.kind() or old.flags != new.flags:
+                    continue
+                if mapped and not new.signature.endswith(")L" + mapped + ";"):
+                    continue
+                if field:
+                    other = returned_field(new)
+                    if not other or field.split(":")[0] != other.split(":")[0]:
+                        continue
+                    evidence = ["campo retornado " + other]
+                elif descriptor(old.signature) == descriptor(new.signature):
+                    evidence = ["mesmo contrato abstrato " + descriptor(old.signature)]
+                else:
+                    continue
+                evidence.append("classe inferida " + owner if owner else "retorno inferido " + mapped)
+                offer(row, new, 95, evidence)
+
+
+def trace_classes(changes):
+    """Report tentative owner splits and merges only for distinct, clear method pairs."""
+    outgoing, incoming = defaultdict(set), defaultdict(set)
+    links = []
+    for row in changes:
+        hits = row["candidates"]
+        if row["change"] != "ausente" or not hits or ambiguous(hits):
+            continue
+        source = row["original"]["method"].split(";->")[0][1:]
+        target = hits[0]["method"].split(";->")[0][1:]
+        outgoing[source].add(target)
+        incoming[target].add(source)
+        links.append((row, source, target))
+    for row, source, target in links:
+        if len(outgoing[source]) > 1:
+            row["possible_split"] = sorted(outgoing[source])
+        if len(incoming[target]) > 1:
+            row["possible_merge"] = sorted(incoming[target])
+
+
 def compare(reference, candidate, targets, origins=None):
     changed = []
     pending = defaultdict(list)
@@ -316,7 +525,8 @@ def compare(reference, candidate, targets, origins=None):
             row["current"] = new.location()
         changed.append(row)
         fingerprint = features(old)
-        if not fingerprint[1] and not fingerprint[2] and sum(fingerprint[0].values()) < 4:
+        if ("abstract" not in old.flags and not fingerprint[1] and not fingerprint[2]
+                and sum(fingerprint[0].values()) < 4):
             row["review"] = "Pouca evidência para sugerir substituto"
             continue
         pending[old.owner.rpartition("/")[0]].append((old, fingerprint, row))
@@ -325,18 +535,32 @@ def compare(reference, candidate, targets, origins=None):
         by_kind = defaultdict(list)
         for old, fingerprint, row in requests:
             by_kind[old.kind()].append((old, fingerprint, row))
+            if row["change"] != "ausente":
+                continue
+            desc = descriptor(old.signature)
+            receiver = "(L" + old.owner + ";"
+            if "static" in old.flags and desc.startswith(receiver):
+                by_kind[False, "", shape("(" + desc[len(receiver):])].append((old, fingerprint, row))
+            elif ("static" not in old.flags and desc.endswith(")V") and shape(desc) != "(L;)V"
+                  and forwarded(old, desc) and not old.signature.startswith("<")):
+                by_kind[False, "", "(L;)V"].append((old, fingerprint, row))
         for method in candidate.candidates(package, by_kind):
             fp = features(method)
             for old, fingerprint, row in by_kind[method.kind()]:
                 if (method.owner, method.signature) == (old.owner, old.signature):
                     continue
-                score, evidence = similarity(fingerprint, fp)
-                if score < 70 or len(evidence) < 2:
-                    continue
-                offer(row, method, score, evidence)
+                score, evidence = similarity(fingerprint, fp) if old.kind() == method.kind() else (0, [])
+                extra = structural_match(old, method) if row["change"] == "ausente" else None
+                if not extra and "abstract" in old.flags and row["change"] == "ausente":
+                    extra = abstract_match(reference, candidate, old, method)
+                if extra and (extra[0] > score or len(evidence) < 2):
+                    offer(row, method, *extra)
+                elif score >= 70 and len(evidence) >= 2:
+                    offer(row, method, score, evidence)
     search_other_packages(reference, candidate, [
         request for requests in pending.values() for request in requests
         if request[2]["change"] == "ausente" and not request[2]["candidates"]])
+    refine_types(candidate, [item for group in pending.values() for item in group], changed)
     for requests in pending.values():
         for _, _, row in requests:
             matches = row["candidates"]
@@ -346,6 +570,7 @@ def compare(reference, candidate, targets, origins=None):
                 row["review"] = "Ambíguo, comparar os candidatos manualmente"
             else:
                 row["review"] = "Confirmar chamadas, parâmetros e efeito antes de adaptar"
+    trace_classes(changed)
     return checked, changed
 
 
@@ -436,6 +661,10 @@ def display(data):
             group = "smali" if key in c.CATALOG["smali"] else "reflection"
             print(f"  {key}: {c.CATALOG[group][key]['review']}")
         print(f"  Original {old['file']}:{old['line']}")
+        if "possible_split" in row:
+            print("  Possível divisão: " + ", ".join(row["possible_split"]))
+        if "possible_merge" in row:
+            print("  Possível unificação: " + ", ".join(row["possible_merge"]))
         if "current" in row:
             new = row["current"]
             print(f"  Atual {new['file']}:{new['line']}")

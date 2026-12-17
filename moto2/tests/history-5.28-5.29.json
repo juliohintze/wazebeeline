@@ -6,7 +6,9 @@
       "clear": true
     },
     "Lcom/waze/NativeManager;->getInstance()Lcom/waze/NativeManager;": {
-      "target": "Lcom/waze/NativeManager;->g()Lcom/waze/NativeManager;"
+      "target": "Lcom/waze/NativeManager;->g()Lcom/waze/NativeManager;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/NativeManagerBase;->StopFollow()V": {
       "target": "Lcom/waze/NativeManagerBase;->cG()V"
@@ -49,7 +51,9 @@
       "clear": true
     },
     "Lcom/waze/location/LocationSensorListenerBase;->updateSpeedometerJNI(ILjava/lang/String;ZIDZIZ)V": {
-      "target": "Lcom/waze/location/LocationSensorNativeManagerBase;->updateSpeedometerJNI(ILjava/lang/String;ZIDZIZ)V"
+      "target": "Lcom/waze/location/LocationSensorNativeManagerBase;->updateSpeedometerJNI(ILjava/lang/String;ZIDZIZ)V",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/ls;->a()Landroid/content/Context;": {
       "target": "Lcom/waze/lo;->a()Landroid/content/Context;",
@@ -57,7 +61,9 @@
       "clear": true
     },
     "Lcom/waze/map/x;->g(IILg/h/a/l;)V": {
-      "target": "Lcom/waze/map/z;->i(IILg/h/a/l;)V"
+      "target": "Lcom/waze/map/z;->i(IILg/h/a/l;)V",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/modules/navigation/ae;-><init>(Lcom/waze/place/data/r;)V": {
       "target": "Lcom/waze/modules/navigation/ae;-><init>(Lcom/waze/place/data/q;)V",
@@ -70,16 +76,23 @@
       "clear": true
     },
     "Lcom/waze/navigate/NavigationInfoNativeManager;->h(Lcom/waze/jni/protos/navigate/DistanceUpdate;)V": {
-      "target": "Lcom/waze/navigate/NavigationSessionEtaNativeManager;->d(Lcom/waze/jni/protos/navigate/DistanceUpdate;)V"
+      "target": "Lcom/waze/navigate/NavigationSessionEtaNativeManager;->d(Lcom/waze/jni/protos/navigate/DistanceUpdate;)V",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/navigate/NavigationInfoNativeManager;->i(Ljava/lang/String;Ljava/lang/String;I)V": {
-      "target": "Lcom/waze/navigate/NavigationSessionEtaNativeManager;->c(Lcom/waze/jni/protos/navigate/EtaUpdate;)V"
+      "target": "Lcom/waze/navigate/NavigationSessionEtaNativeManager;->c(Lcom/waze/jni/protos/navigate/EtaUpdate;)V",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/navigate/NavigationInfoNativeManager;->l(Lcom/waze/jni/protos/navigate/NavigationRoute;)V": {
-      "target": "Lcom/waze/navigate/ActiveNavigationRouteNativeManager;->h(Lcom/waze/jni/protos/navigate/NavigationRoute;)V"
+      "target": "Lcom/waze/navigate/ActiveNavigationRouteNativeManager;->h(Lcom/waze/jni/protos/navigate/NavigationRoute;)V",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/navigate/NavigationInfoNativeManager;->q(Lcom/waze/jni/protos/navigate/PolylineGeometry;)V": {
-      "target": "Lcom/waze/navigate/ActiveNavigationRouteNativeManager;->l(Lcom/waze/jni/protos/navigate/PolylineGeometry;)V"
+      "target": "Lcom/waze/navigate/ActiveNavigationRouteNativeManager;->l(Lcom/waze/jni/protos/navigate/PolylineGeometry;)V",
+      "maxRank": 3
     },
     "Lcom/waze/navigate/NavigationInfoNativeManager;->y(Lcom/waze/jni/protos/navigate/WaypointPosition;)V": {
       "target": "Lcom/waze/navigate/NavigationSessionEtaNativeManager;->g(Lcom/waze/jni/protos/navigate/WaypointPosition;)V",
@@ -87,13 +100,19 @@
       "clear": true
     },
     "Lcom/waze/navigate/NavigationInfoNativeManagerBase;->onNavigationStateChangedJNI(ZI)V": {
-      "target": "Lcom/waze/navigate/NavigationSessionEtaNativeManagerBase;->onNavigationStateChangedJNI(ZI)V"
+      "target": "Lcom/waze/navigate/NavigationSessionEtaNativeManagerBase;->onNavigationStateChangedJNI(ZI)V",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/navigate/cn;->a()Lcom/waze/navigate/dd;": {
-      "target": "Lcom/waze/navigate/cg;->a()Lcom/waze/navigate/cv;"
+      "target": "Lcom/waze/navigate/cg;->a()Lcom/waze/navigate/cv;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/navigate/cn;->b()Lcom/waze/navigate/du;": {
-      "target": "Lcom/waze/navigate/cg;->b()Lcom/waze/navigate/df;"
+      "target": "Lcom/waze/navigate/cg;->b()Lcom/waze/navigate/df;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/navigate/cn;->e()Ljava/lang/Integer;": {
       "target": "Lcom/waze/navigate/cg;->e()Ljava/lang/Integer;",
@@ -107,19 +126,26 @@
     },
     "Lcom/waze/navigate/dd;->b()I": {
       "target": "Lcom/waze/navigate/cv;->b()I",
-      "maxRank": 3
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/navigate/ej;->E()Z": {
-      "target": "Lcom/waze/navigate/dw;->y()Z"
+      "target": "Lcom/waze/navigate/dw;->y()Z",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/rtalerts/RtAlertsNativeManagerBase;->openAlertPopupJNI$lambda$0(Lcom/waze/rtalerts/RtAlertsNativeManagerBase;Lcom/waze/jni/protos/rtalerts/RtAlertItem;I)V": {
-      "target": "Lcom/waze/rtalerts/RtAlertsPopupNativeManager;->a(Lcom/waze/jni/protos/rtalerts/RtAlertItem;I)V"
+      "target": "Lcom/waze/rtalerts/RtAlertsPopupNativeManager;->a(Lcom/waze/jni/protos/rtalerts/RtAlertItem;I)V",
+      "maxRank": 3
     },
     "Lcom/waze/search/bd;->a()Lcom/waze/az/c/l;": {
-      "target": "Lcom/waze/search/bc;->n()Lcom/waze/ba/c/l;"
+      "target": "Lcom/waze/search/bc;->n()Lcom/waze/ba/c/l;",
+      "maxRank": 3
     },
     "Lcom/waze/search/be;->g(Lcom/waze/ab/a/f/e;Ljava/util/Set;Lcom/waze/cn/d;Lg/d/e;)Ljava/lang/Object;": {
-      "target": "Lcom/waze/search/bd;->h(Lcom/waze/ba/d/x;Ljava/util/Set;Lcom/waze/co/d;Lg/d/e;)Ljava/lang/Object;"
+      "target": "Lcom/waze/search/bd;->h(Lcom/waze/ba/d/x;Ljava/util/Set;Lcom/waze/co/d;Lg/d/e;)Ljava/lang/Object;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/settings/cv;->x()V": {
       "target": "Lcom/waze/settings/ct;->x()V",
@@ -127,7 +153,9 @@
       "clear": true
     },
     "Lcom/waze/settings/cx;->g()Landroid/content/Context;": {
-      "target": "Lcom/waze/settings/cv;->i()Landroid/content/Context;"
+      "target": "Lcom/waze/settings/cv;->i()Landroid/content/Context;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lcom/waze/settings/gh;->F(Lcom/waze/sound/e/c;Lcom/waze/sound/e/a;Lcom/waze/settings/tree/c/b;)Lcom/waze/settings/tree/f;": {
       "target": "Lcom/waze/settings/gf;->G(Lcom/waze/sound/e/c;Lcom/waze/sound/e/a;Lcom/waze/settings/tree/c/b;)Lcom/waze/settings/tree/f;",
@@ -140,7 +168,8 @@
       "clear": true
     },
     "Lcom/waze/settings/tree/d/o;->O(Lcom/waze/settings/cx;)Landroid/view/View;": {
-      "target": "Lcom/waze/settings/tree/d/o;->O(Lcom/waze/settings/cv;)Landroid/view/View;"
+      "target": "Lcom/waze/settings/tree/d/o;->O(Lcom/waze/settings/cv;)Landroid/view/View;",
+      "maxRank": 3
     },
     "Lcom/waze/settings/tree/f;-><init>(Ljava/lang/String;Lcom/waze/settings/bj;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/tree/c/c;I)V": {
       "target": "Lcom/waze/settings/tree/f;-><init>(Ljava/lang/String;Lcom/waze/settings/bi;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/tree/c/c;I)V",
@@ -178,10 +207,14 @@
       "clear": true
     },
     "Lg/d/e;->getContext()Lg/d/j;": {
-      "target": "Lg/d/e;->getContext()Lg/d/k;"
+      "target": "Lg/d/e;->getContext()Lg/d/k;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lkotlinx/coroutines/am;->c(Lg/d/e;)Ljava/lang/Object;": {
-      "target": "Lkotlinx/coroutines/an;->c(Lg/d/e;)Ljava/lang/Object;"
+      "target": "Lkotlinx/coroutines/an;->c(Lg/d/e;)Ljava/lang/Object;",
+      "maxRank": 1,
+      "clear": true
     },
     "Lkotlinx/coroutines/db;->u(Ljava/lang/Class;)Ljava/lang/Object;": {
       "target": "Ld/c/a/d;->e(Ljava/lang/Class;)Ljava/lang/Object;",

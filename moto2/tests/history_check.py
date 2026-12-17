@@ -75,6 +75,8 @@ def evaluate(count, changes, fixture, new):
             errors.append(f"New ambiguity for {source}")
         results.append(dict(source=source, target=target, rank=rank, ambiguous=ambiguous,
                             cross_package=package(source) != package(target),
+                            possible_split=rows.get(source, {}).get("possible_split", []),
+                            possible_merge=rows.get(source, {}).get("possible_merge", []),
                             suggestions=names))
     moved = [r for r in results if r["cross_package"]]
     summary = dict(methods=count, differences=len(changes), mappings=len(results),

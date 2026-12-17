@@ -137,6 +137,80 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(1, len(self.changes()[0]["candidates"]))
             scan.assert_not_called()
 
+    def test_wrapper_arguments_reach_callback_in_order_without_overwrite(self):
+        old = m.Method("old", "send(ILjava/lang/String;)V", set(), "", 0, 0,
+                       "invoke-interface {v0, p1, p2}, LSink;->a(ILjava/lang/String;)V")
+        body = """invoke-virtual {p1}, LInfo;->minutes()I
+move-result v2
+invoke-virtual {p1}, LInfo;->label()Ljava/lang/String;
+move-result-object v1
+invoke-interface {v0, v2, v1}, LObserver;->b(ILjava/lang/String;)V"""
+        new = m.Method("new", "read(LInfo;)V", set(), "", 0, 0, body)
+        _, evidence = m.structural_match(old, new)
+        self.assertIn("v2 ← minutes()I", evidence)
+        for invalid in (body.replace("v2, v1", "v1, v2"),
+                        body.replace("invoke-interface", "const/4 v2, 0x0\ninvoke-interface"),
+                        body.replace("move-result v2", "move-result v3")):
+            new.body = invalid
+            self.assertIsNone(m.structural_match(old, new))
+
+    def test_split_and_merge_ignore_ambiguous_owner_links(self):
+        def link(source, *targets):
+            return dict(change="ausente", original=dict(method=f"L{source};->a()V"),
+                        candidates=[dict(method=f"L{target};->b()V", score=90) for target in targets])
+
+        rows = [link("A", "X"), link("A", "Y"), link("B", "X"), link("C", "X", "Y")]
+        m.trace_classes(rows)
+        self.assertEqual(["X", "Y"], rows[0]["possible_split"])
+        self.assertEqual(["A", "B"], rows[0]["possible_merge"])
+        self.assertNotIn("possible_merge", rows[1])
+        self.assertNotIn("possible_split", rows[2])
+        self.assertNotIn("possible_merge", rows[3])
+        self.assertEqual({"B": "X"}, m.type_links(rows))
+
+    def test_callback_match_uses_ordered_calls_on_parameter_type(self):
+        calls = ["invoke-virtual {p1}, LData;->first()I", "invoke-virtual {p1}, LData;->second()I"]
+        old = m.Method("a", "read(LData;)V", set(), "", 0, 0, "\n".join(calls))
+        new = m.Method("b", "accept(LData;)V", set(), "", 0, 0, old.body)
+        self.assertIsNotNone(m.structural_match(old, new))
+        new.body = "\n".join(reversed(calls))
+        self.assertIsNone(m.structural_match(old, new))
+
+    def test_static_receiver_becomes_instance_callback(self):
+        body = "invoke-interface {v0, p1}, LSink;->send(LData;)V"
+        old = m.Method("A", "wrap(LA;LData;)V", {"static"}, "", 0, 0, body)
+        new = m.Method("B", "send(LData;)V", set(), "", 0, 0, body)
+        self.assertIsNotNone(m.structural_match(old, new))
+        new.body = "return-void"
+        self.assertIsNone(m.structural_match(old, new))
+
+    def test_abstract_contract_uses_sibling_signatures_and_platform_types(self):
+        def interface(owner, result):
+            signatures = [f"read()L{result};", "one(I)V", "two(J)V", "three()Z"]
+            return f".class public interface abstract Lexample/{owner};\n" + "".join(
+                f".method public abstract {sig}\n.end method\n" for sig in signatures)
+
+        self.target = {("example/ch", "read()Ljava/lang/String;"): {"UI-01"}}
+        self.write(self.old, "ch", interface("ch", "java/lang/String"))
+        self.write(self.new, "next", interface("next", "java/lang/String").replace("read", "fetch"))
+        self.write(self.new, "noise", interface("noise", "java/lang/Integer"))
+        row, = self.changes()
+        hit, = row["candidates"]
+        self.assertEqual("Lexample/next;->fetch()Ljava/lang/String;", hit["method"])
+
+    def test_dispatch_requires_matching_call_registers_and_constant(self):
+        body = """const/4 v0, 0x1
+invoke-direct {v1, v0}, LAction;-><init>(I)V
+invoke-direct {v2, p1}, LListener;-><init>(LTask;)V
+invoke-static {v1, v2}, LQueue;->run(LAction;LListener;)V"""
+        old = m.Method("A", "run(LJob;)V", set(), "", 0, 0, body)
+        new = m.Method("B", "go(LJob;)V", set(), "", 0, 0, body)
+        self.assertIsNotNone(m.structural_match(old, new))
+        new.body = body.replace("v1, v2", "v2, v1")
+        self.assertIsNone(m.structural_match(old, new))
+        new.body = body.replace("0x1", "0x0")
+        self.assertIsNone(m.structural_match(old, new))
+
     def test_no_guess_from_method_name_alone(self):
         self.write(self.new, "cq", source("cq").replace("a(I)V", "a(II)V"))
         row, = self.changes()

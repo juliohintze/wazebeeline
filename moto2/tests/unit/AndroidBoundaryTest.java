@@ -57,6 +57,56 @@ public class AndroidBoundaryTest {
         assertArrayEquals(new byte[]{12,87}, link.writes.get(2));
     }
 
+    @Test public void BLE02_batteryReadSerializesQueuedWrites() throws Exception {
+        var g = transport();
+        var battery = new BluetoothGattCharacteristic();
+        field(Moto2Gatt.class, "batteryLevel").set(g, battery);
+        g.onDescriptorWrite(link, cccd, 0);
+        assertEquals(0, link.reads);
+        assertFalse(g.canQueueMinimap());
+        g.onCharacteristicWrite(link, writer, 0);
+        assertEquals(1, link.reads);
+        byte[] frame = {31, 0, 24, 10};
+        g.enqueue(frame);
+        frame[0] = 0;
+        g.onCharacteristicRead(new BluetoothGatt(), battery, new byte[]{42}, 0);
+        g.onCharacteristicRead(link, writer, new byte[]{42}, 0);
+        assertEquals(1, link.writes.size());
+        assertFalse(g.canQueueMinimap());
+        g.onCharacteristicRead(link, battery, new byte[0], 1);
+        assertArrayEquals(new byte[]{2}, link.writes.get(1));
+        for (int i = 2; i <= 5; i++) {
+            assertFalse(g.canQueueMinimap());
+            assertEquals(i, link.writes.size());
+            g.onCharacteristicWrite(link, writer, 0);
+        }
+        assertArrayEquals(new byte[]{31,0,24,10}, link.writes.get(4));
+        assertTrue(g.canQueueMinimap());
+        assertEquals(0, ((Handler)field(Moto2Gatt.class, "main").get(g)).fireDelay(5000));
+    }
+
+    @Test public void BLE02_stalledReadOrWriteClosesSession() throws Exception {
+        for (boolean reading : new boolean[]{false, true}) {
+            var g = transport();
+            var session = new BluetoothGatt();
+            field(Moto2Gatt.class, "session").set(g, session);
+            var battery = new BluetoothGattCharacteristic();
+            field(Moto2Gatt.class, "batteryLevel").set(g, battery);
+            g.onDescriptorWrite(session, cccd, 0);
+            if (reading) g.onCharacteristicWrite(session, writer, 0);
+            assertEquals(reading ? 1 : 0, session.reads);
+            assertFalse(session.closed);
+            var handler = (Handler)field(Moto2Gatt.class, "main").get(g);
+            assertEquals(1, handler.fireDelay(5000));
+            assertTrue(session.closed);
+            g.onCharacteristicWrite(session, writer, 0);
+            g.onCharacteristicRead(session, battery, new byte[]{42}, 0);
+            assertFalse(g.isReady());
+            assertFalse(g.canQueueMinimap());
+            assertEquals(1, session.writes.size());
+        }
+    }
+
     @Test public void BLE03_leapDayAndQuarterHours() {
         var time = ZonedDateTime.parse("2024-02-29T23:59:58.500+05:45");
         assertArrayEquals(new byte[]{-24,7,2,29,23,59,58,4,-128,0}, Moto2Gatt.currentTimeValue(time));

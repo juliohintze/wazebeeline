@@ -55,6 +55,16 @@ The search covers the **same package** across DEX files. It requires compatible 
 
 The score measures structural similarity. It does not estimate the probability of equivalence. Package moves, native code, short methods and major signature changes may require manual searches. Always verify data semantics and callers. The tool never applies suggestions automatically.
 
+### Regression benchmark for analyzer changes
+
+Run `python moto2/tests/history_check.py` from the repository root. For machine-readable results add `--json`. This optional benchmark needs Git commit `425f1bc` and two clean Apktool 3.0.3 decodes. Generate them with `apktool d -r --no-assets` from the original 5.28.5.0 `waze.apk` and 5.29.5.0 `base.apk`. Pass their directories as `--old` and `--new` or use the defaults `moto2/build/compat-original` and `moto2/build/original-5.29.5.0`. The normal build and test runner remain independent of the old release.
+
+The benchmark reads the old patches and literal contracts from Git in memory. The current analyzer ranks candidates before the benchmark loads [expected mappings](../moto2/tests/history-5.28-5.29.json). These descriptors represent the integration roles used in the two implementations. Some replacements change the API or require new register handling. A match alone cannot establish equivalent behavior.
+
+The baseline covers 124 methods, including 60 unchanged, 10 changed bodies, four DEX moves and 50 missing signatures. Of the missing signatures, two JNI methods disappeared and waypoint detection required a different workflow. The other 47 have direct role mappings. The original analyzer ranked 16 first (15 without ambiguity), found 17 in the top three and missed 30. Of the misses, 26 had no suggestions. Tied favorites and the venue name getter illustrate why names and rank alone are insufficient.
+
+Exit code 1 flags a changed detection set, missing target, worse rank than a recorded `maxRank`, loss of a previously clear match or a wrong unambiguous first suggestion. Review each failure against the source and the [dependency map](features.md#dependency-map). Raise expectations only after independently verifying improvements. Keep the answers out of candidate generation and scoring.
+
 ## 3. Validate the port
 
 1. Review flagged sites and update the affected patches and reflection contracts. Check DEX destinations and native contracts before updating [APK hashes](../moto2/apks.sha256), the native input and output digests, and `version` and `dex` in the dependency catalog. Update the integration in place and retain prior implementations in Git.

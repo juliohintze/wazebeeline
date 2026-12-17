@@ -134,9 +134,13 @@ class Tree:
                         yield method
 
 
-def collect(reference, edits, additions, reflection, sites_out=None, origins=None):
+def collect(reference, edits, additions, reflection, sites_out=None, origins=None, *, impact=None, keys=None):
     """Identify the original methods enclosing edits and methods called by our bridges."""
     targets = defaultdict(set)
+    if impact is None:
+        impact = c.IMPACT
+    if keys is None:
+        keys = c.BY_STEM
 
     def track(owner, signature, ids, key):
         targets[owner, signature].update(ids)
@@ -154,8 +158,8 @@ def collect(reference, edits, additions, reflection, sites_out=None, origins=Non
         source = path.read_text(encoding="utf8")
         if c.PATCH["digest"](source) != patch["inputSha256"]:
             raise ValueError(f"Referência incompatível com edits.json em {relative}. Use o original sem patches.")
-        key = c.BY_STEM[path.stem]
-        ids = c.IMPACT[path.stem].split()
+        key = keys[path.stem]
+        ids = impact[path.stem].split()
         sites = list(methods(relative, source))
         for edit in patch["edits"]:
             # Patch indices are zero-based. Edits outside methods are covered by file hashes.
@@ -176,7 +180,8 @@ def collect(reference, edits, additions, reflection, sites_out=None, origins=Non
     for path in additions:
         source = path.read_text(encoding="utf8")
         added_classes.add(c.CLASS.search(source)[1])
-        bridge(source, c.IMPACT[path.stem].split(), c.BY_STEM[path.stem])
+        stem = Path(path.name).stem
+        bridge(source, impact[stem].split(), keys[stem])
     for key, (ids, contracts) in reflection.items():
         for line in contracts.strip().splitlines():
             owner, *members = line.split()
@@ -185,6 +190,10 @@ def collect(reference, edits, additions, reflection, sites_out=None, origins=Non
                     track(owner, member.lstrip("+"), ids.split(), key)
     return {key: ids for key, ids in targets.items()
             if key[0] not in added_classes and key not in inserted_methods}
+
+
+def ambiguous(matches):
+    return len(matches) > 1 and matches[0]["score"] - matches[1]["score"] <= 10
 
 
 def compare(reference, candidate, targets, origins=None):
@@ -235,7 +244,7 @@ def compare(reference, candidate, targets, origins=None):
             matches = row["candidates"]
             if not matches:
                 row["review"] = "Sem candidato suficiente no mesmo pacote"
-            elif len(matches) > 1 and matches[0]["score"] - matches[1]["score"] <= 10:
+            elif ambiguous(matches):
                 row["review"] = "Ambíguo, comparar os candidatos manualmente"
             else:
                 row["review"] = "Confirmar chamadas, parâmetros e efeito antes de adaptar"

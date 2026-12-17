@@ -15,6 +15,16 @@ public class BackupTest {
         String fail;
         int commits;
         int interruptAfter;
+        boolean scanGranted;
+
+        @Override public int checkSelfPermission(String permission) {
+            assertEquals("android.permission.BLUETOOTH_SCAN", permission);
+            return scanGranted ? 0 : -1;
+        }
+
+        @Override public <T> T getSystemService(Class<T> type) {
+            return type == android.bluetooth.BluetoothManager.class ? null : super.getSystemService(type);
+        }
 
         @Override public SharedPreferences getSharedPreferences(String group, int mode) {
             var saved = values.computeIfAbsent(group, k -> new HashMap<>());
@@ -136,6 +146,71 @@ public class BackupTest {
             int commits = disk.commits;
             restart.recover();
             assertEquals(commits, disk.commits);
+        }
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    public void TPM05_TPM06_monitorOnlyConfiguredSensorsAndResetOnChanges() throws Exception {
+        var field = Moto2Tpms.class.getDeclaredField("PRESSURE_ALERTS");
+        field.setAccessible(true);
+        var alerts = (Map<String, Moto2Pressure.PressureAlert>)field.get(null);
+        var prefs = store.values.get("moto2_tpms");
+        prefs.put("codes", Set.of("ABC123", "ABC456"));
+        prefs.put("ABC123.limits", "100,150,250");
+        try {
+            Moto2Tpms.updateAlertScan(store, true);
+            assertTrue(alerts.isEmpty());
+            store.scanGranted = true;
+            Moto2Tpms.updateAlertScan(store, true);
+            assertEquals(Set.of("ABC123"), alerts.keySet());
+            assertNull(alerts.get("ABC123").accept(50, 0));
+            Moto2Tpms.updateAlertScan(store, true);
+            assertEquals(Moto2Pressure.PressureRange.VERY_LOW,
+                    alerts.get("ABC123").accept(50, 1_000_000_000L));
+            prefs.put("ABC123.limits", "110,160,260");
+            Moto2Tpms.updateAlertScan(store, true);
+            assertNull(alerts.get("ABC123").accept(50, 2_000_000_000L));
+            assertEquals(Moto2Pressure.PressureRange.VERY_LOW,
+                    alerts.get("ABC123").accept(50, 3_000_000_000L));
+            prefs.put("codes", Set.of("ABC456"));
+            prefs.put("ABC456.limits", "100,150,250");
+            Moto2Tpms.updateAlertScan(store, true);
+            assertEquals(Set.of("ABC456"), alerts.keySet());
+            store.scanGranted = false;
+            Moto2Tpms.updateAlertScan(store, true);
+            assertTrue(alerts.isEmpty());
+        } finally {
+            Moto2Tpms.updateAlertScan(store, false);
+        }
+    }
+
+    @Test public void APK03_failedJournalWriteNeverReplacesPreferences() {
+        double total = backup.restore(SAMPLE, expected(EMPTY), 0);
+        int before = store.commits;
+        store.fail = "moto2_restore_journal";
+        assertThrows(IllegalStateException.class, () -> backup.restore(EMPTY, expected(SAMPLE), total));
+        assertEquals(before + 1, store.commits);
+        assertEquals(SAMPLE, backup.snapshot(total));
+        assertEquals(Double.doubleToLongBits(total), store.values.get("moto2_mileage").get(Moto2Backup.DISTANCE));
+    }
+
+    @Test public void APK03_storageFailureDuringRecoveryPreservesUndoAndBlocksAnotherRestore() {
+        for (String group : List.of("moto2_tpms", "moto2_mileage", "moto2_settings")) {
+            var disk = new Store();
+            var session = new Moto2Backup(disk);
+            var journal = disk.values.get("moto2_restore_journal");
+            journal.put("before_restore", SAMPLE);
+            disk.fail = group;
+            assertThrows(IllegalStateException.class, session::recover);
+            assertEquals(SAMPLE, journal.get("before_restore"));
+            int commits = disk.commits;
+            assertThrows(IllegalStateException.class, () -> session.restore(EMPTY, expected(EMPTY), 0));
+            assertEquals(commits, disk.commits);
+            var restart = new Moto2Backup(disk);
+            restart.recover();
+            assertTrue(journal.isEmpty());
+            long bits = (long)disk.values.get("moto2_mileage").get(Moto2Backup.DISTANCE);
+            assertEquals(SAMPLE, restart.snapshot(Double.longBitsToDouble(bits)));
         }
     }
 

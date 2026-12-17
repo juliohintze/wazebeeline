@@ -1,4 +1,4 @@
-"""Build Moto II for Waze 5.29.5.0 in a new private staging directory."""
+"""Build Moto II for the supported Waze release in a new private staging directory."""
 import argparse
 from hashlib import sha256
 import os
@@ -19,7 +19,7 @@ TOOLS = SDK / "build-tools/36.0.0"
 ANDROID = max((SDK / "platforms").glob("android-*/android.jar"),
               key=lambda path: int(path.parent.name.split("-")[1].split(".")[0]))
 KEY = ROOT / "moto2-test.p12"
-LIB = "lib/arm64-v8a/libwaze.so"
+LIB = checks.NATIVE["library"]
 APKTOOL = os.getenv("APKTOOL_JAR", ROOT / "build/local-tools/apktool_3.0.3.jar")
 REWRITE = runpy.run_path(str(ROOT / "tools/package-apks.py"))["rewrite_apk"]
 
@@ -56,24 +56,22 @@ def compile_java(stage):
 
 def package(stage, original):
     base = original["base.apk"]
-    arm = original["split_config.arm64_v8a.apk"]
+    arm = original[checks.NATIVE["split"]]
     library = stage / "libwaze-waypoint.so"
     with ZipFile(arm) as apk:
         native = apk.read(LIB)
-        if b"SELECT data,timestamp FROM tiles_table WHERE id=?;" not in native:
-            raise ValueError("Unexpected tile cache query")
+        checks.validate_library(native)
         library.write_bytes(native)
     run("node", ROOT / "tools/patch-waypoint-native.js", library)
-    checks.compare_hash(sha256(library.read_bytes()).hexdigest(),
-                              "d3b142deef5001460b7c170343dee2d96caa109ea14df8820001aa6c8c7f6cc1")
+    checks.compare_hash(sha256(library.read_bytes()).hexdigest(), checks.NATIVE["outputSha256"])
     REWRITE(arm, stage / "arm64-unsigned.apk", {LIB: library})
     manifest = stage / "AndroidManifest.xml"
     with ZipFile(base) as apk:
-        if "classes11.dex" in apk.namelist():
-            raise ValueError("classes11.dex already present")
+        if checks.INTEGRATION_DEX in apk.namelist():
+            raise ValueError(f"{checks.INTEGRATION_DEX} already present")
         manifest.write_bytes(checks.MANIFEST(apk.read("AndroidManifest.xml")))
     replacements = {f"classes{i}.dex": stage / f"classes{i}.dex" for i in checks.DEX}
-    replacements.update({"classes11.dex": stage / "d8/classes.dex", "AndroidManifest.xml": manifest})
+    replacements.update({checks.INTEGRATION_DEX: stage / "d8/classes.dex", "AndroidManifest.xml": manifest})
     REWRITE(base, stage / "base-unsigned.apk", replacements)
 
 
@@ -84,7 +82,7 @@ def sign(stage, original):
     for name, apk in original.items():
         if name == "base.apk":
             apk = stage / "base-unsigned.apk"
-        elif name == "split_config.arm64_v8a.apk":
+        elif name == checks.NATIVE["split"]:
             apk = stage / "arm64-unsigned.apk"
         aligned = stage / ("aligned-" + name)
         run(TOOLS / "zipalign", "-P", "16", "-f", "4", apk, aligned)

@@ -15,112 +15,42 @@ from functools import lru_cache
 from zipfile import ZipFile, BadZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "5.29.5.0"
+
+
+def unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate dependency catalog key: {key}")
+        result[key] = value
+    return result
+
+
+CATALOG = json.loads((ROOT / "dependencies.json").read_text(encoding="utf8"),
+                     object_pairs_hook=unique_keys)
+VERSION = CATALOG["version"]
+CERT = CATALOG["certificate"]
+NATIVE = CATALOG["native"]
+CACHE_QUERY = CATALOG["cache"]["query"].encode("ascii")
+INTEGRATION_DEX = f"classes{CATALOG['integrationDex']}.dex"
+PACKAGES = CATALOG["packages"]
+BY_STEM = {row["stem"]: key for key, row in CATALOG["smali"].items()}
+IMPACT = {row["stem"]: row["ids"] for row in CATALOG["smali"].values()}
+REFLECTION = {key: (row["ids"], "\n".join(row["contracts"]))
+              for key, row in CATALOG["reflection"].items()}
 APKS = ROOT.parent / "waze-apks" / VERSION
 HASHES = {name: digest for digest, name in
-          (line.split() for line in (ROOT / "apks.sha256").read_text().splitlines())}
-DEX = (4, 5, 6, 7)
-PATCHES = ROOT / "smali-patches"
+          (line.split() for line in (ROOT / CATALOG["apkHashes"]).read_text().splitlines())}
+DEX = tuple(CATALOG["dex"])
+PATCHES = ROOT / CATALOG["patches"]
 PATCH = runpy.run_path(str(ROOT / "patch-waze.py"))
 MANIFEST = runpy.run_path(str(ROOT / "tools/patch-manifest.py"))["add_connection_service"]
-
-# Keys are file stems. Keep the inventory IDs independent of obfuscated names.
-IMPACT = {
-    "bp": "GPS-01 GPS-02 VIA-01 VIA-02 MAP-01 MAP-04",
-    "LocationSensorNativeManagerBase": "NAV-07",
-    "MainActivity": "CON-01 CON-04 CON-05 CON-06 ALT-02 TPM-05 DBG-01 DBG-03 DBG-04",
-    "ch": "NAV-02 NAV-03 ALT-01",
-    "NavigationSessionEtaNativeManager": "NAV-03 NAV-04 NAV-05 NAV-06 GPS-02 MAP-02 MAP-03 ALT-02 DST-07",
-    "ActiveNavigationRouteNativeManager": "NAV-03 NAV-04 NAV-05 NAV-06 GPS-02 MAP-02 MAP-03 ALT-02 DST-07",
-    "NavigationSessionEtaNativeManagerBase": "NAV-01 NAV-08 VIA-01 VIA-02 DST-07",
-    "RtAlertsPopupNativeManager": "ALT-02 ALT-03",
-    "ct": "UI-01 TPM-01 TPM-03",
-    "gf": "UI-01 UI-03 CON-01 CON-03 TPM-01",
-    "NativeManagerBase": "CON-06 GPS-01",
-    "WazeAppService": "CON-06 GPS-01",
-    "Moto2RoadProbeBridge": "MAP-05 MAP-06",
-    "Moto2RemoveWaypoint": "DST-06 DST-07",
-    "Moto2RouteMarkers": "NAV-02 NAV-03 NAV-05 MAP-03 ALT-01 ALT-02 ALT-03",
-    "Moto2StopNavigation": "NAV-08",
-    "Moto2RadarQuery": "ALT-02 ALT-03 ALT-04 ALT-05",
-    "BeelineDevicePage": "UI-01 CON-03",
-    "BeelineDeviceRow": "UI-01 CON-03",
-    "BeelineDevices": "UI-01 CON-03",
-    "BeelinePage": "UI-01 UI-03 CON-01 CON-03",
-    "BeelinePairedDevice": "UI-01 CON-03",
-    "BeelineSetting": "UI-01 UI-03 CON-01 TPM-01",
-    "TpmsContent": "UI-01 TPM-01 TPM-03 TPM-04",
-    "TpmsPage": "UI-01 TPM-01 TPM-03"
-}
-
-# Java reflection has no invoke-* instruction to extract. '+' denotes static.
-REFLECTION = {
-    "Moto2Branches / vias laterais": ("MAP-05 MAP-06", """
-com/waze/map/MapLineResolverNativeManager findNearestLineNTV(II)[B
-com/waze/jni/protos/map/MapLine getLineId()I getTileId()I getPositionsList()Ljava/util/List;
-com/waze/jni/protos/Position$IntPosition getLatitude()I getLongitude()I
-"""),
-    "Moto2Language": ("UI-02", """
-com/waze/settings/SettingsNativeManager getLanguagesLocaleNTV()Ljava/lang/String;
-"""),
-    "Moto2StopSearch / serviços": ("UI-02 DST-01 DST-02 DST-04 DST-05 DST-06 DBG-04", """
-d/c/a/d +e(Ljava/lang/Class;)Ljava/lang/Object;
-"""),
-    "Moto2StopSearch / callbacks": ("DST-01 DST-02 DST-04 DST-05 DST-06 DBG-04", """
-g/d/e getContext()Lg/d/k; resumeWith(Ljava/lang/Object;)V
-g/d/a/a +a:Lg/d/a/a;
-g/d/l +a:Lg/d/l;
-g/h/a/l invoke(Ljava/lang/Object;)Ljava/lang/Object;
-g/ab +a:Lg/ab;
-"""),
-    "Moto2StopSearch / busca": ("DST-04 DST-05", """
-com/waze/search/bd h(Lcom/waze/ba/d/x;Ljava/util/Set;Lcom/waze/co/d;Lg/d/e;)Ljava/lang/Object;
-com/waze/ba/d/x
-com/waze/ba/c/e <init>(Ljava/lang/String;)V
-com/waze/co/d +MOBILE:Lcom/waze/co/d;
-d/b/c +b(Ljava/lang/Object;)V
-com/waze/search/bc n()Lcom/waze/ba/c/l;
-com/waze/ba/c/l d()Ljava/util/List;
-com/waze/ba/d/n D()Ljava/lang/String; i()Lcom/waze/shared_infra/h/b;
-com/waze/shared_infra/h/b a()D b()D
-com/waze/ba/d/x +p(Lcom/waze/ba/d/n;)Lcom/waze/place/data/q;
-"""),
-    "Moto2StopSearch / favoritos": ("DST-01 DST-02 DST-04 DBG-04", """
-com/waze/favorites/k a(Lg/h/a/l;)V
-com/waze/jni/protos/favorites/Favorites getFavoritesList()Ljava/util/List;
-com/waze/jni/protos/favorites/Favorite
-com/waze/favorites/d <init>(Lcom/waze/jni/protos/favorites/Favorite;)V d()Lcom/waze/place/data/AddressItem; e()Ljava/lang/String;
-"""),
-    "Moto2StopSearch / parada": ("DST-05 DST-06", """
-com/waze/navigate/dw P()Lkotlinx/coroutines/b/cd;
-kotlinx/coroutines/b/cd d()Ljava/lang/Object;
-com/waze/navigate/dw y()Z
-"""),
-    "Moto2StopSearch / navegação": ("DST-02 DST-05 DST-06 DBG-04", """
-com/waze/place/data/AddressItem
-com/waze/place/data/q
-com/waze/modules/navigation/ae <init>(Lcom/waze/place/data/AddressItem;)V <init>(Lcom/waze/place/data/q;)V
-com/waze/modules/navigation/ak <init>(Lcom/waze/modules/navigation/ad;Lcom/waze/modules/navigation/ag;Lcom/waze/modules/a/a/b;ZLcom/waze/modules/navigation/ap;Lcom/waze/modules/navigation/ao;ZLcom/waze/modules/navigation/an;Ljava/util/UUID;I)V
-com/waze/modules/navigation/ad +z:Lcom/waze/modules/navigation/ad;
-com/waze/modules/navigation/ag
-com/waze/modules/navigation/an
-com/waze/modules/navigation/ap +a:Lcom/waze/modules/navigation/ap; +b:Lcom/waze/modules/navigation/ap;
-com/waze/modules/navigation/ao +b:Lcom/waze/modules/navigation/ao;
-com/waze/modules/navigation/ah +a:Lcom/waze/modules/navigation/ah;
-com/waze/modules/navigation/bn e(Lcom/waze/modules/navigation/ak;)Lcom/waze/shared_infra/coordinators/c;
-com/waze/shared_infra/coordinators/c d()Lkotlinx/coroutines/an;
-kotlinx/coroutines/an c(Lg/d/e;)Ljava/lang/Object;
-"""),
-}
 
 CLASS = re.compile(r"^\.class .*?L([^;]+);", re.M)
 PARENT = re.compile(r"^\.(?:super|implements) L([^;]+);", re.M)
 MEMBER = re.compile(r"^\.(?:field|method) (.+)$", re.M)
 REFERENCE = re.compile(r"L([\w$/]+);->([^\s,]+)")
 EXTERNAL = ("java/", "android/", "javax/", "Moto2")
-
-
-CERT = "b81f5e5839ecbff5b8bddaf799041e6439b6c84bf5f7c3cc0c8a29dafa9d2b25"
 
 
 def check_signers(output):
@@ -136,20 +66,22 @@ def sha(stream):
     return h.hexdigest()
 
 
-def expected(source, key):
-    return re.search(key + r"\s*=\s*'?([0-9a-f]{64})", source.read_text(encoding="utf8"))[1]
-
-
 def compare_hash(actual, wanted):
     if actual != wanted:
         raise ValueError(f"SHA-256 esperado {wanted}, encontrado {actual}")
+
+
+def validate_library(source):
+    compare_hash(hashlib.sha256(source).hexdigest(), NATIVE["inputSha256"])
+    if CACHE_QUERY not in source:
+        raise ValueError("Unexpected tile cache query")
 
 
 def check_packages(folder, report):
     base = folder / "waze.apk"
     if not base.exists():
         base = folder / "base.apk"
-    arm = folder / "split_config.arm64_v8a.apk"
+    arm = folder / NATIVE["split"]
 
     def check_base():
         with base.open("rb") as stream:
@@ -163,18 +95,18 @@ def check_packages(folder, report):
         with ZipFile(base) as apk:
             for index in DEX:
                 apk.getinfo(f"classes{index}.dex")
-            if "classes11.dex" in apk.namelist():
-                raise ValueError("classes11.dex já ocupado pelo Waze")
+            if INTEGRATION_DEX in apk.namelist():
+                raise ValueError(f"{INTEGRATION_DEX} já ocupado pelo Waze")
 
     def check_arm():
-        with ZipFile(arm) as apk, apk.open("lib/arm64-v8a/libwaze.so") as lib:
-            compare_hash(sha(lib), expected(ROOT / "tools/patch-waypoint-native.js", "expectedHash"))
+        with ZipFile(arm) as apk, apk.open(NATIVE["library"]) as lib:
+            validate_library(lib.read())
 
     for label, ids, check in [
-        (base.name, "APK-01", check_base),
-        ("AndroidManifest.xml / patch-manifest.py", "APK-01 CON-05 CON-06 GPS-01", check_manifest),
-        ("DEX / build.py", "APK-01", check_dex),
-        ("libwaze.so / patch-waypoint-native.js", "APK-01 CON-06 DST-06 DST-07", check_arm),
+        (base.name, PACKAGES["package.base"]["ids"], check_base),
+        ("AndroidManifest.xml / patch-manifest.py", PACKAGES["manifest.service"]["ids"], check_manifest),
+        ("DEX / build.py", PACKAGES["package.dex"]["ids"], check_dex),
+        ("libwaze.so / patch-waypoint-native.js", PACKAGES["native.arm64"]["ids"], check_arm),
     ]:
         try:
             check()

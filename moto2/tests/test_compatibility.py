@@ -59,7 +59,7 @@ class CompatibilityTests(unittest.TestCase):
         self.write_class("com/waze/settings/TpmsPage", ".super Ljava/lang/Object;")
         rows = {}
         c.check_smali(self.folder, lambda label, ids, errors: rows.update({label: (ids, errors)}))
-        ids, errors = rows["Moto2StopSearch / favoritos"]
+        ids, errors = rows["favorites.load"]
         self.assertIn("DST-01", ids)
         self.assertTrue(any("favorites/k;->a(Lg/h/a/l;)V" in e for e in errors))
         collision = next(row for label, row in rows.items() if label.endswith("TpmsPage.smali"))

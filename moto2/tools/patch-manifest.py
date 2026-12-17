@@ -1,8 +1,10 @@
 """Add the Moto II service to the original APK's binary Android manifest."""
 
+import json
+from pathlib import Path
 from struct import pack, unpack_from
 
-
+SERVICE = json.loads((Path(__file__).resolve().parents[1] / "dependencies.json").read_text(encoding="utf8"))["manifest"]
 NO_INDEX = 0xFFFFFFFF
 STRING = 3
 INTEGER_HEX = 17
@@ -35,8 +37,8 @@ def add_connection_service(manifest):
         strings.extend(pack("<H", len(encoded) // 2) + encoded + b"\0\0")
         return index
 
-    permission = append("android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE")
-    service_class = append("com.waze.moto2.Moto2ConnectionService")
+    permission = append(SERVICE["permission"])
+    service_class = append(SERVICE["service"])
     strings.extend(b"\0" * (-len(strings) % 4))
     new_strings_start = pool_header + 4 * len(offsets)
     pool = pack("<HHI5I", 1, pool_header, new_strings_start + len(strings), len(offsets),
@@ -58,7 +60,7 @@ def add_connection_service(manifest):
         ("name", STRING, service_class),
         ("exported", BOOLEAN, 0),
         ("stopWithTask", BOOLEAN, 0),
-        ("foregroundServiceType", INTEGER_HEX, 0x18),  # connectedDevice | location
+        ("foregroundServiceType", INTEGER_HEX, SERVICE["foregroundServiceType"]),  # connectedDevice | location
     ])
     chunks = [pool]
     application_start = application_end = False

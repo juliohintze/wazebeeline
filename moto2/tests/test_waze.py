@@ -26,7 +26,7 @@ class WazeTests(unittest.TestCase):
         self.assertTrue((ROOT / "Moto2WaypointRequest.java").is_file())
         self.assertTrue((ROOT / "tests/unit/WaypointRequestTest.java").is_file())
 
-    @unittest.skipUnless(ARM.is_file(), "requires local 5.29.5.0 split")
+    @unittest.skipUnless(ARM.is_file(), "requires local ARM64 split")
     def test_native_waypoint_and_background_contracts(self):
         with ZipFile(ARM) as apk:
             source = apk.read("lib/arm64-v8a/libwaze.so")
@@ -39,6 +39,7 @@ class WazeTests(unittest.TestCase):
             result = lib.read_bytes()
             self.assertNotEqual(0, subprocess.run(command, capture_output=True).returncode)
             self.assertEqual(hashlib.sha256(result).digest(), hashlib.sha256(lib.read_bytes()).digest())
+        self.assertEqual(checks.NATIVE["outputSha256"], hashlib.sha256(result).hexdigest())
         self.assertEqual(len(source), len(result))
         self.assertIn(b"isMoto2ConnectedJNI\0consumeMoto2WaypointJNI\0()Z\0", result)
 
@@ -67,6 +68,40 @@ class WazeTests(unittest.TestCase):
         self.assertEqual(0x2d041f0, target(timer + 36, True))
         self.assertEqual(0x2eeca50, target(timer + 56))
 
+    def test_APK01_catalog_groups_are_unique_and_documented(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            json.loads('{"version": 1, "version": 2}', object_pairs_hook=checks.unique_keys)
+        seen = set()
+        for group in ("packages", "reflection", "smali"):
+            for key, row in checks.CATALOG[group].items():
+                self.assertNotIn(key, seen)
+                seen.add(key)
+                self.assertRegex(key, r"^[a-z_]+\.[a-z_][a-z_0-9]*$")
+                self.assertTrue(row["review"].strip(), key)
+        self.assertNotIn(checks.CATALOG["integrationDex"], checks.DEX)
+        self.assertIn(checks.NATIVE["split"], checks.HASHES)
+        for path in (checks.PATCHES / "added").rglob("*.smali"):
+            self.assertIn(path.relative_to(checks.PATCHES / "added").parts[0],
+                          {f"smali_classes{i}" for i in checks.DEX})
+
+    def test_MAP05_MAP06_cache_sections_match_decoder(self):
+        decoder = (ROOT / "Moto2RoadTypes.java").read_text(encoding="utf8")
+        names = ("LINE_GEOMETRY", "BASE_TYPE", "EXTENDED_TYPE")
+        sections = checks.CATALOG["cache"]["sections"]
+        self.assertEqual(len(names), len(sections))
+        for name, value in zip(names, sections):
+            self.assertIn(f"int {name}_SECTION = {value};", decoder)
+
+    def test_CON06_DST07_jni_predicates_match_patched_manager(self):
+        edits = json.loads((checks.PATCHES / "edits.json").read_text(encoding="utf8"))
+        stem = checks.CATALOG["smali"]["native.predicates"]["stem"]
+        patch, = [patch for path, patch in edits.items() if Path(path).stem == stem]
+        inserted = "".join(line for edit in patch["edits"] for line in edit["replacement"]
+                           if isinstance(line, str))
+        for key in ("keepAlive", "skipWaypoint"):
+            signature = checks.NATIVE[key] + checks.NATIVE["signature"]
+            self.assertEqual(1, inserted.count(".method protected final " + signature + "\n"))
+
     def test_catalog_covers_each_rebuilt_dex(self):
         edits = json.loads((checks.PATCHES / "edits.json").read_text(encoding="utf8"))
         self.assertEqual(18, sum(len(patch["edits"]) for patch in edits.values()))
@@ -85,22 +120,8 @@ class WazeTests(unittest.TestCase):
     @unittest.skipUnless(DECODED.is_dir(), "requires a clean local decode")
     def test_real_hooks_are_inside_expected_methods(self):
         from migration import methods
-        expected = {
-            "bp": {"q": "onLocation"},
-            "LocationSensorNativeManagerBase": {"updateSpeedometerJNI": "onSpeedLimit"},
-            "MainActivity": {"onDestroy": "detach", "onResume": "attach"},
-            "ch": {"<init>": "onInstruction"},
-            "NavigationSessionEtaNativeManager": {"c": "onRemainingMinutes", "d": "onRouteDistanceRemaining",
-                                                   "g": "onWaypointPositionChanged"},
-            "NavigationSessionEtaNativeManagerBase": {"onNavigationStateChangedJNI": "onNavigationStateChanged"},
-            "ActiveNavigationRouteNativeManager": {"h": "onRoute", "l": "moto2RouteGeometry"},
-            "RtAlertsPopupNativeManager": {"a": "onAlertPopup"},
-            "ct": {"x": ":tpms_header_spacing"},
-            "gf": {"G": "insertPage"},
-            "NativeManagerBase": {"isMoto2ConnectedJNI": "shouldKeepWazeAlive",
-                                  "consumeMoto2WaypointJNI": "consume"},
-            "WazeAppService": {"onDestroy": "shouldKeepWazeAlive"},
-        }
+        expected = {row["stem"]: row["hooks"] for row in checks.CATALOG["smali"].values()
+                    if "hooks" in row}
         patches = checks.PATCHES
         edits = json.loads((patches / "edits.json").read_text(encoding="utf8"))
         self.assertEqual(set(expected), {Path(rel).stem for rel in edits})

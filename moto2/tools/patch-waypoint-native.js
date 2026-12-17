@@ -1,23 +1,16 @@
 'use strict';
-// Only for the original Waze 5.29.5.0 ARM64 split. Work on a private staging copy.
+// Only for the supported original Waze ARM64 split. Work on a private staging copy.
 const {createHash} = require('node:crypto');
 const {readFileSync, writeFileSync} = require('node:fs');
 const path = process.argv[2];
 const library = readFileSync(path);
-const expectedHash = '5e29e7c4dfa344e8fbae91f5a1b5a4e58e1c2cf534bad7bc7d0a72f97ba8a6e8';
-if (createHash('sha256').update(library).digest('hex') !== expectedHash) {
-    throw new Error('Expected the original 5.29.5.0 ARM64 library');
+const {native, version} = require('../dependencies.json');
+if (createHash('sha256').update(library).digest('hex') !== native.inputSha256) {
+    throw new Error("Expected the original " + version + " ARM64 library");
 }
-const reroute = 0x2ca9f4c;
-const hasWaypoint = 0x2ed713c;
-const resetNearWaypoint = 0x2ed7150;
-const skipWaypoint = 0x2ed7170;
-const timeout = 0x2eeca4c;
-const getDelay = 0x2eecbe8;
-const prepareTimer = 0x2eecf0c;
-const schedule = 0x2d041f0;
-const manager = 0x2c9f760;
-const javaBoolean = 0x3f561d4;
+const {reroute, hasWaypoint, resetNearWaypoint, skipWaypoint, timeout, getDelay,
+    prepareTimer, schedule, manager, javaBoolean} = Object.fromEntries(
+    Object.entries(native.offsets).map(([name, value]) => [name, Number(value)]));
 
 const first = Number(library.readBigUInt64LE(32));
 const headers = Array.from({length: library.readUInt16LE(56)}, (_, i) => first + i * library.readUInt16LE(54));
@@ -40,9 +33,9 @@ const renew = start + 12*4;
 const connected = renew + 15*4;
 const consume = connected + 10*4;
 const names = consume + 10*4;
-const status = Buffer.from('isMoto2ConnectedJNI\0');
-const request = Buffer.from('consumeMoto2WaypointJNI\0');
-const signature = Buffer.from('()Z\0');
+const status = Buffer.from(native.keepAlive + '\0');
+const request = Buffer.from(native.skipWaypoint + '\0');
+const signature = Buffer.from(native.signature + '\0');
 const sig = names + status.length + request.length;
 const end = sig + signature.length;
 if (end > 0x4378000 || library.subarray(start, end).some(byte => byte !== 0)) {

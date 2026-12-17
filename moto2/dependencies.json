@@ -1,0 +1,323 @@
+{
+  "version": "5.29.5.0",
+  "certificate": "b81f5e5839ecbff5b8bddaf799041e6439b6c84bf5f7c3cc0c8a29dafa9d2b25",
+  "apkHashes": "apks.sha256",
+  "patches": "smali-patches",
+  "dex": [
+    4,
+    5,
+    6,
+    7
+  ],
+  "integrationDex": 11,
+  "native": {
+    "split": "split_config.arm64_v8a.apk",
+    "library": "lib/arm64-v8a/libwaze.so",
+    "inputSha256": "5e29e7c4dfa344e8fbae91f5a1b5a4e58e1c2cf534bad7bc7d0a72f97ba8a6e8",
+    "outputSha256": "d3b142deef5001460b7c170343dee2d96caa109ea14df8820001aa6c8c7f6cc1",
+    "offsets": {
+      "reroute": "0x2ca9f4c",
+      "hasWaypoint": "0x2ed713c",
+      "resetNearWaypoint": "0x2ed7150",
+      "skipWaypoint": "0x2ed7170",
+      "timeout": "0x2eeca4c",
+      "getDelay": "0x2eecbe8",
+      "prepareTimer": "0x2eecf0c",
+      "schedule": "0x2d041f0",
+      "manager": "0x2c9f760",
+      "javaBoolean": "0x3f561d4"
+    },
+    "signature": "()Z",
+    "keepAlive": "isMoto2ConnectedJNI",
+    "skipWaypoint": "consumeMoto2WaypointJNI"
+  },
+  "manifest": {
+    "permission": "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+    "service": "com.waze.moto2.Moto2ConnectionService",
+    "foregroundServiceType": 24
+  },
+  "cache": {
+    "query": "SELECT data,timestamp FROM tiles_table WHERE id=?;",
+    "sections": [
+      8,
+      29,
+      43
+    ]
+  },
+  "packages": {
+    "package.base": {
+      "ids": "APK-01 APK-02",
+      "review": "Compare the original base digest and verify the installed signing identity separately."
+    },
+    "manifest.service": {
+      "ids": "APK-01 CON-05 CON-06 GPS-01",
+      "review": "Verify permission, unexported connectedDevice and location service under application."
+    },
+    "package.dex": {
+      "ids": "APK-01",
+      "review": "Match edited and added classes to rebuilt DEX files and reserve the integration slot."
+    },
+    "native.arm64": {
+      "ids": "APK-01 CON-06 GPS-01 DST-06 DST-07 MAP-05 MAP-06",
+      "review": "Follow reroute and idle timer branches to JNI predicates. Locate tile SQL and verify WZDF sections against real roads."
+    }
+  },
+  "smali": {
+    "location.fix": {
+      "stem": "bp",
+      "ids": "GPS-01 GPS-02 VIA-01 VIA-02 MAP-01 MAP-04",
+      "review": "Trace the Android location passed to onLocation.",
+      "hooks": {
+        "q": "onLocation"
+      }
+    },
+    "navigation.speed_limit": {
+      "stem": "LocationSensorNativeManagerBase",
+      "ids": "NAV-07",
+      "review": "Follow the speedometer JNI parameters and verify limit units.",
+      "hooks": {
+        "updateSpeedometerJNI": "onSpeedLimit"
+      }
+    },
+    "activity.lifecycle": {
+      "stem": "MainActivity",
+      "ids": "CON-01 CON-04 CON-05 CON-06 ALT-02 TPM-05 DBG-01 DBG-03 DBG-04",
+      "review": "Pair resume and destroy with receiver registration and cleanup.",
+      "hooks": {
+        "onDestroy": "detach",
+        "onResume": "attach"
+      }
+    },
+    "navigation.instructions": {
+      "stem": "ch",
+      "ids": "NAV-02 NAV-03 ALT-01",
+      "review": "Trace current and next instructions through distance, turn enum and exit.",
+      "hooks": {
+        "<init>": "onInstruction"
+      }
+    },
+    "navigation.progress": {
+      "stem": "NavigationSessionEtaNativeManager",
+      "ids": "NAV-03 NAV-04 NAV-05 NAV-06 GPS-02 MAP-02 MAP-03 ALT-02 DST-07",
+      "review": "Follow duration minutes into v2 and distinguish meters and waypoint position.",
+      "hooks": {
+        "c": "onRemainingMinutes",
+        "d": "onRouteDistanceRemaining",
+        "g": "onWaypointPositionChanged"
+      }
+    },
+    "navigation.route": {
+      "stem": "ActiveNavigationRouteNativeManager",
+      "ids": "NAV-03 NAV-04 NAV-05 NAV-06 GPS-02 MAP-02 MAP-03 ALT-02 DST-07",
+      "review": "Find the active route callback and geometry decoder together.",
+      "hooks": {
+        "h": "onRoute",
+        "l": "moto2RouteGeometry"
+      }
+    },
+    "navigation.state": {
+      "stem": "NavigationSessionEtaNativeManagerBase",
+      "ids": "NAV-01 NAV-08 VIA-01 VIA-02 DST-07",
+      "review": "Trace state JNI transitions through start and finish.",
+      "hooks": {
+        "onNavigationStateChangedJNI": "onNavigationStateChanged"
+      }
+    },
+    "alerts.popup": {
+      "stem": "RtAlertsPopupNativeManager",
+      "ids": "ALT-02 ALT-03",
+      "review": "Find the decoded popup item delivered to the alerts manager.",
+      "hooks": {
+        "a": "onAlertPopup"
+      }
+    },
+    "settings.header": {
+      "stem": "ct",
+      "ids": "UI-01 TPM-01 TPM-03",
+      "review": "Locate the settings header spacing branch.",
+      "hooks": {
+        "x": ":tpms_header_spacing"
+      }
+    },
+    "settings.main_page": {
+      "stem": "gf",
+      "ids": "UI-01 UI-03 CON-01 CON-03 TPM-01",
+      "review": "Follow the main settings list before page rendering.",
+      "hooks": {
+        "G": "insertPage"
+      }
+    },
+    "native.predicates": {
+      "stem": "NativeManagerBase",
+      "ids": "CON-06 GPS-01 DST-06 DST-07",
+      "review": "Match both boolean JNI names to the service and one-shot request predicates.",
+      "hooks": {
+        "isMoto2ConnectedJNI": "shouldKeepWazeAlive",
+        "consumeMoto2WaypointJNI": "consume"
+      }
+    },
+    "service.lifecycle": {
+      "stem": "WazeAppService",
+      "ids": "CON-06 GPS-01",
+      "review": "Inspect service destruction while the connection must stay active.",
+      "hooks": {
+        "onDestroy": "shouldKeepWazeAlive"
+      }
+    },
+    "map.probe": {
+      "stem": "Moto2RoadProbeBridge",
+      "ids": "MAP-05 MAP-06",
+      "review": "Follow segment keys from the map resolver into the tile lookup."
+    },
+    "navigation.skip_waypoint": {
+      "stem": "Moto2RemoveWaypoint",
+      "ids": "DST-06 DST-07",
+      "review": "Follow native queue recalculation and same-thread request consumption."
+    },
+    "navigation.markers": {
+      "stem": "Moto2RouteMarkers",
+      "ids": "NAV-02 NAV-03 NAV-05 MAP-03 ALT-01 ALT-02 ALT-03",
+      "review": "Trace route events and waypoint markers into guidance."
+    },
+    "navigation.stop": {
+      "stem": "Moto2StopNavigation",
+      "ids": "NAV-08",
+      "review": "Trace both StopFollowNTV and stopNavigationNTV."
+    },
+    "alerts.query": {
+      "stem": "Moto2RadarQuery",
+      "ids": "ALT-02 ALT-03 ALT-04 ALT-05",
+      "review": "Follow native camera and police queries to their result lists."
+    },
+    "settings.device_page": {
+      "stem": "BeelineDevicePage",
+      "ids": "UI-01 CON-03",
+      "review": "Trace device detail pages through the settings context."
+    },
+    "settings.device_row": {
+      "stem": "BeelineDeviceRow",
+      "ids": "UI-01 CON-03",
+      "review": "Compare device row constructors with list rendering."
+    },
+    "settings.devices": {
+      "stem": "BeelineDevices",
+      "ids": "UI-01 CON-03",
+      "review": "Follow paired device enumeration into settings."
+    },
+    "settings.beeline": {
+      "stem": "BeelinePage",
+      "ids": "UI-01 UI-03 CON-01 CON-03",
+      "review": "Check the Beeline page against the main page interface."
+    },
+    "settings.paired_device": {
+      "stem": "BeelinePairedDevice",
+      "ids": "UI-01 CON-03",
+      "review": "Trace paired device selection into its detail page."
+    },
+    "settings.entry": {
+      "stem": "BeelineSetting",
+      "ids": "UI-01 UI-03 CON-01 TPM-01",
+      "review": "Match the setting enum and click handler to the page factory."
+    },
+    "settings.tpms_content": {
+      "stem": "TpmsContent",
+      "ids": "UI-01 TPM-01 TPM-03 TPM-04",
+      "review": "Check sensor values and thresholds against the settings renderer."
+    },
+    "settings.tpms_page": {
+      "stem": "TpmsPage",
+      "ids": "UI-01 TPM-01 TPM-03",
+      "review": "Follow the TPMS page through the settings context."
+    }
+  },
+  "reflection": {
+    "map.nearest_line": {
+      "ids": "MAP-05 MAP-06",
+      "review": "Follow map/z.i from map/s to the native line lookup and MapLine decoder.",
+      "contracts": [
+        "com/waze/map/MapLineResolverNativeManager findNearestLineNTV(II)[B",
+        "com/waze/jni/protos/map/MapLine getLineId()I getTileId()I getPositionsList()Ljava/util/List;",
+        "com/waze/jni/protos/Position$IntPosition getLatitude()I getLongitude()I"
+      ]
+    },
+    "settings.language": {
+      "ids": "UI-02",
+      "review": "Trace the settings locale query to the language fallback.",
+      "contracts": [
+        "com/waze/settings/SettingsNativeManager getLanguagesLocaleNTV()Ljava/lang/String;"
+      ]
+    },
+    "services.resolve": {
+      "ids": "UI-02 DST-01 DST-02 DST-04 DST-05 DST-06 DBG-04",
+      "review": "Find the static resolver returning a service by Class.",
+      "contracts": [
+        "d/c/a/d +e(Ljava/lang/Class;)Ljava/lang/Object;"
+      ]
+    },
+    "search.callbacks": {
+      "ids": "DST-01 DST-02 DST-04 DST-05 DST-06 DBG-04",
+      "review": "Check continuation resume, suspended marker and callback argument.",
+      "contracts": [
+        "g/d/e getContext()Lg/d/k; resumeWith(Ljava/lang/Object;)V",
+        "g/d/a/a +a:Lg/d/a/a;",
+        "g/d/l +a:Lg/d/l;",
+        "g/h/a/l invoke(Ljava/lang/Object;)Ljava/lang/Object;",
+        "g/ab +a:Lg/ab;"
+      ]
+    },
+    "search.nearby": {
+      "ids": "DST-04 DST-05",
+      "review": "Trace category to result list and coordinates. Verify the name getter reads field g. C reads another field.",
+      "contracts": [
+        "com/waze/search/bd h(Lcom/waze/ba/d/x;Ljava/util/Set;Lcom/waze/co/d;Lg/d/e;)Ljava/lang/Object;",
+        "com/waze/ba/d/x",
+        "com/waze/ba/c/e <init>(Ljava/lang/String;)V",
+        "com/waze/co/d +MOBILE:Lcom/waze/co/d;",
+        "d/b/c +b(Ljava/lang/Object;)V",
+        "com/waze/search/bc n()Lcom/waze/ba/c/l;",
+        "com/waze/ba/c/l d()Ljava/util/List;",
+        "com/waze/ba/d/n D()Ljava/lang/String; i()Lcom/waze/shared_infra/h/b;",
+        "com/waze/shared_infra/h/b a()D b()D",
+        "com/waze/ba/d/x +p(Lcom/waze/ba/d/n;)Lcom/waze/place/data/q;"
+      ]
+    },
+    "favorites.load": {
+      "ids": "DST-01 DST-02 DST-04 DBG-04",
+      "review": "Follow k.a through o.e to Favorites. Check address and display name separately.",
+      "contracts": [
+        "com/waze/favorites/k a(Lg/h/a/l;)V",
+        "com/waze/jni/protos/favorites/Favorites getFavoritesList()Ljava/util/List;",
+        "com/waze/jni/protos/favorites/Favorite",
+        "com/waze/favorites/d <init>(Lcom/waze/jni/protos/favorites/Favorite;)V d()Lcom/waze/place/data/AddressItem; e()Ljava/lang/String;"
+      ]
+    },
+    "navigation.waypoint_state": {
+      "ids": "DST-05 DST-06",
+      "review": "Trace waypoint validation in modules/navigation/y to the state updated by navigate/cx.g.",
+      "contracts": [
+        "com/waze/navigate/dw P()Lkotlinx/coroutines/b/cd;",
+        "kotlinx/coroutines/b/cd d()Ljava/lang/Object;",
+        "com/waze/navigate/dw y()Z"
+      ]
+    },
+    "navigation.request": {
+      "ids": "DST-02 DST-05 DST-06 DBG-04",
+      "review": "Follow address and venue constructors to the coordinator and await completion.",
+      "contracts": [
+        "com/waze/place/data/AddressItem",
+        "com/waze/place/data/q",
+        "com/waze/modules/navigation/ae <init>(Lcom/waze/place/data/AddressItem;)V <init>(Lcom/waze/place/data/q;)V",
+        "com/waze/modules/navigation/ak <init>(Lcom/waze/modules/navigation/ad;Lcom/waze/modules/navigation/ag;Lcom/waze/modules/a/a/b;ZLcom/waze/modules/navigation/ap;Lcom/waze/modules/navigation/ao;ZLcom/waze/modules/navigation/an;Ljava/util/UUID;I)V",
+        "com/waze/modules/navigation/ad +z:Lcom/waze/modules/navigation/ad;",
+        "com/waze/modules/navigation/ag",
+        "com/waze/modules/navigation/an",
+        "com/waze/modules/navigation/ap +a:Lcom/waze/modules/navigation/ap; +b:Lcom/waze/modules/navigation/ap;",
+        "com/waze/modules/navigation/ao +b:Lcom/waze/modules/navigation/ao;",
+        "com/waze/modules/navigation/ah +a:Lcom/waze/modules/navigation/ah;",
+        "com/waze/modules/navigation/bn e(Lcom/waze/modules/navigation/ak;)Lcom/waze/shared_infra/coordinators/c;",
+        "com/waze/shared_infra/coordinators/c d()Lkotlinx/coroutines/an;",
+        "kotlinx/coroutines/an c(Lg/d/e;)Ljava/lang/Object;"
+      ]
+    }
+  }
+}

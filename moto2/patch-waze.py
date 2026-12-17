@@ -26,7 +26,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("decoded_apk", type=Path)
     decoded_apk = parser.parse_args().decoded_apk.resolve()
-    patches = Path(__file__).resolve().with_name("smali-patches")
+    root = Path(__file__).resolve().parent
+    catalog = json.loads((root / "dependencies.json").read_text(encoding="utf8"))
+    patches = root / catalog["patches"]
     edits_by_file = json.loads((patches / "edits.json").read_text(encoding="utf-8"))
 
     pending = {}

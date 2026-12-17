@@ -134,14 +134,19 @@ class Tree:
                         yield method
 
 
-def collect(reference, edits, additions, reflection, sites_out=None):
+def collect(reference, edits, additions, reflection, sites_out=None, origins=None):
     """Identify the original methods enclosing edits and methods called by our bridges."""
     targets = defaultdict(set)
 
-    def bridge(source, ids):
+    def track(owner, signature, ids, key):
+        targets[owner, signature].update(ids)
+        if origins is not None:
+            origins[owner, signature].add(key)
+
+    def bridge(source, ids, key):
         for owner, signature in c.REFERENCE.findall(source):
             if "(" in signature and not owner.startswith(c.EXTERNAL):
-                targets[owner, signature].update(ids)
+                track(owner, signature, ids, key)
 
     inserted_methods = set()
     for relative, patch in edits.items():
@@ -149,6 +154,7 @@ def collect(reference, edits, additions, reflection, sites_out=None):
         source = path.read_text(encoding="utf8")
         if c.PATCH["digest"](source) != patch["inputSha256"]:
             raise ValueError(f"Referência incompatível com edits.json em {relative}. Use o original sem patches.")
+        key = c.BY_STEM[path.stem]
         ids = c.IMPACT[path.stem].split()
         sites = list(methods(relative, source))
         for edit in patch["edits"]:
@@ -159,29 +165,29 @@ def collect(reference, edits, additions, reflection, sites_out=None):
             enclosing = None
             for method in sites:
                 if method.line <= edit["start"] < method.end:
-                    targets[method.owner, method.signature].update(ids)
+                    track(method.owner, method.signature, ids, key)
                     enclosing = method
                     break
             if sites_out is not None:
-                sites_out.append(dict(file=relative, index=edit["start"], ids=ids,
+                sites_out.append(dict(file=relative, dependency=key, index=edit["start"], ids=ids,
                                       original=enclosing.location() if enclosing else None))
-            bridge(inserted, ids)
+            bridge(inserted, ids, key)
     added_classes = set()
     for path in additions:
         source = path.read_text(encoding="utf8")
         added_classes.add(c.CLASS.search(source)[1])
-        bridge(source, c.IMPACT[path.stem].split())
-    for ids, contracts in reflection.values():
+        bridge(source, c.IMPACT[path.stem].split(), c.BY_STEM[path.stem])
+    for key, (ids, contracts) in reflection.items():
         for line in contracts.strip().splitlines():
             owner, *members = line.split()
             for member in members:
                 if "(" in member:
-                    targets[owner, member.lstrip("+")].update(ids.split())
+                    track(owner, member.lstrip("+"), ids.split(), key)
     return {key: ids for key, ids in targets.items()
             if key[0] not in added_classes and key not in inserted_methods}
 
 
-def compare(reference, candidate, targets):
+def compare(reference, candidate, targets, origins=None):
     changed = []
     pending = defaultdict(list)
     checked = 0
@@ -189,15 +195,16 @@ def compare(reference, candidate, targets):
         old = reference.lookup(owner, signature)
         if not old:
             raise ValueError(f"Contrato ausente na referência L{owner};->{signature}")
+        dependencies = sorted(origins[owner, signature]) if origins is not None else []
         checked += 1
         new = candidate.lookup(owner, signature)
         if (new and new.owner == old.owner and new.flags == old.flags
                 and instructions(new) == instructions(old)):
             if new.path != old.path:
-                changed.append(dict(ids=sorted(ids), original=old.location(), current=new.location(),
+                changed.append(dict(ids=sorted(ids), dependencies=dependencies, original=old.location(), current=new.location(),
                                     candidates=[], change="movido", review="Conferir DEX de destino e empacotamento"))
             continue
-        row = dict(ids=sorted(ids), original=old.location(), candidates=[],
+        row = dict(ids=sorted(ids), dependencies=dependencies, original=old.location(), candidates=[],
                    change="alterado" if new else "ausente")
         if new:
             row["current"] = new.location()
@@ -238,14 +245,15 @@ def compare(reference, candidate, targets):
 def analyze(reference, candidate, sites):
     edits = json.loads((c.PATCHES / "edits.json").read_text(encoding="utf8"))
     old = Tree(reference)
-    targets = collect(old, edits, (c.PATCHES / "added").rglob("*.smali"), c.REFLECTION, sites)
+    origins = defaultdict(set)
+    targets = collect(old, edits, (c.PATCHES / "added").rglob("*.smali"), c.REFLECTION, sites, origins)
     new = Tree(candidate)
     for site in sites:
         if site["original"]:
             owner, signature = site["original"]["method"][1:].split(";->", 1)
             match = new.lookup(owner, signature)
             site["current"] = match.location() if match else None
-    return compare(old, new, targets)
+    return compare(old, new, targets, origins)
 
 
 def run(args):
@@ -317,6 +325,9 @@ def display(data):
     for row in data["changes"]:
         old = row["original"]
         print(f"[{row['change'].upper()}] {old['method']}  {' '.join(row['ids'])}")
+        for key in row["dependencies"]:
+            group = "smali" if key in c.CATALOG["smali"] else "reflection"
+            print(f"  {key}: {c.CATALOG[group][key]['review']}")
         print(f"  Original {old['file']}:{old['line']}")
         if "current" in row:
             new = row["current"]

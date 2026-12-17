@@ -4,6 +4,15 @@ Maintain one supported version at a time. Commit and tag the working state befor
 
 The [analyzer](../moto2/tests/migration.py) compares integration points in the supported release and the candidate. It leaves APKs and patches unchanged and installs nothing. Run the commands from the repository root with Python 3.9+, JDK 17+ and Apktool 3.0.3. Set `APKTOOL_JAR` or pass `--apktool path/to/apktool.jar`.
 
+## Maintain the dependency catalog
+
+Edit [dependencies.json](../moto2/dependencies.json) in place for the single supported release. Keep group keys stable when Waze renames a class. Each group has space-separated inventory `ids` and a `review` hint for locating or validating the dependency. Record field evidence and assumptions in the [dependency map](features.md#dependency-map).
+
+- Keep the five digests in the file named by `apkHashes`. The certificate identifies the existing integration key and must survive upgrades.
+- Match `dex` to the rebuilt directories and reserve `integrationDex` for Java. Keep original hashes, insertion indices and replacements in [edits.json](../moto2/smali-patches/edits.json). Each edited or added class needs a unique `stem` in `smali`. For edits, `hooks` maps enclosing method names to expected calls or labels after patching. The analyzer derives full signatures from the clean decode and bridge sources.
+- In each reflection group’s `contracts` array, use one class per line followed by method or field descriptors. Prefix static members with `+`. Check Java call sites and verify returned values even when descriptors match.
+- Review the manifest service, native library digests, hexadecimal offsets, JNI predicates and cache SQL. Cache sections are ordered by geometry, base type and extended type. Compare them with the Java decoder and validate road types on hardware. Keep independent regression expectations for ARM64 branch destinations and register use.
+
 ## 1. Compare releases before editing patches
 
 Keep the supported originals in `waze-apks/5.29.5.0/`. Put the next release in a separate directory such as `waze-apks/candidate/`. Each directory must contain `waze.apk` or `base.apk` and a matching `split_config.arm64_v8a.apk`. If both base names exist, the tool uses `waze.apk`.
@@ -26,15 +35,15 @@ If you already decoded both original base APKs with `apktool d -r --no-assets`, 
 python moto2/tests/migration.py --reference moto2/build/original --candidate moto2/build/candidate
 ```
 
-The analyzer treats a directory containing `smali*` directories as decoded output. A decoded candidate limits analysis to smali. Pass the candidate APK directory to include the four groups of checks for the APK, manifest, DEX files and ARM64 library. The library check compares hashes only. It cannot locate new native functions.
+The analyzer treats a directory containing `smali*` directories as decoded output. A decoded candidate limits analysis to smali. Pass the candidate APK directory to include the four groups of checks for the APK, manifest, DEX files and ARM64 library. The library check verifies the digest and tile query. It cannot locate new native functions.
 
 ## 2. Interpret the results
 
 | JSON field | Interpretation |
 |---|---|
 | `checks` | Structural checks and hashes. A new APK usually changes the hash even when many methods remain unchanged. |
-| `sites` | Each edit in `edits.json`, its original zero-based index and its enclosing method when available. The `line` field gives the one-based declaration line. Never use it as an automatic insertion point. |
-| `methods` and `changes` | Total methods compared and differences in signatures, implementations, modifiers or locations. Includes patched methods, calls from smali bridges and the reflection catalog. Field changes may also appear in `checks`. |
+| `sites` | Each edit in `edits.json`, its catalog `dependency`, its original zero-based index and its enclosing method when available. The `line` field gives the one-based declaration line. Never use it as an automatic insertion point. |
+| `methods` and `changes` | Total methods compared and differences in signatures, implementations, modifiers or locations. Includes patched methods, calls from smali bridges and the reflection catalog. Each change lists all contributing group keys in `dependencies`. Field changes may also appear in `checks`. |
 | `candidates` | Up to three possible matches per method with file, line, signature and reasons for the match. |
 | `review_ids` | Combined list of [inventory](features.md) IDs to investigate. Potential impact may extend to the entire modified file. |
 
@@ -48,7 +57,7 @@ The score measures structural similarity. It does not estimate the probability o
 
 ## 3. Validate the port
 
-1. Review flagged sites and update the affected patches and reflection contracts. Check DEX destinations and native contracts before updating [APK hashes](../moto2/apks.sha256), the native input and output digests, and `VERSION` and `DEX` in `moto2/tests/compatibility.py`. Update the integration in place and retain prior implementations in Git.
+1. Review flagged sites and update the affected patches and reflection contracts. Check DEX destinations and native contracts before updating [APK hashes](../moto2/apks.sha256), the native input and output digests, and `version` and `dex` in the dependency catalog. Update the integration in place and retain prior implementations in Git.
 2. Run the [compatibility checks](features.md#automated-compatibility-checks) with the new APKs and the adapted configuration.
 3. Decode another clean copy of the base APK in a private working directory. The first command below **modifies that copy**. The second reads the patched files.
 

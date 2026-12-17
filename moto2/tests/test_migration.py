@@ -104,7 +104,10 @@ class MigrationTests(unittest.TestCase):
         edits = {"smali_classes7/example/ch.smali": dict(
             inputSha256=c.PATCH["digest"](source()), edits=[dict(start=6, replacement=[
                 "    invoke-static {}, Lexample/Helper;->save()V\n"])])}
-        targets = m.collect(m.Tree(self.old), edits, [], {"search": ("DST-01", "example/ch a(I)V")})
+        origins = m.defaultdict(set)
+        targets = m.collect(m.Tree(self.old), edits, [], {"search": ("DST-01", "example/ch a(I)V")},
+                            origins=origins)
+        self.assertEqual({"navigation.instructions", "search"}, origins["example/ch", "a(I)V"])
         self.assertEqual({"NAV-02", "NAV-03", "ALT-01", "DST-01"}, targets["example/ch", "a(I)V"])
         self.assertIn(("example/Helper", "save()V"), targets)
         self.write(self.old, "ch", source(value="0x2"))
@@ -151,6 +154,7 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual([], data["changes"])
         self.assertIn("NAV-02", data["review_ids"])
         site, = data["sites"]
+        self.assertEqual("navigation.instructions", site["dependency"])
         self.assertEqual(6, site["index"])
         self.assertEqual(4, site["original"]["line"])
         self.assertEqual(6, site["current"]["line"])

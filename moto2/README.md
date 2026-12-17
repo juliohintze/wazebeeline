@@ -2,6 +2,8 @@
 
 The supported release is **Waze 5.29.5.0**. Use Python 3.9+, Node.js, Apktool 3.0.3, JDK 17+, Android SDK Build Tools 36.0.0 and the [JVM prerequisites](#run-the-jvm-tests). Set `JAVA_HOME`, `ANDROID_HOME` and `APKTOOL_JAR`.
 
+The [dependency catalog](dependencies.json) defines the supported release and its integration contracts. See the [maintenance guide](../docs/upgrade-waze.md#maintain-the-dependency-catalog).
+
 Place the five [original APKs](apks.sha256) in `waze-apks/5.29.5.0/` and reuse `moto2/moto2-test.p12` across checkouts. From the repository root, run `python moto2/build.py`. The build checks all inputs, decodes the base in a fresh directory, validates smali and reflection contracts, runs JVM tests, rebuilds DEX 4–7, adds DEX 11 and patches the manifest and ARM64 library. It prints the final `signed` directory after verifying signatures and alignment. It never installs apps or creates keys.
 
 To experiment with smali, decode the original APK with `apktool d -r --no-assets -o <folder> waze-apks/5.29.5.0/base.apk` and run `python moto2/patch-waze.py <folder>`. The script verifies the SHA-256 digests before and after applying the specified edits. Patch ranges use zero-based line indices with an exclusive end. Within a replacement, a number refers to a line in the original smali generated locally.

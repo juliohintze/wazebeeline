@@ -193,10 +193,10 @@ The report lists groups with the checked integration point (`check`), potentiall
 
 1. Check the base, ARM64 library, manifest and DEX availability. A new base typically fails the hash check. The checker continues to reveal other differences. All build safeguards remain active.
 2. Check patch input and output hashes. Formatting alone may change a file. Review the insertion point before adjusting indices or hashes.
-3. Check smali bridge references and reflection contracts in `moto2/tests/compatibility.py`. A missing signature identifies where to investigate. Repeated IDs indicate shared dependencies.
+3. Check smali bridge references and reflection contracts in the [dependency catalog](../moto2/dependencies.json). A missing signature identifies where to investigate. Repeated IDs indicate shared dependencies.
 4. Validate affected scenarios in Waze and on hardware. Static checks cannot confirm semantics, units, event delivery, cache data format, installation signatures or physical behavior. Some IDs lack a statically verifiable dependency.
 
-To test the checker itself without APKs, run `python -m unittest discover -s moto2/tests -v`. When adding a patch or reflection dependency, update `IMPACT` or `REFLECTION` and the corresponding tests.
+To test the checker itself without APKs, run `python -m unittest discover -s moto2/tests -v`. When adding a patch or reflection dependency, update the corresponding `smali` or `reflection` group in the catalog and the corresponding tests.
 
 ## Manual validation
 
@@ -214,6 +214,8 @@ On an earlier road trip, the user also confirmed minimap display, speed camera a
 These observations cover the successful workflows. Screen lock, BLE loss and recovery, inactivity timeouts, physical TPMS readings and alerts, and error handling still need separate checks.
 
 ## Dependency map
+
+The [dependency catalog](../moto2/dependencies.json) links each integration group to inventory IDs and review instructions. Its stable keys identify roles across obfuscation changes. The migration report uses these keys for edit sites and changed methods. The following observations explain how to check the meaning of a match.
 
 The [patch catalog](../moto2/smali-patches/edits.json) contains 18 edits across 12 files. Check the 13 [added classes](../moto2/smali-patches/added/), [reflection contracts](../moto2/tests/compatibility.py) and native dependencies as well. Locate equivalent behavior before updating obfuscated names.
 

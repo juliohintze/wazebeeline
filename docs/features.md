@@ -126,6 +126,12 @@ Use the [JVM prerequisites](../moto2/README.md#run-the-jvm-tests), Build Tools 3
 
 ### Limits of local tests
 
+The JVM tests also exercise the following boundaries with synthetic data.
+
+- **BLE-02.** A pending battery read waits for a write, blocks queued frames and ignores stale callbacks. A failed read releases the queue. A simulated five-second timeout closes a stalled read or write. On hardware, verify actual callback timing, queue recovery and reconnection after radio loss.
+- **APK-03.** Simulated termination after each of five successful preference commits preserves the previous sensor, settings and mileage until journal removal. After removal the new state survives. Recovery is idempotent. Android disk persistence and termination during a commit remain unverified.
+- **MAP-02.** Decoded BLE geometry distinguishes repeated visits to a crossing and parallel legs about six meters apart. Missing or implausible distance falls back to the closest segment. A return leg about 22 meters away cannot override a fix on the outbound leg. Repeat with real GPS drift and rerouting on the device.
+
 | IDs | Automated evidence | Outstanding device checks |
 |---|---|---|
 | UI-01, UI-02, UI-03 | Both icon colors, English fallback, catalog validation, defaults and speed limit setting changes in memory | Page insertion and reopening, Waze language and persistence on disk |

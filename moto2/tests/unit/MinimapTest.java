@@ -13,6 +13,35 @@ public class MinimapTest {
     private static final Path ROOT = Path.of(System.getProperty("moto2.root"));
     private final StringBuilder svg = new StringBuilder();
     private double sin, cos, scale, shift, perspective, depth;
+    private int furthestNorthRemaining = Integer.MIN_VALUE;
+
+    @Test public void MAP02_parallelReturnUsesRemainingDistanceWithinGpsMargin() {
+        // Northbound on the GPS fix, then southbound on a parallel street about 6 m east.
+        assertTrue(northernExtent(54, 340) > 100);
+        assertEquals(0, northernExtent(54, 111));
+        assertTrue(northernExtent(54, -1) > 100);
+        assertTrue(northernExtent(54, 900) > 100);
+        // A much more distant return leg must not win even with a matching distance.
+        assertTrue(northernExtent(200, 111) > 100);
+    }
+
+    private static int northernExtent(int east, int remaining) {
+        int[] route = {-1000,0, 1000,0, 1000,east, -1000,east};
+        return northernExtent(route, remaining);
+    }
+
+    @Test public void MAP02_sameCrossingOnTwoDifferentLegs() {
+        int[] route = {-1000,0, 1000,0, 1000,-1000, 0,-1000, 0,1000};
+        assertTrue(northernExtent(route, 557) > 100);
+        assertEquals(0, northernExtent(route, 111));
+    }
+
+    private static int northernExtent(int[] route, int remaining) {
+        var decoder = new MinimapTest();
+        decoder.render(Moto2Route.frame(route, new Moto2Route.Markers(), 0, 0, 0, false,
+                List.of(), null, remaining, null, List.of(), List.of(), null));
+        return decoder.furthestNorthRemaining;
+    }
 
     @Test public void MAP01_stopped() throws IOException { check("stopped", 0, 0, 0); }
     @Test public void MAP01_MAP03_MAP05_slow() throws IOException { check("slow", 0, 194, 0); }
@@ -125,6 +154,7 @@ public class MinimapTest {
         while (input.available() > 0) {
             x += delta(input);
             y += delta(input);
+            if (type == 1) furthestNorthRemaining = Math.max(furthestNorthRemaining, y);
             double forward = x*sin + y*cos;
             double z = forward*perspective + depth;
             long right = Math.round((x*cos - y*sin)/z);

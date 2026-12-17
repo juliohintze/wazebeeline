@@ -16,6 +16,7 @@ import compatibility as c
 import migration
 import native_analysis
 import proposals
+import review_benchmark
 
 
 def git(*args):
@@ -71,6 +72,8 @@ def export_review(report, folder):
     index = dict(format=proposals.FORMAT, version=c.VERSION, reference=report["reference"], candidate=report["candidate"],
                  mode=report["mode"], review_ids=report["review_ids"], packages=report["packages"],
                  review_only=True, tasks=tasks)
+    if report["mode"] == review_benchmark.MODE:
+        index["seed"] = report["seed"]
     save(folder / "index.json", index)
 
 
@@ -171,6 +174,13 @@ def main(argv=None):
     correction.add_argument("index", type=Path)
     correction.add_argument("rounds", type=Path, nargs="+", help="Response directories, oldest first")
     correction.add_argument("--max-attempts", type=int, default=3)
+    benchmark = commands.add_parser("benchmark", help="Prepare blinded historical review packets offline")
+    benchmark.add_argument("--old", type=Path, default=BUILD / "compat-original")
+    benchmark.add_argument("--new", type=Path, default=BUILD / "original-5.29.5.0")
+    benchmark.add_argument("--seed", type=int, default=1)
+    scoring = commands.add_parser("score", help="Score offline benchmark answer folders, oldest first")
+    scoring.add_argument("index", type=Path)
+    scoring.add_argument("rounds", type=Path, nargs="+")
     args = parser.parse_args(argv)
     try:
         if args.action == "checkpoint":
@@ -186,9 +196,20 @@ def main(argv=None):
             return int(not report["valid"])
         if args.action == "retry":
             return retry(args)
+        if args.action == "benchmark":
+            report = review_benchmark.prepare(args.old, args.new, args.seed)
+            BUILD.mkdir(exist_ok=True)
+            folder = Path(tempfile.mkdtemp(prefix="benchmark-", dir=BUILD))
+            export_review(report, folder)
+            print(json.dumps(dict(index=str(folder / "index.json"), tasks=len(report["changes"]), seed=args.seed)))
+            return 0
+        if args.action == "score":
+            result = review_benchmark.score(args.index, args.rounds)
+            print(json.dumps(result, indent=2))
+            return int(not result["passed"])
         return build_and_verify()
     except (OSError, ValueError, KeyError, TypeError, RecursionError, BadZipFile, subprocess.CalledProcessError) as error:
-        if args.action in ("validate", "retry") or getattr(args, "json", False):
+        if args.action in ("validate", "retry", "benchmark", "score") or getattr(args, "json", False):
             print(json.dumps(dict(error=str(error))))
         else:
             print(f"Upgrade incomplete: {error}", file=sys.stderr)

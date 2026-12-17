@@ -73,6 +73,20 @@ The default limit is three submitted answers per task. Override it with `--max-a
 
 Exit code 0 means every task has a structurally valid proposal. Code 1 means pending work or human review remains. Check the queue count before requesting more answers. Code 2 indicates an invalid input or failed replay. The `complete` flag counts valid manual responses, so it can be true with exit code 1. The command never invokes a model, applies a decision or modifies the original packets.
 
+### Offline reviewer benchmark
+
+Run `python moto2/tools/upgrade.py benchmark --seed 1` to generate a local exercise from the historical migration. This requires the Git history and clean decoded trees described in [the regression benchmark](#regression-benchmark-for-analyzer-changes). Pass `--old` and `--new` to select other paths to those same versions. No model, network service, phone or signing key is used.
+
+The command prints the path to a new ignored index. The 50 tasks cover missing signatures, including two removed methods and one redesigned workflow. Each packet contains bounded instruction excerpts, flags and up to three alternatives. The generator retains analyzer suggestions, fills open slots with same-package alternatives of compatible shape, and orders choices by a seeded hash. It omits ranks, scores, current catalog hints and expected answers. Even the only listed candidate can be wrong. Use manual review if no option fits. Keep these packets local.
+
+Use the [response format](#validate-structured-review-responses) and [round naming rules](#retry-invalid-or-missing-responses). Use the same index for every reviewer in a comparison, with separate answer directories. A new index has fresh task IDs even with the same seed. The scorer loads the answer key after validating responses.
+
+```sh
+python moto2/tools/upgrade.py score <analysis-directory>/index.json <round-1> <round-2>
+```
+
+The JSON summary separates correct and wrong selections, necessary manual decisions (`manual_required`), declined available matches (`abstained`) and missing valid decisions (`unanswered`). Compare `correct` with the 47 direct mappings, the recoverable subset (`available`) and the first-choice control (`first_option_correct`). Treat a manual decision as distinct from a successful mapping. Exit code 0 requires every available match and correct deferral of every other case. Code 1 indicates a remaining error, abstention or unanswered task. Code 2 indicates an input failure. The exercise measures selection among supplied alternatives on a known migration. It cannot measure independent discovery or predict performance on a future release.
+
 ## Maintain the dependency catalog
 
 Edit [dependencies.json](../moto2/dependencies.json) in place for the single supported release. Keep group keys stable when Waze renames a class. Each group has space-separated inventory `ids` and a `review` hint for locating or validating the dependency. Record field evidence and assumptions in the [dependency map](features.md#dependency-map).

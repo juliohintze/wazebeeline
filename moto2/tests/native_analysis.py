@@ -20,18 +20,20 @@ class Elf:
             raise ValueError("Expected an ELF64 little-endian AArch64 shared library")
         ph, sh = struct.unpack_from("<QQ", data, 32)
         ps, pc, ss, sc, names = struct.unpack_from("<5H", data, 54)
-        if (ps != 56 or ss != 64 or ph + pc*ps > len(data) or sh + sc*ss > len(data)
+        if (struct.unpack_from("<I", data, 20)[0] != 1 or struct.unpack_from("<H", data, 52)[0] != 64
+                or ph < 64 or sh < 64 or ps != 56 or ss != 64
+                or ph + pc*ps > len(data) or sh + sc*ss > len(data)
                 or not 0 < names < sc):
             raise ValueError("Invalid or missing ELF tables")
         loads = [struct.unpack_from("<II6Q", data, ph+i*ps) for i in range(pc)]
         loads = [p for p in loads if p[0] == 1]
+        if any(p[2]+p[5] > len(data) or p[5] > p[6] or p[3]+p[6] > 2**64 for p in loads):
+            raise ValueError("Invalid ELF load segment")
         rx = [p for p in loads if p[1] == 5]
         if len(rx) != 1:
             raise ValueError("Expected one read-only executable segment")
         segment = rx[0]
         end = segment[2] + segment[5]
-        if end > len(data) or segment[6] < segment[5]:
-            raise ValueError("Invalid executable segment")
         following = min((p[2] for p in loads if p[2] > segment[2]), default=end)
         self.layout = dict(rx_end=hex(end), next_load=hex(following),
                            zero_gap=following > end and following <= len(data) and not any(data[end:following]),
@@ -48,7 +50,7 @@ class Elf:
             return data[start:stop]
 
         text = [s for s in sections if string(sections[names], s[0]) == b".text"]
-        if len(text) != 1 or not text[0][2] & 4:
+        if len(text) != 1 or text[0][1] != 1 or text[0][2] & 6 != 6:
             raise ValueError("Missing executable .text section")
         section = text[0]
         self.start, self.end = section[4], section[4] + section[5]

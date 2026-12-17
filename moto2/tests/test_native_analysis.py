@@ -1,6 +1,7 @@
 """ARM64 comparison regressions using synthetic words and the supported split."""
 from types import SimpleNamespace
 import unittest
+import struct
 from unittest.mock import patch
 
 import compatibility as c
@@ -49,6 +50,17 @@ class NativeTests(unittest.TestCase):
         for offset in (-4, 1, 4):
             with self.assertRaises(ValueError):
                 native.locate(self.ref, self.ref, offset)
+
+    def test_non_executable_load_must_fit_file_and_memory(self):
+        data = bytearray(320)
+        data[:7] = b"\x7fELF\x02\x01\x01"
+        struct.pack_into("<HHIQQQ", data, 16, 3, 183, 1, 0, 64, 176)
+        struct.pack_into("<6H", data, 52, 64, 56, 2, 64, 2, 1)
+        struct.pack_into("<II6Q", data, 64, 1, 5, 0, 0, 0, 64, 64, 4)
+        for offset, size, memory in [(319, 2, 2), (304, 8, 4)]:
+            struct.pack_into("<II6Q", data, 120, 1, 4, offset, 512, 0, size, memory, 1)
+            with self.assertRaisesRegex(ValueError, "load segment"):
+                native.Elf(data)
 
     def test_native_only_requires_review_for_a_changed_digest(self):
         args = SimpleNamespace(native_only=True, candidate=c.APKS, reference=c.APKS, post_patch=None)

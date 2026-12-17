@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,6 +13,29 @@ runner = runpy.run_path(str(ROOT / "run_tests.py"))
 
 
 class CoverageTests(unittest.TestCase):
+    def test_APK01_reject_wrong_signed_payload(self):
+        c = runner["checks"]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(c, "APKS", Path(tmp)), \
+                patch.object(c, "MANIFEST", return_value=b"patched"):
+            out = Path(tmp) / "signed"
+            out.mkdir()
+            with ZipFile(c.APKS / "base.apk", "w") as base:
+                base.writestr("AndroidManifest.xml", b"original")
+                for i in c.DEX:
+                    base.writestr(f"classes{i}.dex", b"old")
+            with ZipFile(out / c.NATIVE["split"], "w") as arm:
+                arm.writestr(c.NATIVE["library"], b"unpatched")
+            for fault in ("manifest", "dex", "integration", "native"):
+                with ZipFile(out / "base.apk", "w") as base:
+                    base.writestr("AndroidManifest.xml", b"original" if fault == "manifest" else b"patched")
+                    for i in c.DEX:
+                        base.writestr(f"classes{i}.dex", b"old" if fault == "dex" else b"new")
+                    if fault != "integration":
+                        base.writestr(c.INTEGRATION_DEX, b"added")
+                with self.assertRaisesRegex(ValueError, {"manifest": "manifest", "dex": "Unmodified",
+                                                        "integration": "Missing", "native": "SHA-256"}[fault]):
+                    runner["check_payload"](out)
+
     def test_multiple_ids_and_uncovered_inventory(self):
         self.assertEqual(["NAV-01", "NAV-02"], runner["labels"]("Test.NAV01_NAV02_frame"))
         rows = [dict(suite="jvm", name="test", ids=["NAV-01"], status="skipped"),

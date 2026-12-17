@@ -12,6 +12,7 @@ import tempfile
 import traceback
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
@@ -84,7 +85,7 @@ def suites(add, decoded):
     base = checks.check_packages(checks.APKS, report)
     with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
         stage = Path(tmp)
-        if not decoded.is_dir():
+        if decoded is None:
             try:
                 decoded = checks.decode(base, apktool, stage)
             except (OSError, subprocess.CalledProcessError):
@@ -108,6 +109,28 @@ def package_code(line, name, version, base_code):
     elif code != base_code or fields.get("split") != name[6:-4]:
         raise ValueError(f"Split incompatível em {name}")
     return code
+
+
+def check_payload(folder):
+    with ZipFile(checks.APKS / "base.apk") as original, ZipFile(folder / "base.apk") as base:
+        manifest = "AndroidManifest.xml"
+        names = base.namelist()
+        for name in [manifest, checks.INTEGRATION_DEX, *(f"classes{i}.dex" for i in checks.DEX)]:
+            if names.count(name) != 1 or not base.getinfo(name).file_size:
+                raise ValueError(f"Missing, duplicate or empty {name}")
+        if base.read(manifest) != checks.MANIFEST(original.read(manifest)):
+            raise ValueError("Unexpected signed manifest")
+        for i in checks.DEX:
+            name = f"classes{i}.dex"
+            with original.open(name) as before, base.open(name) as after:
+                if checks.sha(before) == checks.sha(after):
+                    raise ValueError(f"Unmodified {name}")
+    with ZipFile(folder / checks.NATIVE["split"]) as arm:
+        name = checks.NATIVE["library"]
+        if arm.namelist().count(name) != 1:
+            raise ValueError(f"Expected exactly one {name}")
+        with arm.open(name) as lib:
+            checks.compare_hash(checks.sha(lib), checks.NATIVE["outputSha256"])
 
 
 def signed_apks(version, folder, add):
@@ -141,6 +164,7 @@ def signed_apks(version, folder, add):
         if result.returncode:
             raise ValueError(f"{apk}: {result.stdout} {result.stderr}")
         checks.check_signers(result.stdout)
+    check_payload(folder)
     add("integration", str(folder.resolve()), ids)
 
 
@@ -148,7 +172,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", nargs="?", default=VERSION, choices=[VERSION])
     parser.add_argument("--signed", type=Path)
-    parser.add_argument("--decoded", type=Path, default=BUILD / ("original-" + VERSION))
+    parser.add_argument("--decoded", type=Path)
     args = parser.parse_args()
     ids = inventory()
     BUILD.mkdir(exist_ok=True)

@@ -120,6 +120,11 @@ public final class Moto2Tpms {
         }
     }
 
+    static void resetAfterRestore() {
+        stopBeelineScan();
+        LATEST_READINGS.clear();
+    }
+
     private static void stopBeelineScan() {
         ScanCallback previous = beelineCallback;
         beelineCallback = null;

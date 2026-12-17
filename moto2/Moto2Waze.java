@@ -27,6 +27,31 @@ public final class Moto2Waze {
     private static final int MAX_DIAGNOSTIC_ROUTE_DELAY_MS = 60_000;
     private static final BroadcastReceiver diagnosticReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            if (Moto2Backup.EXPORT.equals(intent.getAction()) || Moto2Backup.RESTORE.equals(intent.getAction())) {
+                try {
+                    var backup = new Moto2Backup(context);
+                    if (Moto2Backup.EXPORT.equals(intent.getAction())) {
+                        setResult(Activity.RESULT_OK, backup.snapshot(totalMeters), null);
+                        return;
+                    }
+                    if (tripStartMillis >= 0 || Moto2TpmsAlerts.emergencyActive()) {
+                        setResult(Activity.RESULT_CANCELED, "Navigation or TPMS emergency active", null);
+                        return;
+                    }
+                    String token = intent.getStringExtra("snapshot");
+                    if (token == null || !("H_" + Moto2Backup.digest(token)).equals(intent.getStringExtra("checksum")))
+                        throw new IllegalArgumentException();
+                    totalMeters = savedTotalMeters = backup.restore(token, intent.getStringExtra("expected"), totalMeters);
+                    Moto2Tpms.resetAfterRestore();
+                    refreshTpmsMonitoring();
+                    if (!Moto2Settings.read(context, Moto2Settings.SHOW_SPEED_LIMIT)) clearSpeedLimit();
+                    autoConnectChanged();
+                    setResult(Activity.RESULT_OK, "restored", null);
+                } catch (RuntimeException error) {
+                    setResult(Activity.RESULT_CANCELED, "Check backup, current settings and storage", null);
+                }
+                return;
+            }
             if (START_SAVED_ROUTE_ACTION.equals(intent.getAction())) {
                 int delayMs = intent.getIntExtra("delay_ms", 0);
                 if (delayMs < 0 || delayMs > MAX_DIAGNOSTIC_ROUTE_DELAY_MS) {
@@ -109,7 +134,7 @@ public final class Moto2Waze {
     private static long lastFixMillis = -1;
     private static float lastSpeed;
     private static double tripMeters;
-    private static final String TOTAL_DISTANCE_KEY = "total_distance_meters_bits";
+    private static final String TOTAL_DISTANCE_KEY = Moto2Backup.DISTANCE;
     private static android.content.SharedPreferences mileagePreferences;
     private static double totalMeters;
     private static double savedTotalMeters;
@@ -144,6 +169,12 @@ public final class Moto2Waze {
             return;
         }
         if (mileagePreferences == null) {
+            try {
+                new Moto2Backup(activity).recover();
+            } catch (RuntimeException error) {
+                android.util.Log.e("Moto2Backup", "Recovery pending. Check storage and restart Waze.");
+                return;
+            }
             mileagePreferences = activity.getSharedPreferences("moto2_mileage", Context.MODE_PRIVATE);
             savedTotalMeters = Double.longBitsToDouble(mileagePreferences.getLong(TOTAL_DISTANCE_KEY, 0));
             totalMeters += savedTotalMeters;
@@ -163,6 +194,8 @@ public final class Moto2Waze {
             Moto2TpmsAlerts.register(activity.getApplication());
             var diagnosticActions = new IntentFilter(SEND_BLE_ACTION);
             diagnosticActions.addAction(START_SAVED_ROUTE_ACTION);
+            diagnosticActions.addAction(Moto2Backup.EXPORT);
+            diagnosticActions.addAction(Moto2Backup.RESTORE);
             application.registerReceiver(diagnosticReceiver, diagnosticActions,
                     Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
             var bluetoothActions = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);

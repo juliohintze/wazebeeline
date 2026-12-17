@@ -34,6 +34,25 @@ Run `python -m unittest discover -s moto2/tests -v` to test the checker without 
 
 Pair the Moto II and enable automatic connection in Waze. Open Waze with Bluetooth on. The Moto II notification indicates that the connected-device service is active even while the Moto II is off. You can switch apps or lock the phone before turning on the Moto II. If Waze is already navigating, the Moto II opens the current route when it connects. The Disconnect action stops the service in addition to disconnecting the Moto II.
 
+## Back up and restore Moto II data
+
+The permanent commands require a build containing `Moto2Backup`. Open Waze first on an authorized Android 13+ device with USB debugging. Use a trusted computer. The existing dynamic receiver requires Android's DUMP permission. There are no new storage permissions. The tool never installs, stops or clears Waze.
+
+```sh
+python moto2/tools/backup.py save
+python moto2/tools/backup.py inspect <backup-file>
+python moto2/tools/backup.py restore <backup-file>
+python moto2/tools/backup.py restore <backup-file> --apply
+```
+
+For multiple devices, put `--serial <serial>` before the subcommand. The default save directory is `moto2/backups/`, ignored by Git. Each save creates a new versioned JSON file and verifies it. The snapshot contains the auto-connect and speed-limit settings, saved TPMS codes, names, units and optional thresholds in kPa, and total distance in meters at double precision. Bluetooth bonds, live readings, pressure alerts, routes, favorites and Waze account data are outside its scope.
+
+`inspect` works offline. Both inspect and restore accept the earlier ZIP with the three preference XML files and `SHA256SUMS.txt`. Backups are **not encrypted**. Checksums detect corruption and do not prove ownership. Keep files private, use only trusted backups and avoid sharing ADB command traces. The encoded snapshot is limited to 16,000 characters.
+
+`restore` previews the saved and current totals and settings. To replace the three groups, finish navigation, resolve pressure emergencies, return to the map and use `--apply`. Restoring can decrease mileage and remove sensors absent from the backup. The tool saves and checks a new `Before-restore-*.json` before writing. The app compares the previous state, commits the preferences and refreshes monitoring. The tool compares another export with the requested snapshot. Reopen settings and check all sensor limits before relying on alerts.
+
+If verification fails, keep both files and inspect the device before retrying. A private rollback journal lets the app recover interrupted writes on the next fresh attachment. If storage is full, free space and restart Waze. The backup does not replace the original signing key. A signature mismatch still requires stopping the update.
+
 ## Start a saved route over ADB
 
 Open the patched Waze once to register its diagnostic receiver. You can then send the following command with Waze in the background. It selects index 2 (the third saved place in the order sent to the Moto II) and uses the same navigation request as the device. A Bluetooth connection is optional for this test.

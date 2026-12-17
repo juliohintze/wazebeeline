@@ -56,6 +56,10 @@ final class Moto2TpmsAlerts {
         });
     }
 
+    static boolean emergencyActive() {
+        return EMERGENCIES.active();
+    }
+
     static boolean isForeground() {
         return foreground != null;
     }

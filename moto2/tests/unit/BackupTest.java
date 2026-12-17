@@ -1,0 +1,129 @@
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class BackupTest {
+    private static final String SAMPLE = "M2_MQkxCTAJNDY2ODAxMjc2MjE2Nzc3MTEzNgpBQkMxMjMJVUc1bGRTQjBjc09oY3cJMQkwCTEwMC4wLDE1MC4wLDI1MC4w";
+    private static final String EMPTY = "M2_MQkwCTAJMA";
+
+    private static class Store extends Context {
+        final Map<String, Map<String, Object>> values = new HashMap<>();
+        String fail;
+        int commits;
+
+        @Override public SharedPreferences getSharedPreferences(String group, int mode) {
+            var saved = values.computeIfAbsent(group, k -> new HashMap<>());
+            var pending = new HashMap<String, Object>();
+            return (SharedPreferences) Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class[]{SharedPreferences.class, SharedPreferences.Editor.class}, (proxy, method, args) -> {
+                switch (method.getName()) {
+                    case "edit": pending.clear(); pending.putAll(saved); return proxy;
+                    case "contains": return saved.containsKey(args[0]);
+                    case "getString": case "getLong": case "getStringSet": case "getBoolean":
+                        return saved.getOrDefault(args[0], args[1]);
+                    case "putString": case "putLong": case "putStringSet": case "putBoolean":
+                        pending.put((String)args[0], args[1]); return proxy;
+                    case "remove": pending.remove(args[0]); return proxy;
+                    case "commit":
+                        commits++;
+                        saved.clear();
+                        saved.putAll(pending);
+                        if (group.equals(fail)) { fail = null; return false; }
+                        return true;
+                    default: throw new AssertionError(method);
+                }
+            });
+        }
+    }
+
+    private final Store store = new Store();
+    private final Moto2Backup backup = new Moto2Backup(store);
+    private static String expected(String token) { return "H_" + Moto2Backup.digest(token); }
+
+    @Test public void APK03_receiverBlocksRestoreOnTrip() throws Exception {
+        var receiverField = Moto2Waze.class.getDeclaredField("diagnosticReceiver");
+        receiverField.setAccessible(true);
+        var receiver = (android.content.BroadcastReceiver)receiverField.get(null);
+        var trip = Moto2Waze.class.getDeclaredField("tripStartMillis");
+        trip.setAccessible(true);
+        long original = trip.getLong(null);
+        var intent = new android.content.Intent();
+        intent.action = Moto2Backup.RESTORE;
+        try {
+            trip.setLong(null, 123);
+            receiver.onReceive(store, intent);
+            assertEquals(0, receiver.code);
+            assertTrue(receiver.message.contains("Navigation"));
+            assertEquals(0, store.commits);
+        } finally {
+            trip.setLong(null, original);
+        }
+    }
+
+    @Test public void APK03_TPM07_receiverBlocksRestoreOnEmergency() throws Exception {
+        var receiverField = Moto2Waze.class.getDeclaredField("diagnosticReceiver");
+        receiverField.setAccessible(true);
+        var receiver = (android.content.BroadcastReceiver)receiverField.get(null);
+        var alerts = Moto2TpmsAlerts.class.getDeclaredField("EMERGENCIES");
+        alerts.setAccessible(true);
+        var pending = (Moto2Pressure.Emergencies)alerts.get(null);
+        var intent = new android.content.Intent();
+        intent.action = Moto2Backup.RESTORE;
+        try {
+            pending.update("ABC123", Moto2Pressure.PressureRange.VERY_LOW, "test");
+            receiver.onReceive(store, intent);
+            assertEquals(0, receiver.code);
+            assertTrue(receiver.message.contains("emergency"));
+            assertEquals(0, store.commits);
+        } finally {
+            pending.acknowledge();
+        }
+    }
+
+    @Test public void APK03_UI03_TPM04_VIA02_roundTrip() {
+        assertEquals(EMPTY, backup.snapshot(0));
+        double total = backup.restore(SAMPLE, expected(EMPTY), 0);
+        assertEquals(12345.75, total, 0);
+        assertEquals(SAMPLE, new Moto2Backup(store).snapshot(total));
+        assertEquals("Pneu trás", store.values.get("moto2_tpms").get("ABC123.name"));
+        assertEquals(true, store.values.get("moto2_settings").get("auto_connect"));
+        assertEquals(Double.doubleToLongBits(total), store.values.get("moto2_mileage").get(Moto2Backup.DISTANCE));
+        assertEquals(0, backup.restore(EMPTY, expected(SAMPLE), total), 0);
+        assertFalse(store.values.get("moto2_tpms").containsKey("ABC123.limits"));
+    }
+
+    @Test public void APK03_TPM04_rejectBeforeWriting() {
+        for (String raw : List.of("2\t1\t0\t0", "1\t1\t0\t-1", "1\t1\t0\t9218868437227405312",
+                "1\t1\t0\t0\nABC123\t\t1\t0\t1,NaN,3", "1\t1\t0\t0\nABC123\t\t1\t0\t3,2,1",
+                "1\t1\t0\t0\ninvalid\t\t0\t0\t", "1\t1\t0\t0\nABC123\t\t0\t0\t\nABC123\t\t0\t0\t")) {
+            String token = "M2_" + Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+            assertThrows(IllegalArgumentException.class, () -> backup.restore(token, expected(EMPTY), 0));
+        }
+        assertThrows(IllegalArgumentException.class, () -> backup.restore(SAMPLE, expected(EMPTY), 12));
+        assertEquals(0, store.commits);
+    }
+
+    @Test public void APK03_restoreRollsBackOnFailure() {
+        for (String group : List.of("moto2_tpms", "moto2_mileage", "moto2_settings")) {
+            store.fail = group;
+            assertThrows(IllegalStateException.class, () -> backup.restore(SAMPLE, expected(EMPTY), 0));
+            assertEquals(EMPTY, backup.snapshot(0));
+            assertEquals(0L, store.values.get("moto2_mileage").get(Moto2Backup.DISTANCE));
+            assertTrue(store.values.get("moto2_restore_journal").isEmpty());
+        }
+    }
+
+    @Test public void APK03_interruptedRestoreIsRecoveredOnce() {
+        store.values.get("moto2_restore_journal").put("before_restore", SAMPLE);
+        new Moto2Backup(store).recover();
+        assertEquals(SAMPLE, backup.snapshot(12345.75));
+        int commits = store.commits;
+        new Moto2Backup(store).recover();
+        assertEquals(commits, store.commits);
+    }
+}

@@ -104,6 +104,7 @@ For upgrades, start with the [migration guide](upgrade-waze.md) and consult the 
 | DBG-04 | START_SAVED_ROUTE requests the third favorite even without BLE, with a delay of 0 to 60000 ms. Reject delays outside that range. Verify actual navigation start and route receipt in addition to the broadcast result. Both commands require DUMP and a running process. | A · Moto2Waze, [example](../moto2/README.md#start-a-saved-route-over-adb) |
 | APK-01 | Check the base version and hash, smali inputs and outputs, ARM64 library and catalog generation. Rebuild DEX files and verify the manifest, alignment and matching signatures on the base and splits. | A · build.py, patch-waze.py, tools/AssembleSmali.java, tools/package-apks.py |
 | APK-02 | Update with the original key and compare favorites, preferences, sensors and mileage before and after. Stop on a signature mismatch. Follow the [build instructions](../moto2/README.md). | A · installation preserving local data |
+| APK-03 | [Save, inspect and restore](../moto2/README.md#back-up-and-restore-moto-ii-data) the two Beeline toggles, TPMS codes, names, units, thresholds and total distance. Preview makes no changes. Reject invalid input, stale device state, active navigation or an active pressure emergency. Save a safety copy before replacing preferences and compare a fresh export afterward. | U/A · Moto2Backup, Moto2Waze.diagnosticReceiver, tools/backup.py |
 
 Keep real captures, keys, APKs and decompiled code out of version control. Remove identifying data before turning logs into regression cases.
 
@@ -131,6 +132,7 @@ Use the [JVM prerequisites](../moto2/README.md#run-the-jvm-tests), Build Tools 3
 | NAV-06, DST-07, MAP-04 | Distance after route or length changes, transient inactivity, 5 s prediction limit and 2 s without updates | Native recalculation, actual trip end, GPS loss and recovery in the field |
 | DBG-01, DBG-02, DBG-03, DBG-04 | Temporary file rotation, 20-frame window, invalid hex rejection and scheduling the third favorite | Android atomic writes, gesture, confirmation, permissions, BLE transmission and actual route start |
 | APK-01, APK-02 | DEX replacement in a synthetic ZIP, package and version, split identity, alignment and expected certificate across all five files | Authorized update with before-and-after data comparison. The suite performs no installation |
+| **APK-03** | Synthetic preference round trips, failure rollback, pending journal recovery, legacy ZIP checksums, simulated ADB preview, safety copy and read-back | On an authorized test device, save a known setup, change one toggle and a sensor name, preview and verify no change, then restore and restart. Compare all three groups. Check DUMP enforcement, navigation and emergency refusal, BLE and alert refresh. No permanent restore has been verified on hardware. |
 
 ## JVM unit tests
 
@@ -242,6 +244,7 @@ The [ARM64 comparison](upgrade-waze.md#compare-arm64-splits-independently) check
 - **MAP-05 and MAP-06.** Check Moto2RoadProbeBridge, segment keys and sections 8, 29 and 43. The native query reads `data,timestamp` from `tiles_table` by ID. Tests use synthetic WZDF blocks. Verify filtering with real private roads and parking lots.
 - **APK-01.** Check the [manifest patch](../moto2/tools/patch-manifest.py), connectedDevice/location service permission and unexported service. Verify rebuilt DEX 4–7, integration DEX 11, class completeness, alignment and signatures.
 - **APK-02.** The original switch from the official app used a one-time authorized removal and a temporary restore variant. A restart and SHA-256 comparison confirmed restoration of three preference groups. The normal build contains neither personal recovery data nor temporary commands. Future updates require the existing key and all five APKs. Follow the [installation instructions](../README.md#4-install-and-open-waze).
+- **APK-03.** The permanent ADB commands use the existing DUMP-protected receiver after activity attachment. The desktop reader validated the December legacy ZIP offline. This is separate from the earlier on-device test of the temporary variant. Recheck receiver registration, live mileage and TPMS refresh when upgrading.
 
 ## Reference limitations
 

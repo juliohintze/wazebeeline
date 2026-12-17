@@ -22,7 +22,7 @@ The runner compiles production sources against the Android SDK first. Android te
 
 ## Check compatibility before upgrading
 
-Start with the [unified upgrade workflow](../docs/upgrade-waze.md#unified-upgrade-workflow). Run `python moto2/tools/upgrade.py --help` for checkpoint, comparison, verification and build commands. The individual tools remain available for diagnostics.
+Start with the [unified upgrade workflow](../docs/upgrade-waze.md#unified-upgrade-workflow). Run `python moto2/tools/upgrade.py --help` for checkpoint, comparison, [review validation](../docs/upgrade-waze.md#validate-structured-review-responses), verification and build commands. The individual tools remain available for diagnostics.
 
 To compare the current original APKs in `waze-apks/5.29.5.0/` against a second release, run `python moto2/tests/migration.py --candidate waze-apks/candidate`. The [migration guide](../docs/upgrade-waze.md) explains the ranked suggestions, JSON report, and post-patch checks. Keep the reference version and its patches together until the comparison is complete.
 

@@ -1,5 +1,6 @@
 """Coordinate local Waze upgrade checks without installing or editing the app."""
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import compatibility as c
 import migration
 import native_analysis
+import proposals
 
 
 def git(*args):
@@ -45,8 +47,10 @@ def export_review(report, folder):
 
     def add(kind, label, ids, content):
         name = f"{kind}-{len(tasks)+1:03d}.json"
-        save(folder / name, {**content, "version": c.VERSION, "review_only": True})
-        tasks.append(dict(kind=kind, label=label, ids=ids, file=name))
+        response = proposals.contract(kind, content)
+        save(folder / name, {**content, "version": c.VERSION, "review_only": True, "response": response})
+        tasks.append(dict(kind=kind, label=label, ids=ids, file=name, task_id=response["task_id"],
+                          sha256=sha256((folder / name).read_bytes()).hexdigest()))
 
     for site in report["sites"]:
         selector = f"{site['dependency']}:{site['index']}"
@@ -60,8 +64,11 @@ def export_review(report, folder):
         if check["errors"]:
             add("check", check["check"], check["ids"], dict(check=check))
     if "native" in report:
-        add("native", "ARM64", c.PACKAGES["native.arm64"]["ids"].split(), dict(native=report["native"]))
-    index = dict(version=c.VERSION, reference=report["reference"], candidate=report["candidate"],
+        native = report["native"]
+        for key, routine in native["routines"].items():
+            packet = {**native, "routines": {key: routine}}
+            add("native", key, c.PACKAGES["native.arm64"]["ids"].split(), dict(native=packet))
+    index = dict(format=proposals.FORMAT, version=c.VERSION, reference=report["reference"], candidate=report["candidate"],
                  mode=report["mode"], review_ids=report["review_ids"], packages=report["packages"],
                  review_only=True, tasks=tasks)
     save(folder / "index.json", index)
@@ -141,6 +148,10 @@ def main(argv=None):
     checks.add_argument("--decoded", type=Path)
     checks.add_argument("--signed", type=Path)
     commands.add_parser("build", help="Build the catalog release and verify that exact staging directory")
+    validation = commands.add_parser("validate", help="Check JSON review decisions without applying them")
+    validation.add_argument("index", type=Path)
+    validation.add_argument("responses", type=Path, nargs="+")
+    validation.add_argument("--complete", action="store_true", help="Require a decision for every task")
     args = parser.parse_args(argv)
     try:
         if args.action == "checkpoint":
@@ -150,9 +161,13 @@ def main(argv=None):
             return analyze(args)
         if args.action == "verify":
             return verify(args.decoded, args.signed)
+        if args.action == "validate":
+            report = proposals.validate(args.index, args.responses, args.complete)
+            print(json.dumps(report, indent=2))
+            return int(not report["valid"])
         return build_and_verify()
-    except (OSError, ValueError, KeyError, BadZipFile, subprocess.CalledProcessError) as error:
-        if getattr(args, "json", False):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, BadZipFile, subprocess.CalledProcessError) as error:
+        if args.action == "validate" or getattr(args, "json", False):
             print(json.dumps(dict(error=str(error))))
         else:
             print(f"Upgrade incomplete: {error}", file=sys.stderr)

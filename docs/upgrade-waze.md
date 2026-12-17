@@ -30,6 +30,31 @@ python moto2/tools/upgrade.py verify
 
 Exit code 0 means success within the selected scope. Code 1 means differences requiring review or a failing test. Code 2 means incomplete execution, invalid inputs or skipped local checks. No command installs APKs or replaces the signing key. Complete the device checks before treating a release as validated.
 
+### Validate structured review responses
+
+Generate a new analysis with `upgrade.py analyze` to obtain versioned tasks. Earlier indexes lack the required task IDs and digests. Each task contains a `response` contract. Keep the original index and packets locally. A reviewer or local model can return one JSON file per task. No model is required or invoked by these commands.
+
+```json
+{
+  "format": "moto2.review.v1",
+  "task_id": "copy-the-task-id-from-response",
+  "decision": "propose",
+  "choice": "site-1",
+  "reason": "The hook follows the duration getter and its result is still in v2."
+}
+```
+
+Copy the actual `task_id` from the packet. For `propose`, choose one exact string from `response.options`. Numbers start at one in the order shown in the packet. Method tasks offer `candidate-N` and, where available, `current`. Edit tasks offer `site-N`. Each ARM64 routine has its own task with `<routine>-N` choices. Use `"decision": "manual"` with `"choice": null` for unresolved cases and failed checks. Explain the evidence or remaining question in 1–2000 characters. Keep each response under 64 KiB and use exactly the five fields above.
+
+```sh
+python moto2/tools/upgrade.py validate <analysis-directory>/index.json answer-1.json answer-2.json
+python moto2/tools/upgrade.py validate <analysis-directory>/index.json answer-1.json answer-2.json --complete
+```
+
+Partial batches are allowed by default. With `--complete`, every indexed task must have one valid response, including unchanged sites. A manual decision counts as a response and still needs attention. The validator reads the selected targets from the original packets. It checks packet hashes against the local index, rejects duplicate JSON keys and repeated task IDs, and reports invalid choices and missing responses. Keep the index trusted. Hash checks detect accidental changes and do not authenticate an index from another source.
+
+Exit code 0 means the supplied responses satisfy the contract. Code 1 returns validation errors for correction. Code 2 means the input files or analysis could not be loaded. The JSON output is for review only. Validation cannot confirm the reasoning, resolve ambiguities or authorize edits. No response text is executed and no patch is applied.
+
 ## Maintain the dependency catalog
 
 Edit [dependencies.json](../moto2/dependencies.json) in place for the single supported release. Keep group keys stable when Waze renames a class. Each group has space-separated inventory `ids` and a `review` hint for locating or validating the dependency. Record field evidence and assumptions in the [dependency map](features.md#dependency-map).

@@ -12,6 +12,7 @@ import compatibility as c
 import history_check
 import migration
 import proposals
+import sequences
 
 digest = c.PATCH["digest"]
 
@@ -93,6 +94,9 @@ def reviewed(index, responses):
         old_method = site["original"]["method"]
         if site["static"] != point["static"]:
             raise ValueError("Changed dispatch requires manual review")
+        if sequences.kind(edit):
+            yield label, edit, dict(point, sequence_site=site)
+            continue
         if migration.descriptor(old_method) != migration.descriptor(point["method"]):
             point = dict(point, rebind_site=site)
         if any(reg.startswith("v") for reg in site["patch_registers"]) and site["context"] != point["context"]:
@@ -111,7 +115,8 @@ def historical(root, skipped, old_root):
         for edit in patch["edits"]:
             label = f"{Path(name).stem}:{edit['start']}"
             case = cases.pop(label)
-            if not case or not hook(edit) or not case[3]:
+            sequence = sequences.kind(edit)
+            if not case or not (hook(edit) or sequence) or not case[3]:
                 skipped.append(label)
                 continue
             file, start, end, _ = case
@@ -123,17 +128,22 @@ def historical(root, skipped, old_root):
             source = read_target(root, file)
             method, = [m for m in migration.methods(file, source) if m.line <= start < m.end]
             point = dict(**method.location(), index=start, end=end, source_sha256=target["inputSha256"])
-            if known["replacement"] != edit["replacement"]:
+            if sequence or known["replacement"] != edit["replacement"]:
                 original = read_target(old_root, name)
                 c.compare_hash(digest(original), patch["inputSha256"])
                 old_method, = [m for m in migration.methods(name, original) if m.line <= edit["start"] < m.end]
                 site = migration.patch_sites.describe(original.splitlines(), old_method, edit)
                 site.update(original=old_method.location(), static="static" in old_method.flags,
                             forwarded=migration.forwarded_parameters(old_method))
-                point["rebind_site"] = site
-                rewritten, _ = rebind(edit, site, method, start)
-                if rewritten["replacement"] != known["replacement"]:
-                    raise ValueError(f"Unexpected historical register mapping: {label}")
+                if sequence:
+                    point["sequence_site"] = site
+                    lines = source.splitlines(True)
+                    point["expected"] = [lines[x] if type(x) is int else x for x in known["replacement"]]
+                else:
+                    point["rebind_site"] = site
+                    rewritten, _ = rebind(edit, site, method, start)
+                    if rewritten["replacement"] != known["replacement"]:
+                        raise ValueError(f"Unexpected historical register mapping: {label}")
             yield label, edit, point
     if cases:
         raise ValueError("Incomplete historical replay")
@@ -144,7 +154,7 @@ def prepare(root, rows):
     for label, edit, point in rows:
         file, start = point["file"], point["index"]
         code = hook(edit)
-        if (not code or type(start) is not int or start != point["end"] or label in labels
+        if (not (code or "sequence_site" in point) or type(start) is not int or start != point["end"] or label in labels
                 or start in edits[file]):
             raise ValueError(f"Unsupported or conflicting insertion: {label}")
         labels.add(label)
@@ -154,7 +164,13 @@ def prepare(root, rows):
         c.compare_hash(digest(source), point["source_sha256"])
         method, = [m for m in migration.methods(file, source) if m.line <= start < m.end]
         evidence = {}
-        if "rebind_site" in point:
+        if "sequence_site" in point:
+            lines, evidence["sequence"] = sequences.translate(root, edit, point["sequence_site"], method, start)
+            if "expected" in point and lines != point["expected"]:
+                raise ValueError(f"Unexpected historical sequence: {label}")
+            edit = dict(edit, replacement=lines)
+            code = "".join(lines)
+        elif "rebind_site" in point:
             edit, evidence["binding"] = rebind(edit, point["rebind_site"], method, start)
             code = hook(edit)
         if method.location()["method"] != point["method"] or code.strip() in method.body:
@@ -188,7 +204,12 @@ def run(args, build):
             raise ValueError("Supply an index and selected site responses")
         rows = reviewed(args.index, args.responses)
     patches, outputs, diff = prepare(root, rows)
+    helpers = sequences.dependencies(root, patches)
+    for name in sorted(helpers):
+        diff += "".join(unified_diff([], helpers[name].splitlines(True), "/dev/null", "b/"+name))
+    outputs.update(helpers)
     plan = dict(version=c.VERSION, historical=args.historical, review_only=True, skipped=skipped,
+                helpers={name: digest(source) for name, source in helpers.items()},
                 patches=patches, diff_sha256=digest(diff))
     content = json.dumps(plan, sort_keys=True, indent=2) + "\n"
     approval = digest(content)
@@ -210,4 +231,4 @@ def run(args, build):
                             dex, folder / (dex.name + ".dex")], check=True, stdout=subprocess.DEVNULL)
         (folder / "assembled.sha256").write_text(approval, encoding="ascii")
     return dict(directory=str(folder), approval=approval, assembled=bool(args.approve),
-                insertions=sum(len(p["edits"]) for p in patches.values()), skipped=len(skipped))
+                insertions=sum(len(p["edits"]) for p in patches.values()), helpers=len(helpers), skipped=len(skipped))

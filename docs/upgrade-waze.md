@@ -84,7 +84,15 @@ python moto2/tools/upgrade.py adapt <decoded> <index.json> <response.json> [more
 
 The first command creates `plan.json` and `changes.diff` in a fresh ignored `moto2/build/adapt-*` folder. Read the diff, verify each register's type and lifetime, receiver, control flow and the Java callback contract. Use the returned `approval` hash only after reviewing those exact changes. The second command recomputes the plan and checks its digest before creating a separate overlay. It assembles only the affected classes into partial DEX files. Exit code 2 indicates an error. Discard incomplete output without an `assembled.sha256` marker.
 
-Only unambiguous insertions of a single existing static void call into Moto2Waze are eligible. The tool uses replacement lines from the local patch catalog. Responses supply choices only. A method may change its name or owner. Changed static dispatch, differing local register context, line copies, replacements, duplicate locations and manual decisions require separate review.
+Each selected site must have a single unambiguous suggestion. The tool uses the local patch catalog and trusted analysis packets. Responses supply choices only. A method may change its name or owner. The default rule accepts a single static void call into Moto2Waze. Changed static dispatch, arbitrary line copies, replacements, duplicate locations and manual decisions require separate review.
+
+Three additional insertion patterns have dedicated checks.
+
+- A getter on the sole object parameter may feed a boolean or integer hook at entry. The method must allocate a local register and already contain the same getter call. Confirm the getter is safe to run before the original code.
+- The settings page hook follows an array-to-list factory and writes the updated list to the factory result register. Inspect the old and new factory names, the register and the surrounding array construction. Matching types alone cannot establish list contents.
+- The activity attachment and radar installation calls remain together after the superclass resume call in MainActivity.
+
+For the last two patterns, the tool follows smali class descriptors through the local added classes. It checks the helper entry points, rejects collisions and checks outgoing references with the compatibility checker. Review the helper hashes and additions in the diff. The overlay includes those helpers. Java classes, unrelated patches and dynamic dependencies still require full integration checks. Regenerate the preview after a helper changes.
 
 One descriptor change is supported. An instance method that forwarded its parameters in order can now receive an object whose getters supply the same ordered types to an interface call. For a single narrow primitive argument at method entry, inspect the plan's `binding` record. It identifies the old parameter, getter, new local register and both methods. The insertion must immediately follow the matching result. The check rejects conflicting interface calls, repeated getters and visible overwrites. It cannot establish the meaning of two values of the same type or track every register alias. Verify the getter's units, call paths and side effects before approval.
 
@@ -97,7 +105,7 @@ python moto2/tools/upgrade.py adapt moto2/build/original-5.29.5.0 --historical
 python moto2/tools/upgrade.py adapt moto2/build/original-5.29.5.0 --historical --approve <plan-sha256>
 ```
 
-This replay uses the verified locations from `history-sites.json` and checks the generated replacements against the supported patch. Five of 19 edits qualified in the 5.28 to 5.29 rehearsal. Four kept their original calls. The remaining minutes hook moved from `p3` to `v2` after `getCurrentDurationMinutes()I`. The plan lists the other 14 under `skipped`. This is a controlled assembly test with known answers. Use the separate historical analyzer benchmark to measure discovery.
+This replay uses the verified locations from `history-sites.json` and checks the generated replacements against the supported patch. Nine of 19 edits qualified in the 5.28 to 5.29 rehearsal. Four kept their original calls. The remaining minutes hook moved from `p3` to `v2` after `getCurrentDurationMinutes()I`. Four more insertions cover distance, waypoint position, activity resume and settings. Nine local helper classes accompany these edits. The plan lists the other ten edits under `skipped`, including an obsolete edit. This is a controlled assembly test with known answers. Use the separate historical analyzer benchmark to measure discovery.
 
 ### Offline reviewer benchmark
 

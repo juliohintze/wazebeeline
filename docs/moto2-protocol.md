@@ -30,9 +30,7 @@ The official app was observed sending `01 → 01 04 03 03 E4` and `04 → 05 4D 
 
 ## Restart the Moto II (Android → Moto II)
 
-Send `05 00` once to restart the device. This interrupts BLE communication. No immediate acknowledgement was observed. With Waze connected and automatic reconnection enabled, run `adb shell am broadcast -a com.waze.moto2.SEND_BLE -p com.waze --es hex 0500`. A result of `queued` means Waze accepted the request. Wait 20 seconds, then inspect `adb logcat -d -s Moto2Ble:I` for the transmission and a new handshake.
-
-In two active-route tests on 2026-12-18, the navigation screen event arrived 15.950 s and 16.085 s after the restart command. These are observations, not a firmware timeout.
+Send `05 00` once to restart the device. This interrupts BLE communication. No immediate acknowledgement was observed. With Waze connected and automatic reconnection enabled, run `adb shell am broadcast -a com.waze.moto2.SEND_BLE -p com.waze --es hex 0500`. A result of `queued` means Waze accepted the request.
 
 ## Home screen decoration
 

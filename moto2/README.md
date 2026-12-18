@@ -22,6 +22,8 @@ The runner compiles production sources against the Android SDK first. Android te
 
 ## Check compatibility before upgrading
 
+To rehearse a complete isolated smali patch set against the supported decode, run `python moto2/tools/upgrade.py stage moto2/build/original-5.29.5.0 --control`. Follow the [staging guide](../docs/upgrade-waze.md#stage-the-smali-port) to inspect pending feature IDs and approve a separate assembly.
+
 Use the [offline reviewer benchmark](../docs/upgrade-waze.md#offline-reviewer-benchmark) to prepare and score historical method choices without running a model.
 
 Start with the [unified upgrade workflow](../docs/upgrade-waze.md#unified-upgrade-workflow). Run `python moto2/tools/upgrade.py --help` for checkpoint, comparison, [review validation](../docs/upgrade-waze.md#validate-structured-review-responses), [correction rounds](../docs/upgrade-waze.md#retry-invalid-or-missing-responses), verification and build commands. The individual tools remain available for diagnostics.

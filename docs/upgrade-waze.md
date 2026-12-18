@@ -67,7 +67,7 @@ python moto2/tools/upgrade.py analyze waze-apks/candidate --json
 
 Each analysis creates a fresh ignored directory under `moto2/build/upgrade-*`. With `--json`, stdout contains the report paths, scope and affected IDs. Open `index.json` to select a task by dependency or scenario. Each task points to a small JSON file for one edit site, changed method, failed check or native comparison. The index includes unchanged sites for reference. Use `report.json` for the complete comparison. No model is invoked. Keep these files local because they can contain excerpts from decoded APKs.
 
-Review the suggested locations and evidence. Adapt the code and catalog in place, including the original APK digests. Then run
+Review the suggested locations and evidence. [Stage the smali port](#stage-the-smali-port) before integrating reviewed changes. Resolve remaining contracts and update the original APK digests separately. Then run
 
 ```sh
 python moto2/tools/upgrade.py build
@@ -164,6 +164,31 @@ python moto2/tools/upgrade.py adapt moto2/build/original-5.29.5.0 --historical -
 This replay uses the verified locations from `history-sites.json` and checks the generated replacements against the supported patch. Seventeen edits match the supported implementation in full. Four kept their original calls. The remaining minutes hook moved from `p3` to `v2` after `getCurrentDurationMinutes()I`. Nine other insertions cover the alert popup, maneuver instructions, distance, waypoint position, activity resume, settings, the TPMS spacing pair and service shutdown. The three geometry edits derive their boundaries from the supplied target class before comparing them with the fixture. Ten local helper classes accompany these edits.
 
 The remaining two of the 19 original edits comprise one obsolete whitespace deletion under `skipped` and one partially reproduced JNI append under `partial`. The historical overlay includes the old keep-alive method only. The target introduced `consumeMoto2WaypointJNI()Z`, which the old patch cannot supply. A separate same-release control exercises both methods using the current catalog. The CLI reports only complete edits in `insertions`. Check `partial` even when assembly succeeds. Use the separate historical analyzer benchmark to measure discovery.
+
+### Stage the smali port
+
+Use `adapt` for selected insertions and the historical benchmark. Use `stage` for a complete draft of the supported smali patch set. Both commands use a clean decode and leave the input and working tree unchanged. A stage approval is specific to the stage plan.
+
+First rehearse against the supported release from the repository root.
+
+```sh
+python moto2/tools/upgrade.py stage moto2/build/original-5.29.5.0 --control
+python moto2/tools/upgrade.py stage moto2/build/original-5.29.5.0 --control --approve <stage-sha256>
+```
+
+For a candidate, run the comparison first. Supply the comparison index and proposed site responses for every edit in each changed source class. Omit the responses for classes carried over intact. Keep manual, method and native decisions out of this command.
+
+```sh
+python moto2/tools/upgrade.py stage <decoded> <index.json> <site-answer.json> [more-answers...]
+python moto2/tools/upgrade.py stage <decoded> <index.json> <site-answer.json> [more-answers...] --approve <stage-sha256>
+```
+
+1. Open the new ignored `moto2/build/stage-*/plan.json`. Check `mapping`, `review`, `issues`, `pending` and `pending_by_id`. Exit 1 means blocking findings. Exit 2 indicates invalid input, an approval mismatch or a tool failure. Exit 0 covers the requested smali step only.
+2. Inspect `changes.diff` and `draft/`. The draft contains a private patcher, all added smali classes, `dependencies.json` and `smali-patches/edits.json`. The tool preserves unchanged patches only if both hashes match. For reviewed moves it projects class stems, enclosing method names and DEX membership, recomputes both hashes and keeps callback identities. Split or merged owners, incomplete classes and ambiguous hooks require manual work. A local register context may differ in an instance field read on p0 if only the enclosing owner changed and the destination is outside the hook arguments.
+3. Resolve blocking findings before approval. The checker uses the draft catalog for smali, bridge and reflection checks. The migration analyzer must rediscover each draft boundary at the exact file and line. The preview binds the comparison, decisions, baseline, draft files and resolved inputs. Approval recomputes the plan in a fresh folder and replays the generated patcher into `subset/`. Check `assembled.sha256` and the partial DEX files there. Discard an incomplete assembly.
+4. The baseline version, original APK hashes, Java code, reflection definitions, manifest, native offsets and map cache contracts still require separate review. Package checks remain listed even on a clean control. A pending feature ID indicates work outside this step or a blocking finding, not necessarily a broken feature. Never package the subset DEX files or replace the working catalog automatically. Review and integrate the diff, run a full build and verify on hardware when authorized.
+
+Run `python -m unittest discover -s moto2/tests -p test_staging.py -v` for the staging regressions. The supported control reproduced 18 edits in 12 classes, 13 added classes, 33 structural checks and four partial DEX files with an empty catalog and edits diff. A separate rehearsal renamed the location owner and method, shifted the insertion and moved the class from DEX 6 to 8 in a reduced copy. All 18 sites were recovered, the other 17 edits remained identical and five partial DEX files assembled. This is a controlled mutation of 5.29.5.0. It does not establish compatibility with another release.
 
 ### Offline reviewer benchmark
 

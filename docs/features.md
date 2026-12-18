@@ -188,7 +188,9 @@ On failure, open the generated SVG in `moto2/build/minimap/` and its counterpart
 
 ## Automated compatibility checks
 
-The [synthetic migration checks](upgrade-waze.md#synthetic-migration-checks) exercise offline analysis and approval decisions. Three rounds added 65, 9 and 10 tests respectively. All 345 local checks passed on Waze 5.29.5.0. All 60 feature IDs retain partial coverage. Synthetic DEX assembly does not exercise device behavior. No integration contracts or backup fields changed. Device checks below remain pending where indicated.
+The [synthetic migration checks](upgrade-waze.md#synthetic-migration-checks) exercise offline analysis and approval decisions. Three rounds added 65, 9 and 10 tests respectively. [Isolated staging](upgrade-waze.md#stage-the-smali-port) added 12 more tests. All 357 local checks passed on Waze 5.29.5.0. All 60 feature IDs retain partial coverage. Synthetic DEX assembly does not exercise device behavior. No integration contracts or backup fields changed. Device checks below remain pending where indicated.
+
+The staging rehearsal moved the GPS-01 location hook and recovered all 18 insertion sites. GPS-02, VIA-01, VIA-02, MAP-01 and MAP-04 share this dependency. Verify location freshness, trip distance and map position on hardware after a real upgrade. The unchanged control leaves nine IDs for package, manifest and native review. These are outside the smali checks.
 
 With the original APKs in `waze-apks/5.29.5.0/`, run from the project root
 

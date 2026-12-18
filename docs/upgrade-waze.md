@@ -44,6 +44,14 @@ Against `dd5af95`, four of nine new tests passed. Five tests exposed 13 missed r
 
 The assembly test generates two adapted classes and deliberately adds a third class passing seconds as minutes. All three assemble in one temporary DEX. This demonstrates why review must check units before assembly. No synthetic class is installed or executed. The branch analysis does not prove getter meaning, object identity or general control flow equivalence. The instruction resolver still expects a direct labeled StringBuilder sequence. A different string construction strategy, transformed getter or missing label needs investigation.
 
+### Reviewing multiple site proposals together
+
+Run `python -m unittest discover -s moto2/tests -p test_batch.py -v` to exercise multi-file plans. Ten tests cover eight rejection cases, response order independence and assembly of two synthetic DEX files. Against `8eb2a7d`, all eight invalid batches passed unchecked. The order control passed and the assembly test stopped before invoking Java because the old plan lacked review records. All ten pass with the new checks.
+
+For a comparison plan, inspect the `review` entries by dependency and source index. Each records the task ID, packet digest and digest of the validated decision including its reason. Reordering responses preserves the approval. Regenerating tasks or changing the reason requires a new preview. The packet and index must agree on the reference, candidate and feature IDs. Keep the original review files for inspection.
+
+Select each source edit once. If independent proposals converge on one method, review their combined control flow and register use manually. The supported TPMS spacing pair still requires both sites in order with a shared join. A new void callback to Moto2Waze may appear only once across selected edits and must be absent from the selected input classes. The two boolean keep-alive queries remain valid. This check covers direct static calls in the selected classes only. It cannot detect equivalent wrappers, indirect calls or duplicate effects elsewhere in the application.
+
 ## Unified upgrade workflow
 
 Use [upgrade.py](../moto2/tools/upgrade.py) for the normal workflow. Keep the currently supported originals and the target originals in separate directories. Commit the working integration before changing releases.

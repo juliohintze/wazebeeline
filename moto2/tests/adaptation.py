@@ -14,6 +14,7 @@ import migration
 import proposals
 import sequences
 import route_edits
+import predicates
 
 digest = c.PATCH["digest"]
 
@@ -91,6 +92,9 @@ def reviewed(index, responses):
         if migration.edit_digest(edit) != site.get("edit_sha256"):
             raise ValueError("Patch changed or old packet. Run analyze again.")
         point = answer["target"]
+        if site["dependency"] == "native.predicates" and site["anchor"] == "append":
+            yield label, edit, dict(point, predicates=True)
+            continue
         if migration.patch_sites.route_role(edit):
             yield label, edit, dict(point, route_site=site)
             continue
@@ -120,6 +124,18 @@ def historical(root, skipped, old_root):
         for edit in patch["edits"]:
             label = f"{Path(name).stem}:{edit['start']}"
             case = cases.pop(label)
+            if case and name.endswith("/" + predicates.BASE + ".smali"):
+                file, start, end, _ = case
+                original = read_target(old_root, name)
+                c.compare_hash(digest(original), patch["inputSha256"])
+                if edit["start"] != len(original.splitlines()):
+                    raise ValueError("Expected historical predicate append")
+                known, = current[file]["edits"]
+                if not predicates.check_methods(known).startswith(predicates.check_methods(edit, True)):
+                    raise ValueError("Historical keep-alive predicate changed")
+                yield label, edit, dict(file=file, index=start, end=end, predicates=True, legacy=True,
+                                        source_sha256=current[file]["inputSha256"])
+                continue
             if case and migration.patch_sites.route_role(edit):
                 file, start, end, _ = case
                 original = read_target(old_root, name)
@@ -174,13 +190,17 @@ def prepare(root, rows):
         file, start = point["file"], point["index"]
         code = hook(edit)
         if (type(start) is not int or type(point["end"]) is not int or label in labels or start in edits[file]
-                or ("route_site" not in point and (not (code or "sequence_site" in point) or start != point["end"]))):
+                or (not point.get("predicates") and "route_site" not in point
+                    and (not (code or "sequence_site" in point) or start != point["end"]))):
             raise ValueError(f"Unsupported or conflicting insertion: {label}")
         labels.add(label)
         if file not in sources:
             sources[file] = read_target(root, file)
         source = sources[file]
         c.compare_hash(digest(source), point["source_sha256"])
+        if point.get("predicates"):
+            edits[file][start] = dict(predicates.validate(root, source, edit, point), label=label)
+            continue
         if "route_site" in point:
             row = route_edits.translate(root, source, edit, point)
             if "expected" in point and row["replacement"] != point["expected"]:
@@ -235,7 +255,9 @@ def run(args, build):
     for name in sorted(helpers):
         diff += "".join(unified_diff([], helpers[name].splitlines(True), "/dev/null", "b/"+name))
     outputs.update(helpers)
-    plan = dict(version=c.VERSION, historical=args.historical, review_only=True, skipped=skipped,
+    partial = {e["label"]: e["predicates"]["missing"] for p in patches.values() for e in p["edits"]
+               if e.get("predicates", {}).get("missing")}
+    plan = dict(version=c.VERSION, historical=args.historical, review_only=True, skipped=skipped, partial=partial,
                 helpers={name: digest(source) for name, source in helpers.items()},
                 patches=patches, diff_sha256=digest(diff))
     content = json.dumps(plan, sort_keys=True, indent=2) + "\n"
@@ -258,4 +280,5 @@ def run(args, build):
                             dex, folder / (dex.name + ".dex")], check=True, stdout=subprocess.DEVNULL)
         (folder / "assembled.sha256").write_text(approval, encoding="ascii")
     return dict(directory=str(folder), approval=approval, assembled=bool(args.approve),
-                insertions=sum(len(p["edits"]) for p in patches.values()), helpers=len(helpers), skipped=len(skipped))
+                insertions=sum(len(p["edits"]) for p in patches.values())-len(partial),
+                partial=partial, helpers=len(helpers), skipped=len(skipped))

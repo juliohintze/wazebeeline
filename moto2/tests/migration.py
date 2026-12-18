@@ -621,7 +621,8 @@ def locate_sites(old, new, sites, changes):
                     original = (old.root / site["file"]).read_text(encoding="utf8")
                     if c.CLASS.search(text) and c.CLASS.search(text)[1] == c.CLASS.search(original)[1]:
                         end = len(text.splitlines())
-                        site["suggestions"].append(dict(file=site["file"], index=end, end=end, reason="append"))
+                        site["suggestions"].append(dict(file=site["file"], index=end, end=end, reason="append",
+                                                        source_sha256=c.PATCH["digest"](text)))
                         site["status"] = "review"
             continue
         name = site["original"]["method"]

@@ -139,6 +139,22 @@ class AdaptationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "register"):
             a.run(self.request(), self.build)
 
+    def test_renamed_owner_keeps_instructions_and_operands(self):
+        def context(owner, reg="v0"):
+            return dict(before=[f"iget-object {reg}, p0, L{owner};->log:LLogger;",
+                                "invoke-virtual {p1}, LFix;->get()Landroid/location/Location;",
+                                "move-result-object v1"], after=["return-void"])
+        site = dict(static=False, original=dict(method="LOld;->x()V"), patch_registers=["v1"],
+                    context=context("Old"))
+        point = dict(method="LNew;->y()V", context=context("New"))
+        self.assertTrue(a.same_local_context(site, point))
+        for old, new in (("v0", "v2"), ("p0", "p1"), ("log", "other"), ("Logger", "Other"),
+                         ("get()", "last()"), ("v1", "v2")):
+            changed = json.loads(json.dumps(point).replace(old, new))
+            self.assertFalse(a.same_local_context(site, changed))
+        self.assertFalse(a.same_local_context(dict(site, static=True), point))
+        self.assertFalse(a.same_local_context(dict(site, patch_registers=["v0"]), point))
+
     def test_reject_escape_overlap_and_unsafe_boundaries(self):
         row = ("a", self.edit, self.point)
         with self.assertRaisesRegex(ValueError, "conflicting"):

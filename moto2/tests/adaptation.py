@@ -76,8 +76,30 @@ def rebind(edit, site, method, start):
                                                     parameter=call[1], register=reg, getter=getter)
 
 
-def reviewed(index, responses, review):
-    metadata = proposals.parse(index.read_bytes())
+def same_local_context(site, point):
+    """Allow an owner rename only on unrelated self-field reads."""
+    before, after = site["context"], point["context"]
+    if before == after:
+        return True
+    if site["static"] or set(before) != {"before", "after"}:
+        return False
+    old = site["original"]["method"].partition("->")[0]
+    new = point["method"].partition("->")[0]
+    read = re.compile(r"iget-object (v\d+), p0, " + re.escape(old) + r"->\w+:L[\w$/]+;")
+    expected = {}
+    for side, lines in before.items():
+        expected[side] = []
+        for line in lines:
+            match = read.fullmatch(line)
+            if match and match[1] not in site["patch_registers"]:
+                line = line.replace(", p0, " + old, ", p0, " + new, 1)
+            expected[side].append(line)
+    return expected == after
+
+
+def reviewed(index, responses, review, *, metadata=None, catalog=None):
+    if metadata is None:
+        metadata = proposals.parse(index.read_bytes())
     if metadata["mode"] != "compare":
         raise ValueError("Expected a comparison index")
     packets = {}
@@ -93,6 +115,11 @@ def reviewed(index, responses, review):
         if entry["kind"] != "site" or answer["decision"] != "propose":
             raise ValueError("Supply only proposed site responses")
         site = packets[key]["site"]
+        if catalog is not None:
+            contract = catalog["smali"][site["dependency"]]
+            if (contract["stem"] != Path(site["file"]).stem
+                    or sorted(contract["ids"].split()) != sorted(site["ids"])):
+                raise ValueError("Site disagrees with the source catalog. Analyze again.")
         if (any(packets[key][field] != metadata[field] for field in ("reference", "candidate"))
                 or entry["ids"] != site["ids"]):
             raise ValueError("Site metadata disagrees with the analysis index")
@@ -125,7 +152,7 @@ def reviewed(index, responses, review):
             continue
         if migration.descriptor(old_method) != migration.descriptor(point["method"]):
             point = dict(point, rebind_site=site)
-        if any(reg.startswith("v") for reg in site["patch_registers"]) and site["context"] != point["context"]:
+        if any(reg.startswith("v") for reg in site["patch_registers"]) and not same_local_context(site, point):
             raise ValueError("Changed local register context requires manual review")
         yield label, edit, point
 

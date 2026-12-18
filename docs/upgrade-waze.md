@@ -86,8 +86,9 @@ The first command creates `plan.json` and `changes.diff` in a fresh ignored `mot
 
 Each selected site must have a single unambiguous suggestion. The tool uses the local patch catalog and trusted analysis packets. Responses supply choices only. A method may change its name or owner. The default rule accepts a single static void call into Moto2Waze. Changed static dispatch, arbitrary line copies, replacements, duplicate locations and manual decisions require separate review.
 
-Five additional insertion patterns have dedicated checks.
+Six additional insertion patterns have dedicated checks.
 
+- For the instruction constructor, review the four getters and dependency hashes in the plan. The resolver follows the field labels in `toString()`, distinguishes the current and next instruction stores and checks the maneuver enum, integer meters and boxed roundabout exit. Missing labels or competing getters require manual review.
 - A getter on the sole object parameter may feed a boolean or integer hook at entry. The method must allocate a local register and already contain the same getter call. Confirm the getter is safe to run before the original code.
 - The settings page hook follows an array-to-list factory and writes the updated list to the factory result register. Inspect the old and new factory names, the register and the surrounding array construction. Matching types alone cannot establish list contents.
 - The activity attachment and radar installation calls remain together after the superclass resume call in MainActivity.
@@ -109,7 +110,7 @@ python moto2/tools/upgrade.py adapt moto2/build/original-5.29.5.0 --historical
 python moto2/tools/upgrade.py adapt moto2/build/original-5.29.5.0 --historical --approve <plan-sha256>
 ```
 
-This replay uses the verified locations from `history-sites.json` and checks the generated replacements against the supported patch. Fifteen of 19 edits qualified in the 5.28 to 5.29 rehearsal. Four kept their original calls. The remaining minutes hook moved from `p3` to `v2` after `getCurrentDurationMinutes()I`. Seven other insertions cover distance, waypoint position, activity resume, settings, the TPMS spacing pair and service shutdown. The three geometry edits derive their boundaries from the supplied target class before comparing them with the fixture. Ten local helper classes accompany these edits. The plan lists the other four edits under `skipped`, including an obsolete edit. This is a controlled assembly test with known answers. Use the separate historical analyzer benchmark to measure discovery.
+This replay uses the verified locations from `history-sites.json` and checks the generated replacements against the supported patch. Sixteen of 19 edits qualified in the 5.28 to 5.29 rehearsal. Four kept their original calls. The remaining minutes hook moved from `p3` to `v2` after `getCurrentDurationMinutes()I`. Eight other insertions cover maneuver instructions, distance, waypoint position, activity resume, settings, the TPMS spacing pair and service shutdown. The three geometry edits derive their boundaries from the supplied target class before comparing them with the fixture. Ten local helper classes accompany these edits. The plan lists the other three edits under `skipped`, including an obsolete edit. This is a controlled assembly test with known answers. Use the separate historical analyzer benchmark to measure discovery.
 
 ### Offline reviewer benchmark
 

@@ -3,6 +3,7 @@ import re
 
 import compatibility as c
 import migration
+import instruction_edit
 
 LIST = "Ljava/util/List;"
 PAGE = "com/waze/settings/BeelineSetting->insertPage(" + LIST + ")" + LIST
@@ -24,6 +25,8 @@ def kind(edit):
              if not isinstance(x, str) or x.strip()]
     if parts == [ATTACH, invoke("p0", RADAR)]:
         return "resume"
+    if parts and parts[-1] == instruction_edit.CALL:
+        return "instruction"
     if parts == [SPACING]:
         return "spacing_target"
     if (len(parts) == 3 and isinstance(parts[0], str)
@@ -168,14 +171,17 @@ def producer(lines):
 def translate(root, edit, site, method, start):
     mode = kind(edit)
     if (not mode or site["static"] or "static" in method.flags
-            or migration.descriptor(site["original"]["method"]) != migration.descriptor(method.signature)):
+            or (mode != "instruction" and
+                migration.descriptor(site["original"]["method"]) != migration.descriptor(method.signature))):
         raise ValueError("Incompatible sequence method")
     ops = migration.patch_sites.body(method)
     prefix = before(ops, start)
     replacement = [site["copied"][str(x)] if type(x) is int else x.strip() for x in edit["replacement"]]
     lines = [s for s in replacement if s]
     evidence = dict(kind=mode, original=site["original"]["method"], target=method.location()["method"])
-    if mode in ("spacing_branch", "spacing_target"):
+    if mode == "instruction":
+        instruction_edit.translate(root, method, start, replacement, evidence)
+    elif mode in ("spacing_branch", "spacing_target"):
         spacing(mode, site, method, ops, len(prefix), replacement, evidence)
     elif mode == "service":
         service(method, ops, len(prefix), replacement, evidence)

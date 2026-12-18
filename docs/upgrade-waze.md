@@ -4,6 +4,31 @@ Maintain one supported version at a time. Commit and tag the working state befor
 
 The [analyzer](../moto2/tests/migration.py) compares integration points in the supported release and the candidate. It leaves APKs and patches unchanged and installs nothing. Run the commands from the repository root with Python 3.9+, JDK 17+ and Apktool 3.0.3. Set `APKTOOL_JAR` or pass `--apktool path/to/apktool.jar`.
 
+## Synthetic migration checks
+
+Run the deterministic probes before changing a resolver. They use small synthetic smali methods, temporary class trees and in-memory ARM64 and ELF data. No historical answer key is used to generate candidates.
+
+```bash
+python -m unittest discover -s moto2/tests -p test_mutations.py -v
+python -m unittest discover -s moto2/tests -p test_adaptation.py -v
+```
+
+The first round added 60 probes and five plan tests. The second command also runs seven older tests. Each test counts once, including tests that exercise multiple inputs. Against `be7f198`, 42 of the 65 new tests passed. All 65 passed after the fixes.
+
+| Expected outcome | Cases | What the assertion verifies |
+|---|---:|---|
+| Match | 17 | Target, operand order, getter, insertion index or native offset |
+| Adapt | 1 | Exact TPMS instructions after class and join renaming |
+| Review | 27 | Insufficient evidence, ambiguity or visible layout or export drift |
+| Reject | 15 | Invalid getter, callback, branch or ELF input raises an error |
+| Plan safeguards | 5 | Changed catalog, changed helper dependency, duplicate target, scalar swap and insertion before a result |
+
+The baseline produced 15 false positives at the resolver level (three getter, ten data flow and two native probes), four missed incompatibilities at plan level and four unnecessary abstentions (three builder layouts and one TPMS join). No discrepancies remain in this sample. A resolver match is evidence for review. These probes do not assemble synthetic DEX files or measure runtime correctness. Record assembly separately using the historical overlay. The historical benchmark and the feature inventory have different denominators.
+
+Repeat analysis after changing the catalog or patch set. The plan hashes the loaded catalog, edits file, selected inputs, generated helpers and resolved candidate files read while validating geometry and helper references. A class found under its expected path in multiple DEX roots blocks approval. This check does not scan unrelated files for misnamed declarations. An approval does not cover the entire APK or guarantee that old review packets describe all current candidates.
+
+Review exception paths, loops, wide values, aliases and repeated parameter types manually. For repeated scalar types, the current rebinding exception recognizes only the minutes callback with `getMinutes()I` or `getCurrentDurationMinutes()I`. Check units and meaning independently. The instruction resolver still expects a direct labeled StringBuilder sequence. A different string construction strategy, transformed getter or missing label needs investigation.
+
 ## Unified upgrade workflow
 
 Use [upgrade.py](../moto2/tools/upgrade.py) for the normal workflow. Keep the currently supported originals and the target originals in separate directories. Commit the working integration before changing releases.
@@ -175,7 +200,7 @@ python moto2/tests/history_check.py --native-only --json
 
 The reference library must match the supported SHA-256. Any candidate digest change requires review even if all routines match. The comparison checks the ELF64 machine and section layout, executable segment mapping, padding, named JNI exports and the tile query independently. Offsets in the report are hexadecimal **file offsets**. Inspect the available gap, segment sizes and virtual addresses before revisiting the layout assumptions in the native patch. A zero-filled gap alone does not establish usable space.
 
-For each catalog offset, the analyzer searches aligned positions in the candidate's executable `.text` section. It compares 16 instruction words, ignoring selected PC-relative displacements and immediate offsets of nearby page-based loads, stores and additions. If the full window is missing, it also tries a shorter prefix through the first return, requiring at least five words. At least three fully fixed words are required. The report retains up to three matches. `exact_words` counts identical words before masking. The window can include neighboring code. A unique match is a review lead and does not establish identical behavior, argument conventions or branch destinations.
+For each catalog offset, the analyzer searches aligned positions in the candidate's executable `.text` section. It compares 16 instruction words, ignoring selected PC-relative displacements and immediate offsets of nearby page-based loads, stores and additions. When the first return has no detected conditional branch over it within the window, the prefix through that return must independently identify a unique candidate. This prevents neighboring code from breaking a tie. The prefix needs at least five words and three fully fixed words. The branch check is a heuristic. The report retains up to three matches. `exact_words` counts identical words before masking. A unique match is a review lead and does not establish identical behavior, argument conventions or branch destinations.
 
 The historical replay checks eight retained locations, two removed JNI exports and the replacement reroute entry. Seven retained locations match full windows. The manager bridge uses a five-word prefix. Recheck the native queue, timer, ordinary rerouting, explicit waypoint removal and map classifications on hardware. The analyzer never writes an offset or changes a library.
 

@@ -188,6 +188,8 @@ On failure, open the generated SVG in `moto2/build/minimap/` and its counterpart
 
 ## Automated compatibility checks
 
+The [synthetic migration checks](upgrade-waze.md#synthetic-migration-checks) exercise offline analysis and approval decisions. The first round passed 65 new tests and 326 local checks in total on Waze 5.29.5.0. All 60 feature IDs retain partial coverage. No integration contracts, device behavior or backup fields changed. Device checks below remain pending where indicated.
+
 With the original APKs in `waze-apks/5.29.5.0/`, run from the project root
 
 ```sh

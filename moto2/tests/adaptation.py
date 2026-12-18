@@ -13,6 +13,7 @@ import history_check
 import migration
 import proposals
 import sequences
+import route_edits
 
 digest = c.PATCH["digest"]
 
@@ -84,13 +85,17 @@ def reviewed(index, responses):
             raise ValueError("Supply only proposed site responses")
         site = packets[key]["site"]
         label = f"{site['dependency']}:{site['index']}"
-        if (entry["label"] != label or site["status"] != "review" or len(site["suggestions"]) != 1
-                or not site["original"] or site["anchor"] not in ("entry", "before", "after")):
+        if entry["label"] != label or site["status"] != "review" or len(site["suggestions"]) != 1:
             raise ValueError(f"Manual placement required: {label}")
         edit, = [e for e in patches[site["file"]]["edits"] if e["start"] == site["index"]]
         if migration.edit_digest(edit) != site.get("edit_sha256"):
             raise ValueError("Patch changed or old packet. Run analyze again.")
         point = answer["target"]
+        if migration.patch_sites.route_role(edit):
+            yield label, edit, dict(point, route_site=site)
+            continue
+        if not site["original"] or site["anchor"] not in ("entry", "before", "after"):
+            raise ValueError(f"Manual placement required: {label}")
         old_method = site["original"]["method"]
         if site["static"] != point["static"]:
             raise ValueError("Changed dispatch requires manual review")
@@ -115,6 +120,20 @@ def historical(root, skipped, old_root):
         for edit in patch["edits"]:
             label = f"{Path(name).stem}:{edit['start']}"
             case = cases.pop(label)
+            if case and migration.patch_sites.route_role(edit):
+                file, start, end, _ = case
+                original = read_target(old_root, name)
+                source = read_target(root, file)
+                c.compare_hash(digest(original), patch["inputSha256"])
+                c.compare_hash(digest(source), current[file]["inputSha256"])
+                point = route_edits.replay(name, original, edit, file, source)
+                if (point["index"], point["end"]) != (start, end):
+                    raise ValueError(f"Unexpected historical route boundary: {label}")
+                known, = [e for e in current[file]["edits"] if e["start"] == start and e["end"] == end]
+                lines = source.splitlines(True)
+                point["expected"] = [lines[x] if type(x) is int else x for x in known["replacement"]]
+                yield label, edit, point
+                continue
             sequence = sequences.kind(edit)
             if not case or not (hook(edit) or sequence) or not case[3]:
                 skipped.append(label)
@@ -154,14 +173,20 @@ def prepare(root, rows):
     for label, edit, point in rows:
         file, start = point["file"], point["index"]
         code = hook(edit)
-        if (not (code or "sequence_site" in point) or type(start) is not int or start != point["end"] or label in labels
-                or start in edits[file]):
+        if (type(start) is not int or type(point["end"]) is not int or label in labels or start in edits[file]
+                or ("route_site" not in point and (not (code or "sequence_site" in point) or start != point["end"]))):
             raise ValueError(f"Unsupported or conflicting insertion: {label}")
         labels.add(label)
         if file not in sources:
             sources[file] = read_target(root, file)
         source = sources[file]
         c.compare_hash(digest(source), point["source_sha256"])
+        if "route_site" in point:
+            row = route_edits.translate(root, source, edit, point)
+            if "expected" in point and row["replacement"] != point["expected"]:
+                raise ValueError(f"Unexpected historical route patch: {label}")
+            edits[file][start] = dict(row, label=label)
+            continue
         method, = [m for m in migration.methods(file, source) if m.line <= start < m.end]
         evidence = {}
         if "sequence_site" in point:
@@ -187,6 +212,7 @@ def prepare(root, rows):
         patch = dict(inputSha256=digest(source), edits=[edits[file][i] for i in sorted(edits[file])])
         sequences.validate_pairs(patch["edits"])
         result = c.PATCH["patched_text"](source, patch)
+        route_edits.validate(root, file, patch, result)
         patch["outputSha256"] = digest(result)
         plan[file], outputs[file] = patch, result
         diff.extend(unified_diff(source.splitlines(True), result.splitlines(True), "a/"+file, "b/"+file))

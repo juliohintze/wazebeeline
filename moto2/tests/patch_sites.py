@@ -8,6 +8,38 @@ SHORT_TYPE = re.compile(r"(?<=/)[a-z]{1,3}(?=;)")
 DEBUG = (".line ", ".local ", ".end local", ".restart local", ".prologue", "#")
 
 
+def route_role(edit):
+    text = "".join(s for s in edit["replacement"] if isinstance(s, str))
+    if ".method private static moto2RouteGeometry(" in text and ".method private static moto2RoutePoints(" in text:
+        return "helpers"
+    if "->moto2RoutePoints(" in text and "LMoto2Waze;->onRoute(" in text:
+        return "route"
+    if "->moto2RouteGeometry(" in text:
+        return "geometry"
+
+
+def locate_route_helpers(root, sites):
+    for site in sites:
+        if site.get("route_role") != "helpers":
+            continue
+        site.update(status="unresolved", suggestions=[])
+        callers = [s for s in sites if s["file"] == site["file"] and s.get("route_role") in ("route", "geometry")]
+        if (site["anchor"] != "append" or len(callers) != 2 or len({s["route_role"] for s in callers}) != 2
+                or any(s["status"] != "review" or len(s["suggestions"]) != 1 for s in callers)):
+            continue
+        points = [s["suggestions"][0] for s in callers]
+        file = points[0]["file"]
+        if points[1]["file"] != file:
+            continue
+        source = (root / file).read_text(encoding="utf8")
+        if "moto2RouteGeometry(" in source or "moto2RoutePoints(" in source:
+            continue
+        end = len(source.splitlines())
+        site.update(status="review", suggestions=[dict(file=file, index=end, end=end,
+                    reason="append to shared route callback owner", callers=sorted(p["method"] for p in points),
+                    source_sha256=sha256(source.encode()).hexdigest())])
+
+
 def body(method):
     return [(i, line.strip()) for i, line in enumerate(method.body.splitlines(), method.line)
             if line.strip() and not line.strip().startswith(DEBUG)]
@@ -42,6 +74,9 @@ def describe(lines, method, edit):
     inserted = [s.strip() for s in edit["replacement"] if isinstance(s, str) and s.strip()]
     result = dict(end=end, copied=copied, patch_preview=inserted[:4],
                   patch_registers=sorted(set(REGISTER.findall("\n".join(inserted)))))
+    role = route_role(edit)
+    if role:
+        result["route_role"] = role
     if not method:
         result["anchor"] = "append" if start == end == len(lines) else "outside"
         return result

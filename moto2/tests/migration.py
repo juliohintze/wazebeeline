@@ -631,6 +631,10 @@ def locate_sites(old, new, sites, changes):
         row = by_method.get(name, {})
         hits = row.get("candidates", [])
         options = [match.location()] if match else hits[:3] if ambiguous(hits) else hits[:1]
+        if site.get("route_role") in ("route", "geometry"):
+            # These hooks pass p1 directly to a concrete protobuf API. Shape alone is insufficient.
+            options = [option for option in options
+                       if descriptor(option["method"]) == descriptor(signature)]
         for option in options:
             target = new.lookup(*option["method"][1:].split(";->", 1))
             bindings = {}
@@ -653,6 +657,7 @@ def locate_sites(old, new, sites, changes):
         if count:
             site["status"] = "ambiguous" if count > 1 or len(options) > 1 else "review"
             site["suggestions"] = site["suggestions"][:3]
+    patch_sites.locate_route_helpers(new.root, sites)
 
 
 def analyze(reference, candidate, sites):

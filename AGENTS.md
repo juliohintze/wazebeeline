@@ -4,7 +4,8 @@
 - Trace new or changed Waze dependencies and update `moto2/dependencies.json` in the same change. Link affected IDs to smali hooks, reflection (including fields and bridge signatures), JNI, native offsets, manifest, packaging and map cache contracts as applicable. Keep patch details in the referenced patch files. For features without new dependencies, check the existing ID mappings.
 - Add behavioral regression tests for success and failure paths. Verify that the compatibility and migration tools detect changes to new contracts. Extend the checks when a dependency falls outside their existing coverage. Preserve historical fixtures and review visual changes before updating references.
 - For new persistent state, decide and document whether it belongs in backups. For included settings, update Android and desktop validation, preserve older backups with explicit defaults or migration, and test round trips, invalid input and rollback with synthetic data. Keep personal data out of fixtures.
-- Run the build and regression commands below, inspect coverage for affected IDs and report remaining device checks. Update relevant protocol, setup and upgrade documentation. A feature change alone does not authorize installation or restoration on a device.
+- After completing every feature, build the app and run the regression commands below. Inspect coverage for affected IDs, report remaining device checks and update relevant protocol, setup and upgrade documentation.
+- Once the build and regression checks pass, install the newly built APKs on the user's phone and launch Waze whenever possible. Use the Android update procedure below. If the target phone is available and authorized over ADB, proceed without asking for separate confirmation. Verify that Waze opens and report any step that could not be completed and why. Restoring a backup still requires explicit user authorization.
 
 # Feature inventory and regression tests
 

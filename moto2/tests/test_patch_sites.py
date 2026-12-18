@@ -17,6 +17,30 @@ def describe(body, index, end=None):
 
 
 class PatchSiteTests(unittest.TestCase):
+    def test_popup_requires_forwarded_item_and_unchanged_argument_order(self):
+        owner = "com/waze/rtalerts/New"
+        bridge = "Lcom/waze/rtalerts/Bridge;"
+        signature = f"a({sites.ALERT}I)V"
+        body = ('.locals 1\nconst-string v0, "alertData"\n'
+                'invoke-static {p1, v0}, Lx;->g(Ljava/lang/Object;Ljava/lang/String;)V\n'
+                f'iget-object p0, p0, L{owner};->a:{bridge}\n'
+                f'invoke-interface {{p0, p1, p2}}, {bridge}->{signature}\nreturn-void')
+        target = m.Method(owner, signature, {"public"}, "New.smali", 1, 20, body)
+        self.assertTrue(sites.popup_bridge(target))
+        for invalid in (body.replace("p1, p2", "p2, p1"), body.replace("alertData", "ping"),
+                        body.replace("invoke-interface", "invoke-virtual"), body.replace("a:L", "a:Lother/")):
+            target.body = invalid
+            self.assertFalse(sites.popup_bridge(target))
+
+    def test_popup_static_source_requires_matching_forwarder(self):
+        call = ("invoke-virtual {p0, p1, p2}, Lcom/waze/rtalerts/RtAlertsNativeManager;"
+                f"->openAlertPopup({sites.ALERT}I)V")
+        site = dict(original=dict(method=f"LOld;->bridge(LOld;{sites.ALERT}I)V"), static=True,
+                    patch_preview=[sites.POPUP_CALL], anchor="before", context=dict(after=[call, "return-void"]))
+        self.assertTrue(sites.popup_source(site))
+        site["context"]["after"][0] = call.replace("openAlertPopup", "openPingPopup")
+        self.assertFalse(sites.popup_source(site))
+
     def test_shifted_result_register_and_copied_source(self):
         body = ".locals 2\ninvoke-static {}, LInfo;->count()I\nmove-result v1\n\nreturn-void"
         site = describe(body, 4)

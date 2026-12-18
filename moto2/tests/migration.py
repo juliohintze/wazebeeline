@@ -631,6 +631,10 @@ def locate_sites(old, new, sites, changes):
         row = by_method.get(name, {})
         hits = row.get("candidates", [])
         options = [match.location()] if match else hits[:3] if ambiguous(hits) else hits[:1]
+        popup = patch_sites.popup_source(site)
+        if popup:
+            options = [option for option in options
+                       if patch_sites.popup_bridge(new.lookup(*option["method"][1:].split(";->", 1)))]
         if site.get("route_role") in ("route", "geometry"):
             # These hooks pass p1 directly to a concrete protobuf API. Shape alone is insufficient.
             options = [option for option in options
@@ -638,7 +642,7 @@ def locate_sites(old, new, sites, changes):
         for option in options:
             target = new.lookup(*option["method"][1:].split(";->", 1))
             bindings = {}
-            if shape(signature) != shape(target.signature):
+            if not popup and shape(signature) != shape(target.signature):
                 original = old.lookup(owner, signature)
                 if "static" in original.flags:
                     continue
@@ -649,7 +653,8 @@ def locate_sites(old, new, sites, changes):
                                           and line.split("}")[0].endswith(", " + ordered)
                                           for line in instructions(original)):
                     continue
-            for point in patch_sites.positions(site, target, bindings):
+            placement = dict(site, anchor="entry") if popup else site
+            for point in patch_sites.positions(placement, target, bindings):
                 source = (new.root / target.path).read_text(encoding="utf8")
                 site["suggestions"].append(dict(**target.location(), **point, static="static" in target.flags,
                                                 source_sha256=c.PATCH["digest"](source)))

@@ -25,6 +25,8 @@ def kind(edit):
              if not isinstance(x, str) or x.strip()]
     if parts == [ATTACH, invoke("p0", RADAR)]:
         return "resume"
+    if parts == [migration.patch_sites.POPUP_CALL]:
+        return "popup"
     if parts and parts[-1] == instruction_edit.CALL:
         return "instruction"
     if parts == [SPACING]:
@@ -170,8 +172,8 @@ def producer(lines):
 
 def translate(root, edit, site, method, start):
     mode = kind(edit)
-    if (not mode or site["static"] or "static" in method.flags
-            or (mode != "instruction" and
+    if (not mode or (site["static"] and mode != "popup") or "static" in method.flags
+            or (mode not in ("instruction", "popup") and
                 migration.descriptor(site["original"]["method"]) != migration.descriptor(method.signature))):
         raise ValueError("Incompatible sequence method")
     ops = migration.patch_sites.body(method)
@@ -179,7 +181,12 @@ def translate(root, edit, site, method, start):
     replacement = [site["copied"][str(x)] if type(x) is int else x.strip() for x in edit["replacement"]]
     lines = [s for s in replacement if s]
     evidence = dict(kind=mode, original=site["original"]["method"], target=method.location()["method"])
-    if mode == "instruction":
+    if mode == "popup":
+        if (not migration.patch_sites.popup_source(site) or not migration.patch_sites.popup_bridge(method)
+                or start != ops[0][0]+1):
+            raise ValueError("Unverified alert popup bridge or item register")
+        evidence.update(helper(root, migration.patch_sites.POPUP), forwarded=ops[-2][1], item="p1")
+    elif mode == "instruction":
         instruction_edit.translate(root, method, start, replacement, evidence)
     elif mode in ("spacing_branch", "spacing_target"):
         spacing(mode, site, method, ops, len(prefix), replacement, evidence)

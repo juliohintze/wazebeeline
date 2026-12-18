@@ -97,7 +97,7 @@ def reviewed(index, responses):
         if not site["original"] or site["anchor"] not in ("entry", "before", "after"):
             raise ValueError(f"Manual placement required: {label}")
         old_method = site["original"]["method"]
-        if site["static"] != point["static"]:
+        if site["static"] != point["static"] and sequences.kind(edit) != "popup":
             raise ValueError("Changed dispatch requires manual review")
         if sequences.kind(edit):
             yield label, edit, dict(point, sequence_site=site)
@@ -135,7 +135,7 @@ def historical(root, skipped, old_root):
                 yield label, edit, point
                 continue
             sequence = sequences.kind(edit)
-            if not case or not (hook(edit) or sequence) or not case[3]:
+            if not case or not (hook(edit) or sequence) or (not case[3] and sequence != "popup"):
                 skipped.append(label)
                 continue
             file, start, end, _ = case

@@ -6,6 +6,38 @@ import re
 REGISTER = re.compile(r"(?<![\w/$])([vp]\d+)\b")
 SHORT_TYPE = re.compile(r"(?<=/)[a-z]{1,3}(?=;)")
 DEBUG = (".line ", ".local ", ".end local", ".restart local", ".prologue", "#")
+ALERT = "Lcom/waze/jni/protos/rtalerts/RtAlertItem;"
+POPUP = f"com/waze/navigate/Moto2RouteMarkers->onAlertPopup({ALERT})V"
+POPUP_CALL = "invoke-static {p1}, L" + POPUP.replace("->", ";->")
+
+
+def popup_source(site):
+    if site.get("patch_preview") != [POPUP_CALL] or not site.get("original"):
+        return False
+    method = site["original"]["method"]
+    if not site["static"]:
+        return site["anchor"] == "entry" and method.endswith(f"({ALERT}I)V")
+    after = site["context"]["after"]
+    owner = method.split(";->")[0] + ";"
+    return (site["anchor"] == "before" and method.endswith(f"({owner}{ALERT}I)V")
+            and after == ["invoke-virtual {p0, p1, p2}, Lcom/waze/rtalerts/RtAlertsNativeManager;"
+                          + f"->openAlertPopup({ALERT}I)V", "return-void"])
+
+
+def popup_bridge(method):
+    if (not method or "static" in method.flags or "public" not in method.flags
+            or not method.owner.startswith("com/waze/rtalerts/")
+            or not method.signature.endswith(f"({ALERT}I)V")):
+        return False
+    ops = [s for _, s in body(method)]
+    if (len(ops) != 6 or ops[0] != ".locals 1" or ops[1] != 'const-string v0, "alertData"'
+            or not re.fullmatch(r"invoke-static \{p1, v0\}, L[\w$/]+;->\w+\(Ljava/lang/Object;Ljava/lang/String;\)V", ops[2])
+            or ops[-1] != "return-void"):
+        return False
+    field = re.fullmatch(r"iget-object p0, p0, L" + re.escape(method.owner)
+                         + r";->\w+:(Lcom/waze/rtalerts/\w+;)", ops[3])
+    return bool(field and re.fullmatch(r"invoke-interface \{p0, p1, p2\}, " + re.escape(field[1])
+                                       + r"->\w+\(" + re.escape(ALERT) + r"I\)V", ops[4]))
 
 
 def route_role(edit):

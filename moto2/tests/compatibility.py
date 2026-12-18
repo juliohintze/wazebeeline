@@ -203,11 +203,19 @@ def check_bridge(source, contract):
     return [f"Missing public static bridge method: {contract}"]
 
 
-def check_smali(decoded, report, *, patched=False):
-    index = Smali(decoded)
-    edits = json.loads((PATCHES / "edits.json").read_text(encoding="utf8"))
+def check_smali(decoded, report, *, patched=False, project=None, inputs=None):
+    index = Smali(decoded, inputs)
+    if project is None:
+        patches, contracts, reflection = PATCHES, CATALOG["smali"], REFLECTION
+    else:
+        catalog = json.loads((project / "dependencies.json").read_bytes(), object_pairs_hook=unique_keys)
+        patches, contracts = project / catalog["patches"], catalog["smali"]
+        reflection = {key: (row["ids"], "\n".join(row["contracts"]))
+                      for key, row in catalog["reflection"].items()}
+    by_stem = {row["stem"]: row for row in contracts.values()}
+    edits = json.loads((patches / "edits.json").read_text(encoding="utf8"))
     additions = {}
-    for path in sorted((PATCHES / "added").rglob("*.smali")):
+    for path in sorted((patches / "added").rglob("*.smali")):
         source = path.read_text(encoding="utf8")
         name = CLASS.search(source)[1]
         index.local[name] = source
@@ -233,15 +241,15 @@ def check_smali(decoded, report, *, patched=False):
         inserted = "".join(line for edit in patch["edits"] for line in edit["replacement"]
                            if isinstance(line, str))
         errors.extend(index.references(inserted))
-        report(relative, IMPACT[path.stem], errors)
+        report(relative, by_stem[path.stem]["ids"], errors)
 
     for path, name in additions.items():
         errors = index.references(index.local[name])
-        bridge = CATALOG["smali"][BY_STEM[path.stem]].get("publicStaticBridge")
+        bridge = by_stem[path.stem].get("publicStaticBridge")
         if bridge:
             errors.extend(check_bridge(index.local[name], bridge))
         if patched:
-            target = decoded / path.relative_to(PATCHES / "added")
+            target = decoded / path.relative_to(patches / "added")
             try:
                 compare_hash(PATCH["digest"](target.read_text(encoding="utf8")),
                              PATCH["digest"](index.local[name]))
@@ -249,9 +257,9 @@ def check_smali(decoded, report, *, patched=False):
                 errors.append(str(error))
         elif index.original(name) is not None:
             errors.append(f"classe já existente L{name};")
-        report(str(path.relative_to(PATCHES)), IMPACT[path.stem], errors)
+        report(str(path.relative_to(patches)), by_stem[path.stem]["ids"], errors)
 
-    for title, (ids, contracts) in REFLECTION.items():
+    for title, (ids, contracts) in reflection.items():
         errors = set()
         for line in contracts.strip().splitlines():
             name, *members = line.split()
@@ -260,20 +268,21 @@ def check_smali(decoded, report, *, patched=False):
         report(title, ids, sorted(errors - {None}))
 
 
-def assemble_subset(decoded, stage, apktool):
+def assemble_subset(decoded, stage, apktool, *, project=None):
     """Patch a private subset and check every edited DEX before packaging."""
     work = stage / "subset"
-    edits = json.loads((PATCHES / "edits.json").read_text(encoding="utf8"))
+    patches = PATCHES if project is None else project / CATALOG["patches"]
+    edits = json.loads((patches / "edits.json").read_text(encoding="utf8"))
     for relative in edits:
         destination = work / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(decoded / relative, destination)
-    subprocess.run([sys.executable, ROOT / "patch-waze.py", work], check=True)
+    subprocess.run([sys.executable, (project or ROOT) / "patch-waze.py", work], check=True)
     for relative, patch in edits.items():
         compare_hash(PATCH["digest"]((work / relative).read_text(encoding="utf8")),
                      patch["outputSha256"])
-    for source in (PATCHES / "added").rglob("*.smali"):
-        copy = work / source.relative_to(PATCHES / "added")
+    for source in (patches / "added").rglob("*.smali"):
+        copy = work / source.relative_to(patches / "added")
         if copy.read_bytes() != source.read_bytes():
             raise ValueError(f"Unexpected added class: {copy}")
     java = Path(os.environ["JAVA_HOME"]) / "bin/java" if os.getenv("JAVA_HOME") else "java"

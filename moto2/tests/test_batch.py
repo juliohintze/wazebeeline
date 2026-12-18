@@ -24,11 +24,13 @@ class BatchTests(unittest.TestCase):
         patches.start()
         self.addCleanup(patches.stop)
 
-    def batch(self, duplicate=False, merged=False, existing=False):
+    def batch(self, duplicate=False, merged=False, existing=False, renamed=False):
         sites, edits = [], {}
         for i, owner in enumerate(("One", "Two")):
             file = f"smali_classes{i+4}/old/{owner}.smali"
             target = "One" if merged else owner
+            if renamed:
+                target = "Moved" + target
             path = f"smali_classes{4 if merged else i+4}/new/{target}.smali"
             method = "push(Landroid/location/Location;Z)V"
             source = (f".class public Lnew/{target};\n.super Ljava/lang/Object;\n"

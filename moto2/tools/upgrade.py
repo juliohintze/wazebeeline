@@ -18,6 +18,7 @@ import native_analysis
 import proposals
 import review_benchmark
 import adaptation
+import staging
 
 
 def git(*args):
@@ -176,6 +177,13 @@ def main(argv=None):
                        help="Original 5.28.5.0 decode for historical register evidence")
     adapt.add_argument("--approve", metavar="PLAN_SHA256")
     adapt.add_argument("--apktool", default=os.getenv("APKTOOL_JAR", BUILD / "local-tools/apktool_3.0.3.jar"))
+    stage = commands.add_parser("stage", help="Preview or assemble a complete isolated smali patch set")
+    stage.add_argument("decoded", type=Path)
+    stage.add_argument("index", type=Path, nargs="?")
+    stage.add_argument("responses", type=Path, nargs="*")
+    stage.add_argument("--control", action="store_true", help="Replay the unchanged catalog without proposals")
+    stage.add_argument("--approve", metavar="PLAN_SHA256")
+    stage.add_argument("--apktool", default=os.getenv("APKTOOL_JAR", BUILD / "local-tools/apktool_3.0.3.jar"))
     validation = commands.add_parser("validate", help="Check JSON review decisions without applying them")
     validation.add_argument("index", type=Path)
     validation.add_argument("responses", type=Path, nargs="+")
@@ -201,6 +209,10 @@ def main(argv=None):
         if args.action == "adapt":
             print(json.dumps(adaptation.run(args, BUILD)))
             return 0
+        if args.action == "stage":
+            result = staging.run(args, BUILD)
+            print(json.dumps(result))
+            return int(bool(result["blocked"]))
         if args.action == "verify":
             return verify(args.decoded, args.signed)
         if args.action == "validate":
@@ -222,7 +234,7 @@ def main(argv=None):
             return int(not result["passed"])
         return build_and_verify()
     except (OSError, ValueError, KeyError, TypeError, RecursionError, BadZipFile, subprocess.CalledProcessError) as error:
-        if args.action in ("adapt", "validate", "retry", "benchmark", "score") or getattr(args, "json", False):
+        if args.action in ("adapt", "stage", "validate", "retry", "benchmark", "score") or getattr(args, "json", False):
             print(json.dumps(dict(error=str(error))))
         else:
             print(f"Upgrade incomplete: {error}", file=sys.stderr)

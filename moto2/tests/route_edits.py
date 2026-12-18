@@ -62,6 +62,13 @@ def expand(edit, site, owner):
         lines.append(part.replace(old + "->moto2Route", f"L{owner};->moto2Route"))
     if sum(f"L{owner};->moto2Route" in line for line in lines) != 1:
         raise ValueError("Wrong route helper owner")
+    if role == "route":
+        ops = [s.strip() for s in "".join(lines).splitlines() if s.strip()]
+        if ops[-3:] != [
+                f"invoke-virtual {{p1}}, {ROUTE}->getTotalLengthMeters()J",
+                "move-result-wide v3",
+                "invoke-static {v0, v1, v2, v3, v4}, LMoto2Waze;->onRoute([ILMoto2Route$Markers;Ljava/lang/String;J)V"]:
+            raise ValueError("Unverified route length source or register pair")
     return lines
 
 

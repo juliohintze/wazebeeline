@@ -83,6 +83,19 @@ class RouteEditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "both route callbacks"):
             r.validate(self.root, self.file, dict(edits=group), self.source)
 
+    def test_route_length_must_reach_the_long_argument_intact(self):
+        name, edit = self.edits["route"]
+        copies = [str(x) for x in edit["replacement"] if type(x) is int]
+        site = dict(file=name, copied=dict(zip(copies, r.COPIES["route"])))
+        for old, new in (("v3, v4}", "v4, v3}"), ("move-result-wide v3", "move-result-wide v2"),
+                         ("getTotalLengthMeters()J", "getDurationSeconds()J"),
+                         ("getTotalLengthMeters()J", "getTotalLengthMeters()I"),
+                         ("move-result-wide v3", "move-result-wide v3\n    const/4 v4, 0x0")):
+            parts = [s.replace(old, new) if isinstance(s, str) else s for s in edit["replacement"]]
+            self.assertNotEqual(parts, edit["replacement"])
+            with self.subTest(change=new), self.assertRaisesRegex(ValueError, "length"):
+                r.expand(dict(edit, replacement=parts), site, "sample/New")
+
     def test_duplicate_callback_or_existing_helper_requires_manual_review(self):
         with self.assertRaisesRegex(ValueError, "one instance"):
             r.callback(self.file, self.source + self.source.replace(" a(", " c("), "route")

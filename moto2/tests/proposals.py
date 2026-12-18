@@ -44,8 +44,9 @@ def parse(raw):
     return data
 
 
-def load_tasks(index_path, packets=None):
-    index = parse(index_path.read_bytes())
+def load_tasks(index_path, packets=None, *, index=None):
+    if index is None:
+        index = parse(index_path.read_bytes())
     if index.get("format") != FORMAT or index.get("version") != c.VERSION:
         raise ValueError("Unsupported review index or Waze version. Run analyze again.")
     tasks = {}
@@ -103,7 +104,11 @@ def read_response(path):
 
 
 def validate(index_path, responses, complete=False):
-    tasks = load_tasks(index_path)
+    return validate_tasks(load_tasks(index_path), responses, complete)
+
+
+def validate_tasks(tasks, responses, complete=False):
+    """Validate against the exact packet snapshot used for placement."""
     accepted, errors, seen = {}, [], set()
     for path in responses:
         try:

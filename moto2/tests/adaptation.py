@@ -76,24 +76,35 @@ def rebind(edit, site, method, start):
                                                     parameter=call[1], register=reg, getter=getter)
 
 
-def reviewed(index, responses):
-    if proposals.parse(index.read_bytes())["mode"] != "compare":
+def reviewed(index, responses, review):
+    metadata = proposals.parse(index.read_bytes())
+    if metadata["mode"] != "compare":
         raise ValueError("Expected a comparison index")
     packets = {}
-    tasks = proposals.load_tasks(index, packets)
-    report = proposals.validate(index, responses)
+    tasks = proposals.load_tasks(index, packets, index=metadata)
+    report = proposals.validate_tasks(tasks, responses)
     if not report["valid"]:
         raise ValueError(str(report["errors"]))
     patches = proposals.parse((c.PATCHES / "edits.json").read_bytes())
+    selected = set()
     for answer in report["decisions"]:
         key = answer["task_id"]
         entry, _ = tasks[key]
         if entry["kind"] != "site" or answer["decision"] != "propose":
             raise ValueError("Supply only proposed site responses")
         site = packets[key]["site"]
+        if (any(packets[key][field] != metadata[field] for field in ("reference", "candidate"))
+                or entry["ids"] != site["ids"]):
+            raise ValueError("Site metadata disagrees with the analysis index")
         label = f"{site['dependency']}:{site['index']}"
         if entry["label"] != label or site["status"] != "review" or len(site["suggestions"]) != 1:
             raise ValueError(f"Manual placement required: {label}")
+        origin = site["file"], site["index"]
+        if origin in selected:
+            raise ValueError(f"Duplicate source edit: {label}")
+        selected.add(origin)
+        review[label] = dict(task_id=key, packet_sha256=entry["sha256"],
+                             decision_sha256=digest(json.dumps(answer, sort_keys=True)))
         edit, = [e for e in patches[site["file"]]["edits"] if e["start"] == site["index"]]
         if migration.edit_digest(edit) != site.get("edit_sha256"):
             raise ValueError("Patch changed or old packet. Run analyze again.")
@@ -190,6 +201,35 @@ def historical(root, skipped, old_root):
         raise ValueError("Incomplete historical replay")
 
 
+VOID_CALLBACK = re.compile(
+    r"^[ \t]*invoke-static(?:/range)?\s+\{[^}\n]*\},\s*(LMoto2Waze;->\w+\([^)\n]*\)V)", re.M)
+
+
+def check_combination(sources, edits):
+    """Check shared effects that individual site proofs cannot establish."""
+    # The two boolean keep-alive queries intentionally share a signature.
+    callbacks = {name: file for file, source in sources.items() for name in VOID_CALLBACK.findall(source)}
+    for file, source in sources.items():
+        methods = list(migration.methods(file, source))
+        eof = len(source.splitlines())
+        grouped = defaultdict(list)
+        for row in edits[file].values():
+            for callback in VOID_CALLBACK.findall("".join(row["replacement"])):
+                if callback in callbacks:
+                    raise ValueError(f"Duplicate callback {callback}: {callbacks[callback]} and {row['label']}")
+                callbacks[callback] = row["label"]
+            if row["start"] == eof:
+                continue
+            method, = [m for m in methods if m.line <= row["start"] < m.end]
+            grouped[method.signature].append(row)
+        for signature, group in grouped.items():
+            if len(group) == 1:
+                continue
+            kinds = {row.get("sequence", {}).get("kind") for row in group}
+            if len(group) != 2 or kinds != {"spacing_branch", "spacing_target"}:
+                raise ValueError(f"Review combined edits in the same method: {file} {signature}")
+
+
 def prepare(root, rows, inputs=None):
     sources, edits, labels = {}, defaultdict(dict), set()
     for label, edit, point in rows:
@@ -235,6 +275,7 @@ def prepare(root, rows, inputs=None):
         edits[file][start] = dict(start=start, end=start, replacement=edit["replacement"], label=label, **evidence)
     if not sources:
         raise ValueError("No insertions selected")
+    check_combination(sources, edits)
     plan, outputs, diff = {}, {}, []
     for file in sorted(sources):
         source = sources[file]
@@ -251,6 +292,7 @@ def prepare(root, rows, inputs=None):
 def run(args, build):
     root = args.decoded.resolve(strict=True)
     skipped = []
+    review = {}
     if args.historical:
         if args.index or args.responses or c.VERSION != "5.29.5.0":
             raise ValueError("Historical replay requires the 5.29.5.0 catalog and no responses")
@@ -258,7 +300,7 @@ def run(args, build):
     else:
         if not args.index or not args.responses:
             raise ValueError("Supply an index and selected site responses")
-        rows = reviewed(args.index, args.responses)
+        rows = reviewed(args.index, args.responses, review)
     inputs = {}
     patches, outputs, diff = prepare(root, rows, inputs)
     helpers = sequences.dependencies(root, patches, inputs)
@@ -272,6 +314,8 @@ def run(args, build):
                 edits_sha256=digest((c.PATCHES / "edits.json").read_text(encoding="utf8")),
                 helpers={name: digest(source) for name, source in helpers.items()},
                 patches=patches, diff_sha256=digest(diff))
+    if review:
+        plan["review"] = review
     content = json.dumps(plan, sort_keys=True, indent=2) + "\n"
     approval = digest(content)
     if args.approve is not None and args.approve != approval:

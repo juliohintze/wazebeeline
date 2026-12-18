@@ -27,7 +27,22 @@ The baseline produced 15 false positives at the resolver level (three getter, te
 
 Repeat analysis after changing the catalog or patch set. The plan hashes the loaded catalog, edits file, selected inputs, generated helpers and resolved candidate files read while validating geometry and helper references. A class found under its expected path in multiple DEX roots blocks approval. This check does not scan unrelated files for misnamed declarations. An approval does not cover the entire APK or guarantee that old review packets describe all current candidates.
 
-Review exception paths, loops, wide values, aliases and repeated parameter types manually. For repeated scalar types, the current rebinding exception recognizes only the minutes callback with `getMinutes()I` or `getCurrentDurationMinutes()I`. Check units and meaning independently. The instruction resolver still expects a direct labeled StringBuilder sequence. A different string construction strategy, transformed getter or missing label needs investigation.
+### Combined mutations and synthetic DEX assembly
+
+Run the second round with the local Apktool jar and JDK. The route suite includes five earlier tests.
+
+```bash
+python -m unittest discover -s moto2/tests -p test_combined.py -v
+python -m unittest discover -s moto2/tests -p test_route_edits.py -v
+```
+
+Against `dd5af95`, four of nine new tests passed. Five tests exposed 13 missed rejection cases across three groups. All nine now pass.
+
+- Three changed duration getters exposed a unit mismatch or missing evidence even with a single integer. Rebinding to `onRemainingMinutes` requires `getMinutes()I` or `getCurrentDurationMinutes()I`. Check actual units independently.
+- Five loop variants changed a forwarded argument on a path back to the callback. The check follows conditional jumps and gotos, including writes to the upper word of a pair. Writes confined to an exit path are allowed. Switches and exception handlers may require manual placement.
+- Five route mutations changed the length getter, its return type, the wide result or the argument pair. The overlay requires the known contiguous sequence from `getTotalLengthMeters()J` through the callback. Review alternate layouts manually.
+
+The assembly test generates two adapted classes and deliberately adds a third class passing seconds as minutes. All three assemble in one temporary DEX. This demonstrates why review must check units before assembly. No synthetic class is installed or executed. The branch analysis does not prove getter meaning, object identity or general control flow equivalence. The instruction resolver still expects a direct labeled StringBuilder sequence. A different string construction strategy, transformed getter or missing label needs investigation.
 
 ## Unified upgrade workflow
 

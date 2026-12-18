@@ -58,9 +58,10 @@ def rebind(edit, site, method, start):
         raise ValueError("Missing forwarded getter result")
     reg, getter = bindings[call[1]]
     # Positions alone cannot distinguish minutes from another integer.
-    if types.count(call[2]) > 1 and not (
-            "->onRemainingMinutes(I)V" in call[0]
-            and getter in {"getMinutes()I", "getCurrentDurationMinutes()I"}):
+    if "->onRemainingMinutes(I)V" in call[0]:
+        if getter not in {"getMinutes()I", "getCurrentDurationMinutes()I"}:
+            raise ValueError("Unknown duration units require manual semantic review")
+    elif types.count(call[2]) > 1:
         raise ValueError("Repeated parameter type requires manual semantic review")
     ops = migration.patch_sites.body(method)
     owner = migration.descriptor(method.signature)[1:-2]

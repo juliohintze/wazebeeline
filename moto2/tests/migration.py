@@ -334,6 +334,13 @@ def wide_destination(op):
     return "wide" in op or op.partition("/")[0].endswith(("-long", "-double"))
 
 
+def register_write(line):
+    write = re.match(r"([\w/-]+) ([pv]\d+)(?:,|$)", line)
+    if write and not write[1].startswith(("if-", "iput", "sput", "aput", "check-cast")):
+        return write
+    return None
+
+
 def forwarded_parameters(method):
     """Identify a unique interface call forwarding all single-word parameters in order."""
     desc = descriptor(method.signature)
@@ -347,16 +354,56 @@ def forwarded_parameters(method):
              if line.startswith("invoke-interface {") and line.endswith(desc)]
     if len(calls) != 1 or calls[0].split("}")[0].split(", ")[1:] != ordered:
         return []
+    aliases = set(ordered)
+    if count is not None:
+        aliases.update(f"v{count+i+1}" for i in range(len(types)))
+    if any(line.startswith(".catch") for line in ops) or not stable_loop_arguments(ops, ops.index(calls[0]), aliases):
+        return []
     for line in ops:
         if line == calls[0]:
             break
-        write = re.match(r"([\w/-]+) ([pv]\d+)(?:,|$)", line)
-        if write and not write[1].startswith(("if-", "iput", "sput", "aput", "check-cast")):
+        write = register_write(line)
+        if write:
             reg = write[2]
             high = int(reg[1:]) + int(wide_destination(write[1]))
             if (reg.startswith("p") and high > 0) or (reg.startswith("v") and count is not None and high > count):
                 return []
     return types
+
+
+def stable_loop_arguments(ops, call, registers):
+    """Reject a path from a callback back to itself that writes an argument."""
+    labels = {line: i for i, line in enumerate(ops) if line.startswith(":")}
+    pending = [(call+1, False)]
+    seen = set()
+    while pending:
+        index, changed = pending.pop()
+        if index == call:
+            if changed:
+                return False
+            continue
+        if index >= len(ops) or (index, changed) in seen:
+            continue
+        seen.add((index, changed))
+        line = ops[index]
+        if line.startswith(("return", "throw")):
+            continue
+        if line.startswith(("packed-switch", "sparse-switch")):
+            return False
+        if line.startswith(("goto", "if-")):
+            target = labels.get(line.split()[-1])
+            if target is None:
+                return False
+            pending.append((target, changed))
+            if line.startswith("goto"):
+                continue
+        write = register_write(line)
+        if write:
+            reg = write[2]
+            changed |= reg in registers or (wide_destination(write[1])
+                                           and reg[0] + str(int(reg[1:])+1) in registers)
+        pending.append((index+1, changed))
+    return True
 
 
 def unpacked_arguments(method, desc, bindings=None):
@@ -382,11 +429,13 @@ def unpacked_arguments(method, desc, bindings=None):
             if len(regs) >= 2 and len(set(regs)) == len(regs) and all(reg in values for reg in regs):
                 types = "".join(values[reg].split("()")[1] for reg in regs)
                 if desc == f"({types})V":
+                    if not stable_loop_arguments(ops, i, regs):
+                        return []
                     if bindings is not None:
                         bindings.update({f"p{i}": (reg, values[reg]) for i, reg in enumerate(regs, 1)})
                     return [f"{reg} ← {values[reg]}" for reg in regs]
-        write = re.match(r"([\w/-]+) ([vp]\d+)(?:,|$)", line)
-        if not write or write[1].startswith(("if-", "iput", "sput", "aput", "check-cast")):
+        write = register_write(line)
+        if not write:
             continue
         reg = write[2]
         values.pop(reg, None)

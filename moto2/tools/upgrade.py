@@ -172,6 +172,8 @@ def main(argv=None):
     adapt.add_argument("index", type=Path, nargs="?")
     adapt.add_argument("responses", type=Path, nargs="*")
     adapt.add_argument("--historical", action="store_true")
+    adapt.add_argument("--old", type=Path, default=BUILD / "compat-original",
+                       help="Original 5.28.5.0 decode for historical register evidence")
     adapt.add_argument("--approve", metavar="PLAN_SHA256")
     adapt.add_argument("--apktool", default=os.getenv("APKTOOL_JAR", BUILD / "local-tools/apktool_3.0.3.jar"))
     validation = commands.add_parser("validate", help="Check JSON review decisions without applying them")

@@ -72,6 +72,52 @@ class AdaptationTests(unittest.TestCase):
                 a.run(args, self.build)
             java.assert_called_once()
 
+    def scalar_change(self):
+        old = a.migration.Method("sample/Old", "a(II)V", set(), "Old.smali", 1, 8,
+                                 ".locals 1\ninvoke-interface {v0, p1, p2}, LSink;->a(II)V\nreturn-void")
+        self.source = (".class public Lsample/Test;\n.super Ljava/lang/Object;\n"
+                       ".method public renamed(LUpdate;)V\n    .locals 3\n"
+                       "    invoke-virtual {p1}, LUpdate;->getDistance()I\n    move-result v0\n"
+                       "    invoke-virtual {p1}, LUpdate;->getMinutes()I\n    move-result v1\n"
+                       "    invoke-interface {v2, v0, v1}, LSink;->b(II)V\n    return-void\n.end method\n")
+        self.path.write_text(self.source, encoding="utf8")
+        self.edit["replacement"] = ["    invoke-static {p2}, LMoto2Waze;->onRemainingMinutes(I)V\n"]
+        (self.root / "edits.json").write_text(json.dumps({self.file: {"edits": [self.edit]}}))
+        self.point.update(index=8, end=8, method="Lsample/Test;->renamed(LUpdate;)V",
+                          source_sha256=a.digest(self.source))
+        self.site.update(original=old.location(), anchor="entry", patch_registers=["p2"],
+                         edit_sha256=a.migration.edit_digest(self.edit),
+                         forwarded=a.migration.forwarded_parameters(old))
+        return old
+
+    def test_renamed_method_and_scalar_getter_rebind_in_review_plan(self):
+        self.scalar_change()
+        result = a.run(self.request(), self.build)
+        folder = Path(result["directory"])
+        edit, = json.loads((folder / "plan.json").read_bytes())["patches"][self.file]["edits"]
+        self.assertEqual("getMinutes()I", edit["binding"]["getter"])
+        self.assertEqual("p2", edit["binding"]["parameter"])
+        self.assertEqual("v1", edit["binding"]["register"])
+        self.assertIn("+    invoke-static {v1}, LMoto2Waze;->onRemainingMinutes(I)V",
+                      (folder / "changes.diff").read_text())
+
+    def test_reject_ambiguous_overwritten_or_misplaced_scalar(self):
+        old = self.scalar_change()
+        old.body = "const/4 p2, 0x0\n" + old.body
+        self.assertEqual([], a.migration.forwarded_parameters(old))
+        for change in ("const/4 v1, 0x0", "invoke-interface {v2, v1, v0}, LSink;->other(II)V",
+                       "invoke-virtual {p1}, LUpdate;->getMinutes()I"):
+            source = self.source.replace("    invoke-interface", "    " + change + "\n    invoke-interface")
+            method, = a.migration.methods(self.file, source)
+            with self.assertRaises(ValueError):
+                a.rebind(self.edit, self.site, method, 8)
+        method, = a.migration.methods(self.file, self.source)
+        with self.assertRaises(ValueError):
+            a.rebind(self.edit, self.site, method, 9)
+        with self.assertRaises(ValueError):
+            a.rebind(dict(self.edit, replacement=["invoke-static {p2}, LMoto2Waze;->flag(Z)V\n"]),
+                     self.site, method, 8)
+
     def test_failed_assembly_never_marks_success(self):
         args = self.request()
         args.approve = a.run(args, self.build)["approval"]

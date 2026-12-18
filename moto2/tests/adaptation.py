@@ -35,6 +35,38 @@ def read_target(root, name):
     return path.read_text(encoding="utf8")
 
 
+def rebind(edit, site, method, start):
+    """Move one scalar hook from a forwarded parameter to its proven getter result."""
+    old = site["original"]["method"]
+    desc = migration.descriptor(old)
+    types = site.get("forwarded", [])
+    call = re.fullmatch(r"invoke-static \{(p[1-9]\d*)\}, LMoto2Waze;->\w+\(([ZBCSIF])\)V",
+                        (hook(edit) or "").strip())
+    if (not call or site["anchor"] != "entry" or site["static"] or "static" in method.flags
+            or len(types) < 2 or desc != "(" + "".join(types) + ")V"
+            or int(call[1][1:]) > len(types) or types[int(call[1][1:])-1] != call[2]):
+        raise ValueError("Changed descriptor requires a forwarded scalar entry hook")
+    bindings = {}
+    if sum(line.startswith("invoke-interface {") and line.endswith(desc)
+           for line in migration.instructions(method)) != 1:
+        raise ValueError("Expected one interface call matching the old signature")
+    migration.unpacked_arguments(method, desc, bindings)
+    if call[1] not in bindings:
+        raise ValueError("Missing forwarded getter result")
+    reg, getter = bindings[call[1]]
+    ops = migration.patch_sites.body(method)
+    owner = migration.descriptor(method.signature)[1:-2]
+    invoke = "invoke-virtual {p1}, " + owner + "->" + getter
+    calls = [i for i, (_, line) in enumerate(ops) if line == invoke]
+    if (len(calls) != 1 or not re.fullmatch(r"v(?:[0-9]|1[0-5])", reg)
+            or getter.split("()")[-1] != call[2]
+            or ops[calls[0]+1:calls[0]+2] != [(start-1, "move-result " + reg)]):
+        raise ValueError("Ambiguous or misplaced getter result")
+    replacement = [line.replace("{"+call[1]+"}", "{"+reg+"}") for line in edit["replacement"]]
+    return dict(edit, replacement=replacement), dict(original=old, target=method.location()["method"],
+                                                    parameter=call[1], register=reg, getter=getter)
+
+
 def reviewed(index, responses):
     if proposals.parse(index.read_bytes())["mode"] != "compare":
         raise ValueError("Expected a comparison index")
@@ -59,15 +91,16 @@ def reviewed(index, responses):
             raise ValueError("Patch changed or old packet. Run analyze again.")
         point = answer["target"]
         old_method = site["original"]["method"]
-        if (site["static"] != point["static"]
-                or old_method.split("(", 1)[1] != point["method"].split("(", 1)[1]):
-            raise ValueError("Changed method descriptor requires manual review")
+        if site["static"] != point["static"]:
+            raise ValueError("Changed dispatch requires manual review")
+        if migration.descriptor(old_method) != migration.descriptor(point["method"]):
+            point = dict(point, rebind_site=site)
         if any(reg.startswith("v") for reg in site["patch_registers"]) and site["context"] != point["context"]:
             raise ValueError("Changed local register context requires manual review")
         yield label, edit, point
 
 
-def historical(root, skipped):
+def historical(root, skipped, old_root):
     # Replay known placements, never count these as analyzer predictions.
     raw = subprocess.check_output(["git", "show", history_check.REVISION + ":moto2/smali-patches/edits.json"],
                                   cwd=c.ROOT.parent)
@@ -84,12 +117,24 @@ def historical(root, skipped):
             file, start, end, _ = case
             target = current[file]
             known, = [e for e in target["edits"] if e["start"] == start]
-            if known["replacement"] != edit["replacement"] or known["end"] != end:
+            if known["end"] != end:
                 skipped.append(label)
                 continue
             source = read_target(root, file)
             method, = [m for m in migration.methods(file, source) if m.line <= start < m.end]
-            yield label, edit, dict(**method.location(), index=start, end=end, source_sha256=target["inputSha256"])
+            point = dict(**method.location(), index=start, end=end, source_sha256=target["inputSha256"])
+            if known["replacement"] != edit["replacement"]:
+                original = read_target(old_root, name)
+                c.compare_hash(digest(original), patch["inputSha256"])
+                old_method, = [m for m in migration.methods(name, original) if m.line <= edit["start"] < m.end]
+                site = migration.patch_sites.describe(original.splitlines(), old_method, edit)
+                site.update(original=old_method.location(), static="static" in old_method.flags,
+                            forwarded=migration.forwarded_parameters(old_method))
+                point["rebind_site"] = site
+                rewritten, _ = rebind(edit, site, method, start)
+                if rewritten["replacement"] != known["replacement"]:
+                    raise ValueError(f"Unexpected historical register mapping: {label}")
+            yield label, edit, point
     if cases:
         raise ValueError("Incomplete historical replay")
 
@@ -108,12 +153,16 @@ def prepare(root, rows):
         source = sources[file]
         c.compare_hash(digest(source), point["source_sha256"])
         method, = [m for m in migration.methods(file, source) if m.line <= start < m.end]
+        evidence = {}
+        if "rebind_site" in point:
+            edit, evidence["binding"] = rebind(edit, point["rebind_site"], method, start)
+            code = hook(edit)
         if method.location()["method"] != point["method"] or code.strip() in method.body:
             raise ValueError(f"Wrong method or existing hook: {label}")
         following = next((line for i, line in migration.patch_sites.body(method) if i >= start), "")
         if following.startswith(("move-result", "move-exception", ".locals", ".registers")):
             raise ValueError(f"Unsafe insertion boundary: {label}")
-        edits[file][start] = dict(start=start, end=start, replacement=edit["replacement"], label=label)
+        edits[file][start] = dict(start=start, end=start, replacement=edit["replacement"], label=label, **evidence)
     if not sources:
         raise ValueError("No insertions selected")
     plan, outputs, diff = {}, {}, []
@@ -133,7 +182,7 @@ def run(args, build):
     if args.historical:
         if args.index or args.responses or c.VERSION != "5.29.5.0":
             raise ValueError("Historical replay requires the 5.29.5.0 catalog and no responses")
-        rows = historical(root, skipped)
+        rows = historical(root, skipped, args.old.resolve(strict=True))
     else:
         if not args.index or not args.responses:
             raise ValueError("Supply an index and selected site responses")

@@ -185,6 +185,7 @@ def collect(reference, edits, additions, reflection, sites_out=None, origins=Non
                 sites_out.append(dict(file=relative, dependency=key, index=edit["start"], ids=ids,
                                       edit_sha256=edit_digest(edit),
                                       static=bool(enclosing and "static" in enclosing.flags),
+                                      forwarded=forwarded_parameters(enclosing) if enclosing else [],
                                       **patch_sites.describe(lines, enclosing, edit),
                                       original=enclosing.location() if enclosing else None))
             bridge(inserted, ids, key)
@@ -315,6 +316,27 @@ def descriptor(signature):
 
 def forwarded(method, desc):
     return any(line.startswith("invoke-") and line.endswith(desc) for line in instructions(method))
+
+
+def forwarded_parameters(method):
+    """Identify a unique interface call forwarding all single-word parameters in order."""
+    desc = descriptor(method.signature)
+    if "static" in method.flags or not re.fullmatch(r"\((?:[ZBCSIF]|L[\w$/]+;){2,}\)V", desc):
+        return []
+    types = re.findall(r"L[\w$/]+;|[ZBCSIF]", desc[1:-2])
+    ordered = [f"p{i+1}" for i in range(len(types))]
+    calls = [line for line in instructions(method)
+             if line.startswith("invoke-interface {") and line.endswith(desc)]
+    if len(calls) != 1 or calls[0].split("}")[0].split(", ")[1:] != ordered:
+        return []
+    for line in instructions(method):
+        if line == calls[0]:
+            break
+        write = re.match(r"([\w/-]+) (p\d+)(?:,|$)", line)
+        if write and not write[1].startswith(("if-", "iput", "sput", "aput", "check-cast")):
+            if write[2] in ordered or "wide" in write[1]:
+                return []
+    return types
 
 
 def unpacked_arguments(method, desc, bindings=None):

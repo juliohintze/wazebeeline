@@ -253,8 +253,14 @@ def returned_field(method):
     ops = [line for line in instructions(method) if not line.startswith(".")]
     if len(ops) == 2:
         load = re.fullmatch(r"iget[\w-]* (\w+), p0, L" + re.escape(method.owner) + r";->(\S+)", ops[0])
-        if load and re.fullmatch(r"return[\w-]* " + load[1], ops[1]):
-            return load[2]
+        if load:
+            kind = load[2].partition(":")[2][:1]
+            suffix = {"L": "-object", "[": "-object", "J": "-wide", "D": "-wide",
+                      "I": "", "F": "", "B": "-byte", "C": "-char", "S": "-short", "Z": "-boolean"}
+            if kind in suffix and ops[0].startswith("iget" + suffix[kind] + " "):
+                ret = suffix[kind] if kind in "L[JD" else ""
+                if ops[1] == f"return{ret} {load[1]}":
+                    return load[2]
     return None
 
 
@@ -318,6 +324,16 @@ def forwarded(method, desc):
     return any(line.startswith("invoke-") and line.endswith(desc) for line in instructions(method))
 
 
+def local_slots(ops, parameters):
+    if ops and (layout := re.fullmatch(r"\.(locals|registers) (\d+)", ops[0])):
+        return int(layout[2]) - (parameters if layout[1] == "registers" else 0)
+    return None
+
+
+def wide_destination(op):
+    return "wide" in op or op.partition("/")[0].endswith(("-long", "-double"))
+
+
 def forwarded_parameters(method):
     """Identify a unique interface call forwarding all single-word parameters in order."""
     desc = descriptor(method.signature)
@@ -325,16 +341,20 @@ def forwarded_parameters(method):
         return []
     types = re.findall(r"L[\w$/]+;|[ZBCSIF]", desc[1:-2])
     ordered = [f"p{i+1}" for i in range(len(types))]
-    calls = [line for line in instructions(method)
+    ops = instructions(method)
+    count = local_slots(ops, len(types)+1)
+    calls = [line for line in ops
              if line.startswith("invoke-interface {") and line.endswith(desc)]
     if len(calls) != 1 or calls[0].split("}")[0].split(", ")[1:] != ordered:
         return []
-    for line in instructions(method):
+    for line in ops:
         if line == calls[0]:
             break
-        write = re.match(r"([\w/-]+) (p\d+)(?:,|$)", line)
+        write = re.match(r"([\w/-]+) ([pv]\d+)(?:,|$)", line)
         if write and not write[1].startswith(("if-", "iput", "sput", "aput", "check-cast")):
-            if write[2] in ordered or "wide" in write[1]:
+            reg = write[2]
+            high = int(reg[1:]) + int(wide_destination(write[1]))
+            if (reg.startswith("p") and high > 0) or (reg.startswith("v") and count is not None and high > count):
                 return []
     return types
 
@@ -345,6 +365,10 @@ def unpacked_arguments(method, desc, bindings=None):
         return []
     owner = descriptor(method.signature)[1:-2]
     ops = instructions(method)
+    if "static" in method.flags or any(line.startswith(".catch") for line in ops):
+        return []
+    # One receiver and one object parameter occupy the final two slots.
+    locals_count = local_slots(ops, 2)
     values = {}
     prefix = "invoke-virtual {p1}, " + owner + "->"
     collecting = True
@@ -355,7 +379,7 @@ def unpacked_arguments(method, desc, bindings=None):
             collecting = False
         if line.startswith("invoke-interface {") and line.endswith(desc):
             regs = line.split("{")[1].split("}")[0].split(", ")[1:]
-            if len(regs) >= 2 and all(reg in values for reg in regs):
+            if len(regs) >= 2 and len(set(regs)) == len(regs) and all(reg in values for reg in regs):
                 types = "".join(values[reg].split("()")[1] for reg in regs)
                 if desc == f"({types})V":
                     if bindings is not None:
@@ -366,11 +390,23 @@ def unpacked_arguments(method, desc, bindings=None):
             continue
         reg = write[2]
         values.pop(reg, None)
+        wide = wide_destination(write[1])
+        high = int(reg[1:]) + int(wide)
+        if wide:
+            values.pop(reg[0] + str(high), None)
+            if reg == "p0":
+                collecting = False
+        if reg.startswith("v") and locals_count is not None and high >= locals_count:
+            return []
         if reg == "p1":
             collecting = False
         if collecting and write[1].startswith("move-result") and i:
             if ops[i-1].startswith(prefix) and "()" in ops[i-1]:
-                values[reg] = ops[i-1][len(prefix):]
+                getter = ops[i-1][len(prefix):]
+                result = getter.partition("()")[2]
+                expected = "move-result-object" if result.startswith(("L", "[")) else "move-result"
+                if write[1] == expected and result not in ("J", "D", "V"):
+                    values[reg] = getter
     return []
 
 

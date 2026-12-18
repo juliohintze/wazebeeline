@@ -95,7 +95,9 @@ def spacing_region(ops, pos):
     names = {}
     def alias(match):
         return str(names.setdefault(match[0], len(names)))
-    block = "\n".join(line for _, line in ops[pos-1:joins[0]+2])
+    # Normalize only the proven join, keeping every other branch target literal.
+    block = "\n".join(re.sub(r"(^|, )" + re.escape(branch[1]) + r"$", r"\1<join>", line)
+                      for _, line in ops[pos-1:joins[0]+2])
     block = re.sub(r"(?<=Lcom/waze/settings/)[a-z]{1,3}(?=;)", alias, block)
     return sha256(block.encode()).hexdigest()
 

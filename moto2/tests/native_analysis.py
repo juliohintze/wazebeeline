@@ -99,16 +99,35 @@ def masks(words):
             yield 0xffffffff
 
 
+def skips_return(words, end):
+    """Check forward conditional branches to the rest of the sampled window."""
+    for i, word in enumerate(words[:end]):
+        if word & 0xff000010 == 0x54000000 or word & 0x7e000000 == 0x34000000:
+            bits = 19  # B.cond, CBZ, CBNZ
+        elif word & 0x7e000000 == 0x36000000:
+            bits = 14  # TBZ, TBNZ
+        else:
+            continue
+        delta = (word >> 5) & ((1 << bits) - 1)
+        if end < i + delta < len(words):
+            return True
+    return False
+
+
 def locate(reference, candidate, offset):
     if offset % 4 or offset < reference.start or offset+WINDOW.size > reference.end:
         raise ValueError(f"Reference offset outside .text: {offset:#x}")
     words = WINDOW.unpack_from(reference.data, offset)
     result = search(reference, candidate, offset, words)
-    if result["status"] == "missing" and 0xd65f03c0 in words:
-        length = words.index(0xd65f03c0) + 1
-        if 5 <= length < len(words):
-            short = search(reference, candidate, offset, words[:length])
-            if short["candidates"]:
+    # Bytes after RET can belong to another function and break a genuine tie.
+    if 0xd65f03c0 in words:
+        end = words.index(0xd65f03c0)
+        if not skips_return(words, end):
+            short = search(reference, candidate, offset, words[:end+1])
+            if end < 4:
+                return dict(status="insufficient", candidates=[], window_words=end+1,
+                            fixed_words=short["fixed_words"])
+            if short["status"] != "unique" or result["status"] != "unique":
                 return short
     return result
 

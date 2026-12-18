@@ -14,18 +14,25 @@ def field(methods, label):
         raise ValueError("Missing unique instruction field description")
     method = strings[0]
     ops = m.instructions(method)
-    indices = [i for i, line in enumerate(ops) if line == f'const-string v1, "{label}="']
+    pattern = re.compile(r'const-string(?:/jumbo)? (v\d+), "' + re.escape(label) + '="')
+    indices = [i for i, line in enumerate(ops) if pattern.fullmatch(line)]
     if len(indices) != 1 or indices[0]+3 >= len(ops):
         raise ValueError(f"Missing or ambiguous label {label}")
     push, load, append = ops[indices[0]+1:indices[0]+4]
-    expected = ("invoke-virtual {v0, v1}, " + BUILDER + "->append(Ljava/lang/String;)" + BUILDER
-                if label.startswith(", ") else "invoke-direct {v0, v1}, " + BUILDER + "-><init>(Ljava/lang/String;)V")
-    match = re.fullmatch(r"iget(-object)? (v1|p0), p0, L" + re.escape(method.owner)
+    string = pattern.fullmatch(ops[indices[0]])[1]
+    receiver = re.match(r"invoke-(?:virtual|direct) \{(v\d+), ", push)
+    if not receiver or receiver[1] == string or "static" in method.flags:
+        raise ValueError("Invalid string builder receiver")
+    builder = receiver[1]
+    pair = f"{{{builder}, {string}}}, {BUILDER}"
+    expected = (f"invoke-virtual {pair}->append(Ljava/lang/String;){BUILDER}"
+                if label.startswith(", ") else f"invoke-direct {pair}-><init>(Ljava/lang/String;)V")
+    match = re.fullmatch(r"iget(-object)? (v\d+|p0), p0, L" + re.escape(method.owner)
                          + r";->(\w+):(I|L[\w$/]+;)", load)
     if not match or push != expected or bool(match[1]) != (match[4] != "I"):
         raise ValueError(f"Unverified field for {label}")
     arg = "I" if match[4] == "I" else "Ljava/lang/Object;"
-    if append != f"invoke-virtual {{v0, {match[2]}}}, {BUILDER}->append({arg}){BUILDER}":
+    if builder == match[2] or append != f"invoke-virtual {{{builder}, {match[2]}}}, {BUILDER}->append({arg}){BUILDER}":
         raise ValueError(f"Unverified field use for {label}")
     return match[3] + ":" + match[4]
 
@@ -83,6 +90,8 @@ def translate(root, method, start, lines, evidence):
         raise ValueError("Unexpected meters type or maneuver enum")
     calls = {0: ("p1", distance), 3: ("v0", meters), 9: ("p1", exit_number), 11: ("p1", turn)}
     if (len(lines) != 14 or lines[4] != "move-result v0" or lines[-1] != CALL
+            or lines[1:3] != ["move-result-object v0", "if-eqz v0, :moto2_no_distance"]
+            or lines[10] != "move-result-object p2" or lines[12] != "move-result-object p1"
             or lines[5:9] != ["goto :moto2_send", ":moto2_no_distance", "const/4 v0, -0x1", ":moto2_send"]):
         raise ValueError("Unexpected instruction hook layout")
     for i, (reg, target) in calls.items():

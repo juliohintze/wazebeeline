@@ -33,6 +33,63 @@ public class AndroidBoundaryTest {
         return g;
     }
 
+    private Moto2Gatt readyTransport() throws Exception {
+        var g = transport();
+        field(Moto2Gatt.class, "ready").setBoolean(g, true);
+        return g;
+    }
+
+    private final BluetoothGattCharacteristic notifier = new BluetoothGattCharacteristic() {
+        @Override public UUID getUuid() {
+            return UUID.fromString("c5d70003-c45d-4f12-8693-7ef838e96446");
+        }
+    };
+    private final byte[] firmware = {1, 3, 0, 0, 1};
+    private final byte[] open = {13, 5, 6};
+
+    @Test public void NAV01_onlyCurrentFirmwareOpensOnce() throws Exception {
+        var g = readyTransport();
+        g.openNavigationOnConnect();
+        g.onCharacteristicChanged(new BluetoothGatt(), notifier, firmware);
+        g.onCharacteristicChanged(link, notifier, new byte[]{1, 4, 3, 0});
+        g.onCharacteristicChanged(link, notifier, new byte[]{2, 0, 9, 6, 2});
+        g.onCharacteristicChanged(link, notifier, new byte[]{4, 3, 1, 1});
+        assertTrue(link.writes.isEmpty());
+        assertTrue(g.canQueueMinimap());
+        g.onCharacteristicChanged(link, notifier, firmware);
+        assertArrayEquals(open, link.writes.get(0));
+        g.onCharacteristicWrite(link, writer, 0);
+        g.onCharacteristicChanged(link, notifier, firmware);
+        assertEquals(0, ((Handler)field(Moto2Gatt.class, "main").get(g)).fireDelay(1000));
+        assertEquals(1, link.writes.size());
+    }
+
+    @Test public void NAV01_earlyFirmwareAllowsImmediateOpen() throws Exception {
+        var g = readyTransport();
+        g.onCharacteristicChanged(link, notifier, firmware);
+        assertTrue(link.writes.isEmpty());
+        g.openNavigationOnConnect();
+        assertArrayEquals(open, link.writes.get(0));
+    }
+
+    @Test public void NAV01_cancelBeforeFirmwareOrWhileQueued() throws Exception {
+        for (int scenario = 0; scenario < 3; scenario++) {
+            link.writes.clear();
+            var g = readyTransport();
+            var nav = new Moto2Navigation(g, false);
+            nav.setNavigating(true);
+            nav.update(0, Optional.empty(), false, 0, 0, 0, 0, -1, -1, -1, 0, 1);
+            if (scenario == 0) g.onCharacteristicChanged(link, notifier, firmware);
+            if (scenario == 2) g.disconnect();
+            else nav.setNavigating(false);
+            g.onCharacteristicChanged(link, notifier, firmware);
+            for (int i = 0; i < 30 && g.isReady() && !g.canQueueMinimap(); i++)
+                g.onCharacteristicWrite(link, writer, 0);
+            assertTrue(!g.isReady() || g.canQueueMinimap());
+            assertFalse(link.writes.stream().anyMatch(p -> Arrays.equals(p, open)));
+        }
+    }
+
     @Test public void BLE01_staleFailureAndSuccess() throws Exception {
         var g = transport();
         g.onDescriptorWrite(new BluetoothGatt(), cccd, 0);

@@ -25,6 +25,9 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
     private static final byte[] CLEAR_PRESSURE_FLASH = {0x26, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00};
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
+    // Identity distinguishes a pending automatic open from diagnostic writes.
+    private static final byte[] OPEN_NAVIGATION = {0x0d, 5, 6};
+    private boolean waitingForFirmware;
     private final Context context;
     private final BluetoothDevice device;
     private final boolean waitForDevice;
@@ -219,6 +222,7 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
         BluetoothGatt previous = session;
         session = null;
         ready = false;
+        cancelNavigationOpen();
         clockSubscribed = false;
         writer = null;
         writing = false;
@@ -383,6 +387,24 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
         return ready && !writing && !readingBattery && !batteryReadPending && queue.isEmpty();
     }
 
+    @Override public void openNavigationOnConnect() {
+        if (!ready) return;
+        waitingForFirmware = true;
+        openIfFirmwareKnown();
+    }
+
+    private void openIfFirmwareKnown() {
+        if (!waitingForFirmware || firmwareVersion == null) return;
+        waitingForFirmware = false;
+        queue.add(OPEN_NAVIGATION);
+        sendNext();
+    }
+
+    @Override public void cancelNavigationOpen() {
+        waitingForFirmware = false;
+        queue.remove(OPEN_NAVIGATION);
+    }
+
     @Override public void enqueue(byte[] payload) {
         if (ready) {
             queue.add(payload.clone());
@@ -477,6 +499,8 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
                         int minor = value[2] & 0xff;
                         int patch = ((value[3] & 0xff) << 8) | (value[4] & 0xff);
                         firmwareVersion = major + "." + minor + "." + patch;
+                        openIfFirmwareKnown();
+                        if (!ready) return;
                         if (firstFirmwareReply && Moto2Destinations.supportsSync(major, minor)) {
                             syncSavedPlaces();
                         }

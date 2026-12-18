@@ -35,7 +35,7 @@ For upgrades, start with the [migration guide](upgrade-waze.md) and consult the 
 
 | ID | Scenario and expected result | Verification and source |
 |---|---|---|
-| NAV-01 | Start a route before or after connecting. Open navigation, initialize the trip, refresh the display every 120 s and update instructions and metrics every second. Repeat the active event without resetting statistics. | R/H · Moto2Waze.applyTripState, Moto2Navigation.update |
+| NAV-01 | Start a route before or after connecting. Open navigation, initialize the trip, refresh the display every 120 s and update instructions and metrics every second. Repeat the active event without resetting statistics. When connecting during a route, open navigation once after the current session's firmware reply. Missing replies leave manual control without blocking route data. Cancel pending opens on route end or disconnect. | R/H · Moto2Waze.applyTripState, Moto2Navigation.update, Moto2Gatt |
 | NAV-02 | Compare arrows and distances in meters for left and right turns, left U-turns, lane guidance and side exits. Roundabouts show exit numbers from 1 to 255 on entry or exit. Invalid numbers and unknown types clear the indicator. | U/R · Moto2Guidance.arrow, Moto2RouteMarkers, Moto2Navigation |
 | NAV-03 | During CONTINUE_STRAIGHT, use segments and official distance to anticipate the next maneuver. With no upcoming turn, clear the arrow and use remaining meters. Also test missing instructions and negative distances, which may suppress transmission. Check whether the previous arrow remains visible. | R/H · Moto2Waze.onInstruction, Moto2Guidance.nextInstruction |
 | NAV-04 | Compare meters, hours/minutes and progress with Waze. Missing time uses `00 FF`. Maximum time is 254 h 59 min. Missing progress uses `FFFF`. Valid progress ranges from 0 to 4095 in two fields. Check departure, midpoint, arrival and invalid distance. | U/R · Moto2Navigation.update, Moto2Guidance.routeProgress |
@@ -231,6 +231,12 @@ On December 17, 2026, the user reported that all four Moto II workflows below al
 On an earlier road trip, the user also confirmed minimap display, speed camera and police alerts, route recalculation (NAV-06) and stopping navigation (NAV-08).
 
 These observations cover the successful workflows. Screen lock, BLE loss and recovery, inactivity timeouts, physical TPMS readings and alerts, and error handling still need separate checks.
+
+NAV-01 field checks (2026-12-18): switching between home and navigation produced matching screen events. Repeating the same request produced no matching event within six seconds. Silence can also mean a missed command.
+
+With retries enabled and a route active, two [Moto II restarts](moto2-protocol.md#restart-the-moto-ii-android--moto-ii) triggered automatic reconnection. The first navigation request produced `04 03 05 06` after 22 ms and 43 ms respectively. A later failure showed home 172 ms after navigation and 2 ms before the firmware reply. No home request was sent.
+
+The replacement assumes the firmware reply indicates readiness. In three active-route captures (manual restart, `05 00`, then `05 00` followed by manual power cycling), the firmware reply preceded a single `0D 05 06`. Navigation events followed the request by 31, 35 and 39 ms respectively. The mixed test cannot isolate restart behavior. On hardware, repeat manual power cycles to check that navigation stays visible. Also verify cancellation on route end or BLE loss and manual control when firmware does not reply.
 
 ## Dependency map
 

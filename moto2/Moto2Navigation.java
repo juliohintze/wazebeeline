@@ -34,6 +34,9 @@ public final class Moto2Navigation {
 
         /** Queue a write. The transport serializes writes and drops pending work on disconnect. */
         void enqueue(byte[] payload);
+
+        default void openNavigationOnConnect() { enqueue(new byte[]{0x0d, 5, 6}); }
+        default void cancelNavigationOpen() {}
     }
 
     private final Transport transport;
@@ -72,6 +75,7 @@ public final class Moto2Navigation {
             return;
         }
         navigates = active;
+        if (!active) transport.cancelNavigationOpen();
         initializedTrip = false;
         displayOpen = false;
     }
@@ -141,7 +145,8 @@ public final class Moto2Navigation {
             junctionIndicator = CLEAR_INDICATOR;
             junctionParameter = 0;
             send(0x28, 0x00);
-            send(0x0d, 0x05, 0x06);
+            if (justConnected) transport.openNavigationOnConnect();
+            else send(0x0d, 0x05, 0x06);
             if (!initializedTrip) {
                 send(0x16, 0x00, 0x00, 0x00, 0x00);
                 initializedTrip = true;

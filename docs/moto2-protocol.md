@@ -23,10 +23,16 @@ Identify characteristics by UUID. ATT handles are specific to the session's GATT
 2. **Connect.** Expose the local Current Time Service before calling `connectGatt` over LE. Manual connections use `autoConnect=false`. Automatic connections use `true` when the reconnect service is active and the target is the last connected device or the only paired Moto II.
 3. On `STATE_CONNECTED`, call `discoverServices()`. Look up the service, write and notification characteristics, and CCCD. Enable notifications locally and write the descriptor.
 4. Once the CCCD write succeeds, the client can send navigation commands. The probe is optional. A manual probe writes `04` and waits for a notification beginning with `05`.
-5. **Start a ride.** Send `28 00 → 0D 05 06 → 16 00 00 00 00 → 24 00`, followed by the frames. On reconnection, resubscribe to notifications, reopen the navigation screen, and restore the frame and pause state. The ride initialization sequence runs once per ride.
+5. **Start a ride.** On an established connection, send `28 00 → 0D 05 06 → 16 00 00 00 00 → 24 00`, followed by the frames. When connecting during an active ride, defer only `0D 05 06` until the current session receives the firmware reply to `01` (at least five bytes starting with `01`). Ride initialization and frames may precede the screen request. Firmware readiness is a working hypothesis.
 6. Send one write at a time. `onCharacteristicWrite` releases the queue even with Write Without Response and confirms local processing only. Fragment minimap records longer than 20 bytes.
 
 The official app was observed sending `01 → 01 04 03 03 E4` and `04 → 05 4D 00 0F A5`, followed by `03` and `02`, responses `02 00 09 06 02` and `03 63 C1 42 2E`, and writes `0D 01 01`, `07 07 00`, and `28 00`. [UNCONFIRMED] The meaning of the official app's sequence and of the bytes after `05`.
+
+## Restart the Moto II (Android → Moto II)
+
+Send `05 00` once to restart the device. This interrupts BLE communication. No immediate acknowledgement was observed. With Waze connected and automatic reconnection enabled, run `adb shell am broadcast -a com.waze.moto2.SEND_BLE -p com.waze --es hex 0500`. A result of `queued` means Waze accepted the request. Wait 20 seconds, then inspect `adb logcat -d -s Moto2Ble:I` for the transmission and a new handshake.
+
+In two active-route tests on 2026-12-18, the navigation screen event arrived 15.950 s and 16.085 s after the restart command. These are observations, not a firmware timeout.
 
 ## Home screen decoration
 
@@ -43,7 +49,7 @@ Once the connection is ready, Waze checks the phone's local month. In December i
 | Payload | Use |
 | --- | --- |
 | `28 00` | Wakes the display. Sent on start, resume, and reconnection, and every 120 s while connected during a route. |
-| `0D 05 06` | Opens the navigation screen. |
+| `0D 05 06` | Opens navigation once. If the firmware reply is already available, send immediately. When waiting for firmware, cancel on route end or disconnect. No retries or timeout fallback. |
 | `16 00 00 00 00` | Initializes the ride. The reconnect message was observed when this initialization was sent. |
 | `24 00` / `24 02` | Running / paused. Send `1D 06 0A` before pausing. To resume, send `28 00 → 24 00 → 1D 05 0A`. |
 | `1B 02` / `1B 00` | Shows / clears **Recalculating route**. |
@@ -90,7 +96,8 @@ Interpret the payload according to its direction. A standalone `04` is the Andro
 | `04 0A 01` | Skip the current stop. |
 | `04 05 05 06 02` | Right button event during navigation. |
 | `04 05 05 06 08` | Left button event during navigation. |
-| `04 03 05 06`, `04 05 01 01 08`, `04 09 06 00` | Captured interaction examples. [UNCONFIRMED] Their full meaning. |
+| `04 03 05 06`, `04 03 01 01` | Observed after switching to navigation and home respectively. Treat as screen change events. Repeating a request on the same screen can produce no event. Silence does not establish the current screen. |
+| `04 05 01 01 08`, `04 09 06 00` | Captured interaction examples. [UNCONFIRMED] Their full meaning. |
 | `0B 02` / `0B 03` | Coincided with the circular heading icon appearing / disappearing. [UNCONFIRMED] The exact cause, including whether inertial sensors are involved. |
 | `0B 01`, `0B 04`, `09 01 …` | Observed. [UNCONFIRMED] The fields and triggering conditions. |
 

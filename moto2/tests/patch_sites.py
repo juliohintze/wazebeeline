@@ -1,5 +1,6 @@
 """Read-only, zero-based review locations for smali edits."""
 from bisect import bisect_left
+from hashlib import sha256
 import re
 
 REGISTER = re.compile(r"(?<![\w/$])([vp]\d+)\b")
@@ -17,6 +18,24 @@ def window(ops, pos):
                 after=[s for _, s in ops[pos:pos+3]])
 
 
+def spacing_region(ops, pos):
+    """Bind both settings anchors to the same block, preserving register use and type identity."""
+    if not pos:
+        return None
+    branch = re.fullmatch(r"if-nez v1, (:cond_\w+)", ops[pos-1][1])
+    if not branch:
+        return None
+    joins = [i for i, (_, line) in enumerate(ops) if line == branch[1]]
+    if len(joins) != 1 or not pos < joins[0] < len(ops)-1:
+        return None
+    names = {}
+    def alias(match):
+        return str(names.setdefault(match[0], len(names)))
+    block = "\n".join(line for _, line in ops[pos-1:joins[0]+2])
+    block = re.sub(r"(?<=Lcom/waze/settings/)[a-z]{1,3}(?=;)", alias, block)
+    return sha256(block.encode()).hexdigest()
+
+
 def describe(lines, method, edit):
     start, end = edit["start"], edit["end"]
     copied = {str(i): lines[i].strip() for i in edit["replacement"] if isinstance(i, int)}
@@ -29,6 +48,8 @@ def describe(lines, method, edit):
     ops = body(method)
     pos = bisect_left([i for i, _ in ops], start)
     result["context"] = window(ops, pos)
+    if "if-nez v1, :tpms_header_spacing" in inserted:
+        result["spacing_region"] = spacing_region(ops, pos)
     if start != end:
         result["anchor"] = ("locals" if end == start + 1 and lines[start].strip().startswith(".locals ")
                             else "replace")

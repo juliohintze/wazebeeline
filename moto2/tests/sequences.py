@@ -8,6 +8,9 @@ LIST = "Ljava/util/List;"
 PAGE = "com/waze/settings/BeelineSetting->insertPage(" + LIST + ")" + LIST
 RADAR = "com/waze/rtalerts/Moto2RadarQuery->install(Lcom/waze/MainActivity;)V"
 ATTACH = "invoke-static {p0}, LMoto2Waze;->attach(Landroid/app/Activity;)V"
+SPACING = ":tpms_header_spacing"
+TPMS = "com/waze/settings/TpmsPage"
+KEEP = "invoke-static {}, LMoto2Waze;->shouldKeepWazeAlive()Z"
 
 
 def invoke(reg, contract):
@@ -21,6 +24,15 @@ def kind(edit):
              if not isinstance(x, str) or x.strip()]
     if parts == [ATTACH, invoke("p0", RADAR)]:
         return "resume"
+    if parts == [SPACING]:
+        return "spacing_target"
+    if (len(parts) == 3 and isinstance(parts[0], str)
+            and parts[1:] == [f"instance-of v1, v1, L{TPMS};", "if-nez v1, " + SPACING]
+            and parts[0].startswith("iget-object v1, p0, ")):
+        return "spacing_branch"
+    if (len(parts) == 3 and parts[:2] == [KEEP, "move-result p0"]
+            and isinstance(parts[2], str) and re.fullmatch(r"if-nez p0, :cond_\w+", parts[2])):
+        return "service"
     if (len(parts) == 2 and type(parts[1]) is int and isinstance(parts[0], str)
             and parts[0] == invoke("v5", PAGE)):
         return "settings"
@@ -45,6 +57,9 @@ def dependencies(root, patches):
     """Resolve the transitive subset of project-owned smali classes for this overlay."""
     pending = {edit["sequence"]["helper"].split("->")[0] for patch in patches.values()
                for edit in patch["edits"] if "helper" in edit.get("sequence", {})}
+    if any(e.get("sequence", {}).get("kind") == "spacing_branch"
+           for p in patches.values() for e in p["edits"]):
+        pending.add(TPMS)
     if not pending:
         return {}
     index = c.Smali(root)
@@ -80,6 +95,64 @@ def before(ops, start):
     return [line for index, line in ops if index < start]
 
 
+def validate_pairs(edits):
+    pairs = {}
+    for edit in edits:
+        info = edit.get("sequence", {})
+        if info.get("kind") in ("spacing_branch", "spacing_target"):
+            key = info["original"], info["target"]
+            pairs.setdefault(key, []).append((info["kind"], info["join"]))
+    for pair in pairs.values():
+        if pair != [("spacing_branch", pair[0][1]), ("spacing_target", pair[0][1])]:
+            raise ValueError("Select both TPMS spacing sites in order within one method and branch")
+
+
+def spacing(mode, site, method, ops, pos, replacement, evidence):
+    if SPACING in method.body or not pos or pos >= len(ops):
+        raise ValueError("Invalid or existing TPMS spacing label")
+    prev, following = ops[pos-1][1], ops[pos][1]
+    if mode == "spacing_branch":
+        region = migration.patch_sites.spacing_region(ops, pos)
+        old_owner = site["original"]["method"].split(";->")[0]
+        field = f"iget-object v1, p0, {old_owner};->f:Lcom/waze/settings/tree/g;"
+        if (not region or region != site.get("spacing_region") or field not in replacement
+                or following != field.replace(old_owner + ";", "L" + method.owner + ";")):
+            raise ValueError("Changed TPMS spacing region or field")
+        replacement[replacement.index(field)] = following
+        evidence.update(field=following, region=region)
+    else:
+        if (not re.fullmatch(r"if-eq v1, v4, :cond_\w+", prev)
+                or not following.startswith("new-instance v1, Lcom/waze/settings/tree/")
+                or following != site["context"]["after"][0]):
+            raise ValueError("Changed TPMS spacing destination")
+    join = prev.split()[-1]
+    if not any(line == join for _, line in ops[pos:]):
+        raise ValueError("TPMS branch must rejoin after spacing")
+    if mode == "spacing_target" and sum(
+            ops[i-1][1] == prev and ops[i][1] == following for i in range(1, len(ops))) != 1:
+        raise ValueError("Ambiguous TPMS spacing destination")
+    evidence.update(join=join)
+
+
+def service(method, ops, pos, replacement, evidence):
+    prior = [line for _, line in ops[max(0, pos-3):pos]]
+    after = [line for _, line in ops[pos:pos+5]]
+    if (method.owner != "com/waze/WazeAppService" or method.signature != "onDestroy()V"
+            or len(prior) != 3 or not prior[0].endswith(")Z") or prior[1] != "move-result p0"
+            or not re.fullmatch(r"if-eqz p0, :cond_\w+", prior[2]) or len(after) != 5):
+        raise ValueError("Expected service shutdown guard")
+    join = prior[2].split()[-1]
+    if (not re.fullmatch(r"invoke-static \{\}, Lcom/waze/NativeManager;->\w+\(\)Lcom/waze/NativeManager;", after[0])
+            or after[1] != "move-result-object p0"
+            or not re.fullmatch(r"invoke-virtual \{p0\}, Lcom/waze/NativeManager;->\w+\(\)V", after[2])
+            or after[3:] != [join, 'const-string p0, "Service destroyed"']
+            or sum(line == join for _, line in ops) != 1):
+        raise ValueError("Changed shutdown block or unsafe register reuse")
+    branch = next(i for i, line in enumerate(replacement) if line.startswith("if-nez "))
+    replacement[branch] = "if-nez p0, " + join
+    evidence.update(join=join, guarded_call=after[2])
+
+
 def producer(lines):
     factory = re.fullmatch(
         r"invoke-static \{([vp]\d+)\}, L[\w$/]+;->\w+\(\[Ljava/lang/Object;\)Ljava/util/List;",
@@ -102,7 +175,11 @@ def translate(root, edit, site, method, start):
     replacement = [site["copied"][str(x)] if type(x) is int else x.strip() for x in edit["replacement"]]
     lines = [s for s in replacement if s]
     evidence = dict(kind=mode, original=site["original"]["method"], target=method.location()["method"])
-    if mode == "getter":
+    if mode in ("spacing_branch", "spacing_target"):
+        spacing(mode, site, method, ops, len(prefix), replacement, evidence)
+    elif mode == "service":
+        service(method, ops, len(prefix), replacement, evidence)
+    elif mode == "getter":
         desc = migration.descriptor(method.signature)
         owner = desc[1:-2]
         if (not re.fullmatch(r"\(L[\w$/]+;\)V", desc) or site["anchor"] != "entry"

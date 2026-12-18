@@ -63,6 +63,50 @@ class SequenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already present"):
             self.translate(body, *args)
 
+    def test_spacing_pair_requires_same_method_join_and_order(self):
+        def part(kind, target="new", join=":cond_0"):
+            return dict(sequence=dict(kind=kind, original="old", target=target, join=join))
+        branch, label = part("spacing_branch"), part("spacing_target")
+        seq.validate_pairs([branch, label])
+        for group in ([branch], [label], [label, branch], [branch, label, label],
+                      [branch, part("spacing_target", target="other")],
+                      [branch, part("spacing_target", join=":cond_1")]):
+            with self.assertRaisesRegex(ValueError, "both TPMS"):
+                seq.validate_pairs(group)
+
+    def test_spacing_rewrites_owner_but_preserves_registers_and_control_flow(self):
+        field = "iget-object v1, p0, Lcom/waze/settings/ab;->f:Lcom/waze/settings/tree/g;"
+        body = ["if-nez v1, :cond_0", field, "const/4 v4, 0x0", "if-eq v1, v4, :cond_0",
+                "new-instance v1, Lcom/waze/settings/tree/d/r;", ":cond_0", field]
+        self.site.update(original={"method": "Lcom/waze/settings/ab;->x()V"},
+                         spacing_region=migration.patch_sites.spacing_region(list(enumerate(body)), 1))
+        self.edit["replacement"] = [field, "instance-of v1, v1, Lcom/waze/settings/TpmsPage;",
+                                    "if-nez v1, :tpms_header_spacing"]
+        changed = "\n".join(body).replace("/ab;", "/cd;")
+        args = (2, "x()V", "com/waze/settings/cd")
+        lines, _ = self.translate(changed, *args)
+        self.assertIn("Lcom/waze/settings/cd;->f", lines[0])
+        for invalid in (changed.replace("v4", "v5"), changed.replace("if-eq ", "if-ne "),
+                        changed + "\n:tpms_header_spacing", changed.replace("->f:", "->g:")):
+            with self.assertRaises(ValueError):
+                self.translate(invalid, *args)
+
+    def test_service_uses_actual_join_and_requires_p0_overwrite(self):
+        self.site["original"]["method"] = "Lcom/waze/WazeAppService;->onDestroy()V"
+        self.edit["replacement"] = [seq.KEEP, "move-result p0", "if-nez p0, :cond_1"]
+        body = ("invoke-static {v0, p0}, Lx;->equals(II)Z\nmove-result p0\nif-eqz p0, :cond_9\n"
+                "invoke-static {}, Lcom/waze/NativeManager;->g()Lcom/waze/NativeManager;\n"
+                "move-result-object p0\ninvoke-virtual {p0}, Lcom/waze/NativeManager;->bd()V\n"
+                ':cond_9\nconst-string p0, "Service destroyed"')
+        args = (4, "onDestroy()V", "com/waze/WazeAppService")
+        lines, _ = self.translate(body, *args)
+        self.assertEqual("    if-nez p0, :cond_9\n", lines[-1])
+        for invalid in (body.replace("const-string p0", "const-string v0"),
+                        body.replace("if-eqz", "if-nez"), body.replace("bd()V", "bd()I"),
+                        body.replace(":cond_9", ":cond_2", 1), body + "\n:cond_9"):
+            with self.assertRaises(ValueError):
+                self.translate(invalid, *args)
+
     def test_helper_closure_handles_cycles_and_rejects_unresolved_calls(self):
         folder = self.root / "added/smali_classes7"
         folder.mkdir(parents=True)

@@ -185,6 +185,7 @@ def prepare(root, rows):
     for file in sorted(sources):
         source = sources[file]
         patch = dict(inputSha256=digest(source), edits=[edits[file][i] for i in sorted(edits[file])])
+        sequences.validate_pairs(patch["edits"])
         result = c.PATCH["patched_text"](source, patch)
         patch["outputSha256"] = digest(result)
         plan[file], outputs[file] = patch, result

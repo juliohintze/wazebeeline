@@ -58,7 +58,7 @@ def helper(root, contract):
     return dict(helper=contract, helper_sha256=c.PATCH["digest"](source))
 
 
-def dependencies(root, patches):
+def dependencies(root, patches, inputs=None):
     """Resolve the transitive subset of project-owned smali classes for this overlay."""
     pending = {edit["sequence"]["helper"].split("->")[0] for patch in patches.values()
                for edit in patch["edits"] if "helper" in edit.get("sequence", {})}
@@ -67,7 +67,7 @@ def dependencies(root, patches):
         pending.add(TPMS)
     if not pending:
         return {}
-    index = c.Smali(root)
+    index = c.Smali(root, inputs)
     names = {}
     added = c.PATCHES / "added"
     for path in added.rglob("*.smali"):

@@ -118,20 +118,29 @@ def check_packages(folder, report):
 
 
 class Smali:
-    def __init__(self, decoded):
+    def __init__(self, decoded, inputs=None):
         self.roots = sorted(p for p in decoded.glob("smali*") if p.is_dir())
         self.local = {}
+        self.inputs = inputs
 
     @lru_cache(maxsize=None)
     def original(self, name):
+        result = None
         for root in self.roots:
             path = root / (name + ".smali")
             if path.is_file():
                 text = path.read_text(encoding="utf8")
                 match = CLASS.search(text)
                 if match and match[1] == name:
-                    return text
-        return None
+                    if result is not None:
+                        raise ValueError(f"Duplicate class across DEX files: {name}")
+                    result = text
+                    if self.inputs is not None:
+                        key = root.name + "/" + name + ".smali"
+                        digest = PATCH["digest"](text)
+                        if self.inputs.setdefault(key, digest) != digest:
+                            raise ValueError(f"Dependency changed during analysis: {name}")
+        return result
 
     @lru_cache(maxsize=None)
     def definition(self, name):

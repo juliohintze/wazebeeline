@@ -101,14 +101,14 @@ def translate(root, source, edit, point):
     return dict(start=start, end=end, replacement=lines, sequence=info)
 
 
-def validate(root, file, patch, result):
+def validate(root, file, patch, result, inputs=None):
     group = [e for e in patch["edits"] if "role" in e.get("sequence", {})]
     if not group:
         return
     if (len(group) != 3 or {e["sequence"]["role"] for e in group} != set(COPIES)
             or len({e["sequence"]["original"] for e in group}) != 1):
         raise ValueError("Select both route callbacks and the helper append in the same class")
-    index = c.Smali(root)
+    index = c.Smali(root, inputs)
     index.local[c.CLASS.search(result)[1]] = result
     marker = MARKERS.split("->")[0]
     path, = (c.PATCHES / "added").glob("smali*/" + marker + ".smali")

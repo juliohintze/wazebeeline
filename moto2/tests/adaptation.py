@@ -57,6 +57,11 @@ def rebind(edit, site, method, start):
     if call[1] not in bindings:
         raise ValueError("Missing forwarded getter result")
     reg, getter = bindings[call[1]]
+    # Positions alone cannot distinguish minutes from another integer.
+    if types.count(call[2]) > 1 and not (
+            "->onRemainingMinutes(I)V" in call[0]
+            and getter in {"getMinutes()I", "getCurrentDurationMinutes()I"}):
+        raise ValueError("Repeated parameter type requires manual semantic review")
     ops = migration.patch_sites.body(method)
     owner = migration.descriptor(method.signature)[1:-2]
     invoke = "invoke-virtual {p1}, " + owner + "->" + getter
@@ -184,7 +189,7 @@ def historical(root, skipped, old_root):
         raise ValueError("Incomplete historical replay")
 
 
-def prepare(root, rows):
+def prepare(root, rows, inputs=None):
     sources, edits, labels = {}, defaultdict(dict), set()
     for label, edit, point in rows:
         file, start = point["file"], point["index"]
@@ -196,6 +201,9 @@ def prepare(root, rows):
         labels.add(label)
         if file not in sources:
             sources[file] = read_target(root, file)
+            owner = file.split("/", 1)[1][:-len(".smali")]
+            if c.Smali(root).original(owner) != sources[file]:
+                raise ValueError("Target class does not match path")
         source = sources[file]
         c.compare_hash(digest(source), point["source_sha256"])
         if point.get("predicates"):
@@ -232,7 +240,7 @@ def prepare(root, rows):
         patch = dict(inputSha256=digest(source), edits=[edits[file][i] for i in sorted(edits[file])])
         sequences.validate_pairs(patch["edits"])
         result = c.PATCH["patched_text"](source, patch)
-        route_edits.validate(root, file, patch, result)
+        route_edits.validate(root, file, patch, result, inputs)
         patch["outputSha256"] = digest(result)
         plan[file], outputs[file] = patch, result
         diff.extend(unified_diff(source.splitlines(True), result.splitlines(True), "a/"+file, "b/"+file))
@@ -250,14 +258,17 @@ def run(args, build):
         if not args.index or not args.responses:
             raise ValueError("Supply an index and selected site responses")
         rows = reviewed(args.index, args.responses)
-    patches, outputs, diff = prepare(root, rows)
-    helpers = sequences.dependencies(root, patches)
+    inputs = {}
+    patches, outputs, diff = prepare(root, rows, inputs)
+    helpers = sequences.dependencies(root, patches, inputs)
     for name in sorted(helpers):
         diff += "".join(unified_diff([], helpers[name].splitlines(True), "/dev/null", "b/"+name))
     outputs.update(helpers)
     partial = {e["label"]: e["predicates"]["missing"] for p in patches.values() for e in p["edits"]
                if e.get("predicates", {}).get("missing")}
     plan = dict(version=c.VERSION, historical=args.historical, review_only=True, skipped=skipped, partial=partial,
+                dependencies=inputs, catalog_sha256=digest(json.dumps(c.CATALOG, sort_keys=True)),
+                edits_sha256=digest((c.PATCHES / "edits.json").read_text(encoding="utf8")),
                 helpers={name: digest(source) for name, source in helpers.items()},
                 patches=patches, diff_sha256=digest(diff))
     content = json.dumps(plan, sort_keys=True, indent=2) + "\n"

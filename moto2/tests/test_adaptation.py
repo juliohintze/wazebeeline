@@ -149,3 +149,49 @@ class AdaptationTests(unittest.TestCase):
                 a.prepare(self.root, [("a", self.edit, dict(self.point, **change))])
         for replacement in ([3], ["return-void\n"], self.edit["replacement"] * 2):
             self.assertIsNone(a.hook(dict(self.edit, replacement=replacement)))
+
+    def test_catalog_drift_invalidates_approval(self):
+        args = self.request()
+        args.approve = a.run(args, self.build)["approval"]
+        with patch.dict(a.c.CATALOG, integrationDex=999), patch.object(a.subprocess, "run") as java:
+            with self.assertRaisesRegex(ValueError, "approval"):
+                a.run(args, self.build)
+            java.assert_not_called()
+
+    def test_swapped_scalar_requires_semantic_review(self):
+        self.scalar_change()
+        for source in (self.source.replace("v2, v0, v1", "v2, v1, v0"),
+                       self.source.replace("getMinutes", "getSeconds")):
+            method, = a.migration.methods(self.file, source)
+            with self.assertRaisesRegex(ValueError, "semantic"):
+                a.rebind(self.edit, self.site, method, 6 if "v2, v1, v0" in source else 8)
+
+    def test_duplicate_target_across_dex(self):
+        duplicate = self.root / "smali/sample/Test.smali"
+        duplicate.parent.mkdir(parents=True)
+        duplicate.write_text(self.source)
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            a.run(self.request(), self.build)
+
+    def test_helper_dependency_body_changes_approval(self):
+        args = self.request()
+        folder = self.root / "added/smali_classes7"
+        folder.mkdir(parents=True)
+        (folder / "Hook.smali").write_text(".class public LHook;\ninvoke-static {}, Lsample/API;->x()V\n")
+        api = self.path.with_name("API.smali")
+        api.write_text(".class public Lsample/API;\n.method public static x()V\nreturn-void\n.end method\n")
+        patches = {self.file: {"edits": [{"sequence": {"helper": "Hook->run()V"}}]}}
+        with patch.object(a, "prepare", return_value=(patches, {}, "")), patch.object(a.subprocess, "run") as java:
+            args.approve = a.run(args, self.build)["approval"]
+            api.write_text(api.read_text().replace("return-void", "nop\nreturn-void"))
+            with self.assertRaisesRegex(ValueError, "approval"):
+                a.run(args, self.build)
+            java.assert_not_called()
+
+    def test_reject_insertion_before_result_across_debug_lines(self):
+        source = self.source.replace("    return-void", "    invoke-static {}, LX;->read()I\n"
+                                     "    .line 22\n\n    move-result p1\n    return-void")
+        self.path.write_text(source)
+        point = dict(self.point, index=5, end=5, source_sha256=a.digest(source))
+        with self.assertRaisesRegex(ValueError, "boundary"):
+            a.prepare(self.root, [("result", self.edit, point)])

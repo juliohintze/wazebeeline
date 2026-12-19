@@ -7,6 +7,9 @@ final class Moto2Guidance {
     private int maneuverAlertLevel;
 
     static Moto2Navigation.Arrow arrow(String name, int exit) {
+        if (name.equals("APPROACHING_DESTINATION")) {
+            return Moto2Navigation.Arrow.DESTINATION;
+        }
         if (name.equals("U_TURN")) {
             return Moto2Navigation.Arrow.U_TURN_LEFT;
         }
@@ -17,8 +20,16 @@ final class Moto2Guidance {
             return Moto2Navigation.Arrow.OFF_RAMP_SLIGHT_RIGHT;
         }
         if (name.startsWith("ROUNDABOUT")) {
-            return exit > 0 && exit <= 255
-                    ? Moto2Navigation.Arrow.ROUNDABOUT : Moto2Navigation.Arrow.CLEAR;
+            if (exit > 0 && exit <= 255) {
+                return Moto2Navigation.Arrow.ROUNDABOUT;
+            }
+            return switch (name) {
+                case "ROUNDABOUT_LEFT", "ROUNDABOUT_EXIT_LEFT" -> Moto2Navigation.Arrow.ROUNDABOUT_LEFT;
+                case "ROUNDABOUT_RIGHT", "ROUNDABOUT_EXIT_RIGHT" -> Moto2Navigation.Arrow.ROUNDABOUT_RIGHT;
+                case "ROUNDABOUT_U", "ROUNDABOUT_EXIT_U" -> Moto2Navigation.Arrow.ROUNDABOUT_U;
+                case "ROUNDABOUT_STRAIGHT", "ROUNDABOUT_EXIT_STRAIGHT" -> Moto2Navigation.Arrow.ROUNDABOUT_STRAIGHT;
+                default -> Moto2Navigation.Arrow.CLEAR;
+            };
         }
         if (name.endsWith("_LEFT")) {
             return Moto2Navigation.Arrow.LEFT;
@@ -49,7 +60,8 @@ final class Moto2Guidance {
 
     int maneuverAlert(Optional<Moto2Navigation.Instruction> current, boolean canAlert,
             Moto2Route.Markers routeMarkers, long routeLengthMeters, int routeDistanceRemaining) {
-        if (current.isEmpty() || current.get().arrow() == Moto2Navigation.Arrow.CLEAR) {
+        if (current.isEmpty() || current.get().arrow() == Moto2Navigation.Arrow.CLEAR
+                || current.get().arrow() == Moto2Navigation.Arrow.DESTINATION) {
             return 0;
         }
         Moto2Navigation.Instruction next = current.get();

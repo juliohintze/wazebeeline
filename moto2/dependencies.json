@@ -99,7 +99,13 @@
     "navigation.instructions": {
       "stem": "ch",
       "ids": "NAV-02 NAV-03 ALT-01",
-      "review": "Trace current and next instructions through distance, turn enum and exit.",
+      "review": "Trace current and next instructions through distance, turn enum and optional exit. Check directional names against both guidance and route markers.",
+      "guidanceNames": ["APPROACHING_DESTINATION", "CONTINUE_STRAIGHT"],
+      "roundaboutNames": [
+        "ROUNDABOUT_ENTER", "ROUNDABOUT_EXIT", "ROUNDABOUT_LEFT", "ROUNDABOUT_RIGHT",
+        "ROUNDABOUT_STRAIGHT", "ROUNDABOUT_U", "ROUNDABOUT_EXIT_LEFT", "ROUNDABOUT_EXIT_RIGHT",
+        "ROUNDABOUT_EXIT_STRAIGHT", "ROUNDABOUT_EXIT_U"
+      ],
       "hooks": {
         "<init>": "onInstruction"
       }

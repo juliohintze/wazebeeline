@@ -7,7 +7,8 @@ import java.util.Optional;
 public final class Moto2Navigation {
     private static final int CLEAR_INDICATOR = 0;
     public enum Arrow {
-        LEFT, RIGHT, OFF_RAMP_SLIGHT_LEFT, OFF_RAMP_SLIGHT_RIGHT, U_TURN_LEFT, ROUNDABOUT, CLEAR
+        LEFT, RIGHT, OFF_RAMP_SLIGHT_LEFT, OFF_RAMP_SLIGHT_RIGHT, U_TURN_LEFT, ROUNDABOUT,
+        ROUNDABOUT_LEFT, ROUNDABOUT_RIGHT, ROUNDABOUT_U, ROUNDABOUT_STRAIGHT, DESTINATION, CLEAR
     }
 
     public record Instruction(Arrow arrow, long meters, int exit) {
@@ -218,6 +219,11 @@ public final class Moto2Navigation {
             case OFF_RAMP_SLIGHT_LEFT -> 0x1018;
             case OFF_RAMP_SLIGHT_RIGHT -> 0x1019;
             case ROUNDABOUT -> 0x0101;
+            case ROUNDABOUT_STRAIGHT -> 0x1027;
+            case ROUNDABOUT_U -> 0x1023;
+            case ROUNDABOUT_RIGHT -> 0x1022;
+            case ROUNDABOUT_LEFT -> 0x1021;
+            case DESTINATION -> 0x1000;
             case CLEAR -> CLEAR_INDICATOR;
         };
         junctionParameter = instruction.arrow() == Arrow.ROUNDABOUT ? instruction.exit() : 0;

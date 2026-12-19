@@ -11,7 +11,7 @@ See the [feature inventory and upgrade checks](docs/features.md) for implementat
 | Area | Integration |
 | --- | --- |
 | Bluetooth and settings | A **Beeline** page in Waze settings lets you pair, connect, and disconnect the device. It offers options for automatic connection and displaying the speed limit. It also shows the Moto II battery level and hardware and firmware versions when available. |
-| Navigation | Turn arrows, roundabout exits, distance to the next maneuver, remaining time and distance, route progress, and speed limits. The display stays active during navigation and returns to the route after reconnection. |
+| Navigation | Turn arrows, numbered roundabout exits or directional roundabout icons when the number is unavailable, distance to the next maneuver, remaining time and distance, route progress, and speed limits. The display stays active during navigation and returns to the route after reconnection. |
 | Minimap | Traveled and remaining route segments, heading-up orientation, side roads, and markers for turns, stops, arrival, speed cameras, and police reports. The renderer can estimate your position along the route between GPS readings. |
 | Alerts | Beeps and LED signals when approaching turns and speed cameras. Waze police reports appear as minimap icons and can trigger beeps and a red and blue LED sequence. |
 | Ride | Distance traveled and average speed during the route. The final summary also shows the duration. The integration sends cumulative distance to the Moto II home screen. |

@@ -86,7 +86,8 @@ def translate(root, method, start, lines, evidence):
     read(turn_type[1:-1])
     enum = index.original(turn_type[1:-1])
     if (unit != "I" or ".super Ljava/lang/Enum;" not in enum.splitlines()
-            or not all(f'"{name}"' in enum for name in ("TURN_LEFT", "TURN_RIGHT", "ROUNDABOUT_EXIT"))):
+            or not all(f'"{name}"' in enum for name in ("TURN_LEFT", "TURN_RIGHT"))
+            or c.missing_guidance(enum, c.CATALOG["smali"]["navigation.instructions"])):
         raise ValueError("Unexpected meters type or maneuver enum")
     calls = {0: ("p1", distance), 3: ("v0", meters), 9: ("p1", exit_number), 11: ("p1", turn)}
     if (len(lines) != 14 or lines[4] != "move-result v0" or lines[-1] != CALL

@@ -203,6 +203,15 @@ def check_bridge(source, contract):
     return [f"Missing public static bridge method: {contract}"]
 
 
+def missing_guidance(enum, contract):
+    return missing_roundabouts(enum, contract) + [
+        name for name in contract["guidanceNames"] if f'"{name}"' not in enum]
+
+
+def missing_roundabouts(enum, contract):
+    return [name for name in contract["roundaboutNames"] if f'"{name}"' not in enum]
+
+
 def check_smali(decoded, report, *, patched=False, project=None, inputs=None):
     index = Smali(decoded, inputs)
     if project is None:
@@ -241,10 +250,20 @@ def check_smali(decoded, report, *, patched=False, project=None, inputs=None):
         inserted = "".join(line for edit in patch["edits"] for line in edit["replacement"]
                            if isinstance(line, str))
         errors.extend(index.references(inserted))
+        contract = by_stem[path.stem]
+        if "roundaboutNames" in contract and "LMoto2Waze;->onInstruction(" in inserted:
+            turns = re.findall(r"invoke-virtual \{p1\}, [^\n]+?\(\)L(com/waze/navigate/\w+);\s+move-result-object p1", inserted)
+            enum = index.original(turns[0]) if len(turns) == 1 else None
+            errors.extend("Missing maneuver: " + name for name in missing_guidance(enum or "", contract))
         report(relative, by_stem[path.stem]["ids"], errors)
 
     for path, name in additions.items():
         errors = index.references(index.local[name])
+        if path.stem == "Moto2RouteMarkers":
+            cases = re.search(r"->getInstructionCase\(\)L([^;]+);", index.local[name])
+            enum = index.original(cases[1]) if cases else None
+            missing = missing_roundabouts(enum or "", contracts["navigation.instructions"])
+            errors.extend("Missing route maneuver: " + turn for turn in missing)
         bridge = by_stem[path.stem].get("publicStaticBridge")
         if bridge:
             errors.extend(check_bridge(index.local[name], bridge))

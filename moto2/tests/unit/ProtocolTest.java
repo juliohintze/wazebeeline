@@ -70,6 +70,21 @@ public class ProtocolTest {
         assertTrue(ble.writes.contains("1c010103"));
     }
 
+    @Test public void NAV03_onlyExplicitArrivalSendsDestinationIcon() {
+        nav.setNavigating(true);
+        var straight = Moto2Guidance.nextInstruction(new Moto2Route.Markers(), 500, 120);
+        nav.update(0, straight, false, 0, 0, 0, 0, -1, 120, -1, 0, 1);
+        assertTrue(ble.writes.contains("0800000078"));
+        assertTrue(ble.writes.contains("1c000000"));
+        assertFalse(ble.writes.contains("1c100000"));
+        ble.writes.clear();
+        var arrival = new Moto2Navigation.Instruction(Moto2Guidance.arrow("APPROACHING_DESTINATION", 0), 0, 0);
+        nav.update(1000, Optional.of(arrival), false, 0, 0, 0, 0, -1, 5, -1, 0, 1);
+        assertTrue(ble.writes.contains("0800000000"));
+        assertTrue(ble.writes.contains("1c100000"));
+        assertFalse(ble.writes.contains("1c000000"));
+    }
+
     @Test public void NAV02_allArrowCodesAndUnsignedDistance() {
         nav.setNavigating(true);
         long now = 0;
@@ -81,6 +96,11 @@ public class ProtocolTest {
                 case OFF_RAMP_SLIGHT_RIGHT -> "101900";
                 case U_TURN_LEFT -> "102800";
                 case ROUNDABOUT -> "0101ff";
+                case ROUNDABOUT_STRAIGHT -> "102700";
+                case ROUNDABOUT_U -> "102300";
+                case ROUNDABOUT_RIGHT -> "102200";
+                case ROUNDABOUT_LEFT -> "102100";
+                case DESTINATION -> "100000";
                 case CLEAR -> "000000";
             };
             ble.writes.clear();

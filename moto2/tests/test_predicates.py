@@ -38,7 +38,7 @@ class PredicateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.validate(self.root, self.source, old, self.point)
         row = p.validate(self.root, self.source, old, dict(self.point, legacy=True))
-        self.assertEqual(["consumeMoto2WaypointJNI()Z"], row["predicates"]["missing"])
+        self.assertEqual(["consumeMoto2WaypointJNI()Z", "isMoto2ReadyJNI()Z"], row["predicates"]["missing"])
         self.assertNotIn("consumeMoto2WaypointJNI", "".join(row["replacement"]))
 
     def test_collision_cycle_and_wrong_boundary(self):
@@ -54,6 +54,6 @@ class PredicateTests(unittest.TestCase):
     def test_reject_wrong_signature_and_inverted_guard(self):
         text = p.check_methods(self.edit)
         for bad in (text.replace("()Z", "()I"), text.replace("if-eqz", "if-nez"),
-                    text + ".field public unrelated:I\n"):
+                    text.replace("isBeelineConnected", "shouldKeepWazeAlive"), text + ".field public unrelated:I\n"):
             with self.assertRaises(ValueError):
                 p.check_methods(dict(self.edit, replacement=[bad]))

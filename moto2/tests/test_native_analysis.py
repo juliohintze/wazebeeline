@@ -15,6 +15,12 @@ def text(*blocks):
 
 
 class NativeTests(unittest.TestCase):
+    def test_NAV09_changed_arrival_target_or_condition(self):
+        data = struct.pack("<I", 0x540002ea)
+        self.assertTrue(native.arrival_matches(data, 0, 92))
+        self.assertFalse(native.arrival_matches(data, 0, 96))
+        self.assertFalse(native.arrival_matches(struct.pack("<I", 0x540002eb), 0, 92))
+
     def setUp(self):
         self.words = [0x90000008, 0x91000108, 0x94000001] + [0x52800000 + 32*i for i in range(13)]
         self.ref = text(self.words)
@@ -70,6 +76,7 @@ class NativeTests(unittest.TestCase):
         self.assertEqual("native", report["mode"])
         self.assertIn("MAP-06", report["review_ids"])
         self.assertIn("DST-07", report["review_ids"])
+        self.assertIn("NAV-09", report["review_ids"])
         decode.assert_not_called()
 
     def test_invalid_library_cannot_pass_native_only(self):
@@ -83,6 +90,6 @@ class NativeTests(unittest.TestCase):
         report = native.analyze(c.APKS)
         self.assertEqual([], report["errors"])
         self.assertEqual({"nearestLine", "reroute"}, set(report["exports"]))
-        self.assertEqual(10, len(report["routines"]))
+        self.assertEqual(13, len(report["routines"]))
         for row in report["routines"].values():
             self.assertEqual([dict(offset=row["reference"], exact_words=16)], row["candidates"])

@@ -43,6 +43,7 @@ For upgrades, start with the [migration guide](upgrade-waze.md) and consult the 
 | NAV-06 | Recalculate with changed geometry, route ID or length. Refresh points and markers, discard incompatible estimates and wait for a distance applicable to the new route. Check partial updates and full routes. | R/A · Moto2Waze.onRouteGeometry, onRoute, onRouteDistanceRemaining |
 | NAV-07 | Switch between km/h and mph. Convert the speedometer limit to cm/s, treat negative values as zero and clear the display when disabling the option during navigation. | U/H · Moto2Guidance.speedLimit, Moto2Settings.write, Moto2Menu.clearSpeedLimit |
 | NAV-08 | End navigation from Waze or the Moto II. Finish only once, clear route and alert state, save mileage and send the summary if connected. Start another trip without inheriting maneuvers. | A/H · Moto2StopNavigation, Moto2Waze.applyTripState, Moto2Menu.finishTrip |
+| NAV-09 | With Moto II GATT ready, keep guidance active at the final destination until manual stop. Leave rerouting to Waze. On hardware, stop at the destination and pass it twice. Check for stale instructions or premature summaries. Verify manual stop from each device and normal Waze behavior at intermediate stops, when disconnected and while reconnecting. | A/H · native.arm64, native.predicates, Moto2Waze.isBeelineConnected |
 | GPS-01 | Prefer Waze positions. With the service running, precise location access, an active route and a connected Moto II, accept fallback GPS after more than 3 s without Waze updates. Return to the primary source when available and stop fallback collection at the end. | A/H · Moto2ConnectionService.updateGps, Moto2Waze.submitLocation |
 | GPS-02 | Between official distances, estimate progress along the route for up to 8 s with accuracy within 20 m. Freeze progress on gaps over 2.5 s, implausible jumps or ambiguous segments. Resume with a new anchor. Extrapolation must never produce negative meters. | U/R · Moto2RouteProgress, Moto2Route.progressOffset |
 | VIA-01 | Multiply the mean of two valid GPS speeds by the elapsed time. At 10 m/s for 5 s, add 50 m. Add nothing for gaps over 5 s. Ignore duplicate, pre-trip and out-of-order samples. | U/R · Moto2Waze.submitLocation, Moto2Guidance.distance |
@@ -218,6 +219,8 @@ The report lists groups with the checked integration point (`check`), potentiall
 To test the checker itself without APKs, run `python -m unittest discover -s moto2/tests -v`. When adding a patch or reflection dependency, update the corresponding `smali` or `reflection` group in the catalog and the corresponding tests.
 
 ## Manual validation
+
+**NAV-09 · Waze 5.29.5.0.** The update and cold start succeeded on a Galaxy A54. The user tested and approved keeping navigation active at the destination with the Moto II connected. Automatic rerouting by Waze was not reported. The individual edge cases in the inventory remain separate regression checks.
 
 On December 17, 2026, the user reported that all four Moto II workflows below also worked with Waze minimized (CON-06).
 

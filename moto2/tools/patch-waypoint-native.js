@@ -9,7 +9,7 @@ if (createHash('sha256').update(library).digest('hex') !== native.inputSha256) {
     throw new Error("Expected the original " + version + " ARM64 library");
 }
 const {reroute, hasWaypoint, resetNearWaypoint, skipWaypoint, timeout, getDelay,
-    prepareTimer, schedule, manager, javaBoolean} = Object.fromEntries(
+    prepareTimer, schedule, manager, javaBoolean, arrivalDecision, arrivalStop, continueGuidance} = Object.fromEntries(
     Object.entries(native.offsets).map(([name, value]) => [name, Number(value)]));
 
 const first = Number(library.readBigUInt64LE(32));
@@ -32,12 +32,15 @@ const address = (pc, target, reg) => {
 const renew = start + 12*4;
 const connected = renew + 15*4;
 const consume = connected + 10*4;
-const names = consume + 10*4;
+const ready = consume + 10*4;
+const arrival = ready + 10*4;
+const names = arrival + 6*4;
+const hold = Buffer.from(native.holdArrival + '\0');
 const status = Buffer.from(native.keepAlive + '\0');
 const request = Buffer.from(native.skipWaypoint + '\0');
 const signature = Buffer.from(native.signature + '\0');
 const sig = names + status.length + request.length;
-const end = sig + signature.length;
+const end = sig + signature.length + hold.length;
 if (end > 0x4378000 || library.subarray(start, end).some(byte => byte !== 0)) {
     throw new Error('Unexpected segment padding');
 }
@@ -76,10 +79,27 @@ const timer = [
     0xf84107fe, 0xd65f03c0,
     0xf84107fe, library.readUInt32LE(timeout), branch(renew+56, timeout+4, false),
 ];
-const code = [...dispatch, ...timer, ...predicate(connected, names), ...predicate(consume, names+status.length)];
+// The original B.GE follows the final-destination distance comparison.
+// Preserve its flags until B.GE. Only the taken path may call Java.
+// Waze already saved LR and keeps guidance arguments in x19-x22.
+if (library.readUInt32LE(arrivalDecision) !== 0x5400000a + (arrivalStop-arrivalDecision)*8 ||
+        library.readUInt32LE(continueGuidance) !== 0x12000280) {
+    throw new Error('Unexpected destination decision');
+}
+const guard = [
+    0x5400004a, // b.ge +8
+    branch(arrival+4, arrivalDecision+4, false),
+    branch(arrival+8, ready),
+    0x37000040, // tbnz w0,#0,+8
+    branch(arrival+16, arrivalStop, false),
+    branch(arrival+20, continueGuidance, false),
+];
+library.writeUInt32LE(branch(arrivalDecision, arrival, false), arrivalDecision);
+const code = [...dispatch, ...timer, ...predicate(connected, names), ...predicate(consume, names+status.length),
+    ...predicate(ready, sig+signature.length), ...guard];
 if (start + code.length*4 !== names) throw new Error('Invalid native layout');
 code.forEach((word, i) => library.writeUInt32LE(word, start+4*i));
-Buffer.concat([status, request, signature]).copy(library, names);
+Buffer.concat([status, request, signature, hold]).copy(library, names);
 library.writeUInt32LE(branch(reroute, start, false), reroute);
 library.writeUInt32LE(branch(timeout, renew, false), timeout);
 library.writeBigUInt64LE(BigInt(end), rx+32);

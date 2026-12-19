@@ -252,7 +252,7 @@
   },
   "smali_classes5/com/waze/NativeManagerBase.smali": {
     "inputSha256": "c8d5b534424024526c6f614f4304dc727fdfd4e1994c49296c79354cfea70750",
-    "outputSha256": "90e6776c0389c8f66d90fc9e1c9bf9a5b3b95c8bfe076f8efe8f1f85d75b6994",
+    "outputSha256": "7320dff3a6d098868d900471327200903009da10facfcbabe74a76683fa150b2",
     "edits": [
       {
         "start": 5905,
@@ -265,7 +265,8 @@
           "    move-result v0\n",
           "    return v0\n",
           ".end method\n",
-          "\n.method protected final consumeMoto2WaypointJNI()Z\n    .locals 1\n    invoke-static {}, LMoto2WaypointRequest;->consume()Z\n    move-result v0\n    if-eqz v0, :done\n    invoke-static {}, LMoto2Waze;->onWaypointSkipStarted()V\n    :done\n    return v0\n.end method\n"
+          "\n.method protected final consumeMoto2WaypointJNI()Z\n    .locals 1\n    invoke-static {}, LMoto2WaypointRequest;->consume()Z\n    move-result v0\n    if-eqz v0, :done\n    invoke-static {}, LMoto2Waze;->onWaypointSkipStarted()V\n    :done\n    return v0\n.end method\n",
+          "\n.method protected final isMoto2ReadyJNI()Z\n    .locals 1\n    invoke-static {}, LMoto2Waze;->isBeelineConnected()Z\n    move-result v0\n    return v0\n.end method\n"
         ]
       }
     ]

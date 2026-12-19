@@ -184,6 +184,13 @@ def compare(reference, candidate, offsets, exports):
                 cache_query_count=candidate.data.count(c.CACHE_QUERY), exports=symbols, routines=routines)
 
 
+def arrival_matches(data, decision, stop):
+    # The generic matcher masks branch distances. Check the actual B.GE destination too.
+    word, = struct.unpack_from("<I", data, decision)
+    displacement = ((word >> 5 & 0x7ffff) ^ 0x40000) - 0x40000
+    return word & 0xff00001f == 0x5400000a and decision + 4 * displacement == stop
+
+
 def analyze(folder, reference_folder=c.APKS):
     reference = Elf(library(reference_folder))
     c.compare_hash(reference.digest, c.NATIVE["inputSha256"])
@@ -208,5 +215,10 @@ def analyze(folder, reference_folder=c.APKS):
             errors.append(f"{key}: {row['status']}")
         elif key in report["exports"] and row["candidates"][0]["offset"] != report["exports"][key]["candidate"]:
             errors.append(f"JNI offset disagrees with instruction match: {key}")
+    arrival = [report["routines"][k] for k in ("arrivalDecision", "arrivalStop")]
+    if all(row["status"] == "unique" for row in arrival):
+        sites = [int(row["candidates"][0]["offset"], 16) for row in arrival]
+        if not arrival_matches(candidate.data, *sites):
+            errors.append("NAV-09: final arrival branch changed")
     report["errors"] = errors
     return report

@@ -27,7 +27,7 @@ class WazeTests(unittest.TestCase):
         self.assertTrue((ROOT / "tests/unit/WaypointRequestTest.java").is_file())
 
     @unittest.skipUnless(ARM.is_file(), "requires local ARM64 split")
-    def test_native_waypoint_and_background_contracts(self):
+    def test_NAV09_DST07_CON06_native_waypoint_and_background_contracts(self):
         with ZipFile(ARM) as apk:
             source = apk.read("lib/arm64-v8a/libwaze.so")
         self.assertIn(b"SELECT data,timestamp FROM tiles_table WHERE id=?;", source)
@@ -50,6 +50,43 @@ class WazeTests(unittest.TestCase):
             self.assertEqual(37 if link else 5, word(address) >> 26)
             offset = word(address) & 0x3ffffff
             return address + 4 * (offset if offset < 1 << 25 else offset - (1 << 26))
+
+        # Execute the emitted arrival control flow with a stubbed JNI result.
+        guard = target(0x2eb7c34)
+        ready = target(guard + 8, True)
+        self.assertEqual(0x2c9f760, target(ready + 4, True))
+        self.assertEqual(0x3f561d4, target(ready + 28))
+        self.assertEqual(0xb40000c0, word(ready + 8))  # CBZ x0, restore and return false
+        adr = word(ready + 16)
+        self.assertEqual(0x10000002, adr & 0x9f00001f)
+        name = ready + 16 + ((adr >> 5 & 0x7ffff) << 2) + (adr >> 29 & 3)
+        self.assertTrue(result.startswith(b"isMoto2ReadyJNI\0", name))
+
+        def follow(arrived, connected):
+            pc = guard
+            calls = 0
+            for _ in range(6):
+                if not guard <= pc < guard + 24:
+                    return pc, calls
+                op = word(pc)
+                if op & 0xff00001f == 0x5400000a:  # B.GE
+                    pc += 4 * ((op >> 5 & 0x7ffff) if arrived else 1)
+                elif op >> 26 == 37:
+                    self.assertEqual(ready, target(pc, True))
+                    calls += 1
+                    pc += 4
+                elif op & 0xfff8001f == 0x37000000:  # TBNZ w0, #0
+                    self.assertEqual(1, calls)
+                    pc += 4 * ((op >> 5 & 0x3fff) if connected else 1)
+                else:
+                    pc = target(pc)
+            self.fail("Arrival guard loop")
+
+        for connected in (False, True):
+            self.assertEqual((0x2eb7c38, 0), follow(False, connected))
+        self.assertEqual((0x2eb7c90, 1), follow(True, False))
+        self.assertEqual((0x2eb7cd4, 1), follow(True, True))
+        self.assertEqual(source[0x2eb7c38:0x2eb7cf8], result[0x2eb7c38:0x2eb7cf8])
 
         dispatch = target(0x2ca9f4c)
         self.assertEqual(0x2ed713c, target(dispatch + 8, True))
@@ -98,7 +135,7 @@ class WazeTests(unittest.TestCase):
         patch, = [patch for path, patch in edits.items() if Path(path).stem == stem]
         inserted = "".join(line for edit in patch["edits"] for line in edit["replacement"]
                            if isinstance(line, str))
-        for key in ("keepAlive", "skipWaypoint"):
+        for key in ("keepAlive", "skipWaypoint", "holdArrival"):
             signature = checks.NATIVE[key] + checks.NATIVE["signature"]
             self.assertEqual(1, inserted.count(".method protected final " + signature + "\n"))
 

@@ -10,7 +10,7 @@ ROOT = "com/waze/NativeManager"
 def contracts():
     if c.NATIVE["signature"] != "()Z":
         raise ValueError("Unexpected JNI predicate signature")
-    return [c.NATIVE[k] + "()Z" for k in ("keepAlive", "skipWaypoint")]
+    return [c.NATIVE[k] + "()Z" for k in ("keepAlive", "skipWaypoint", "holdArrival")]
 
 
 def check_methods(edit, legacy=False):
@@ -34,6 +34,9 @@ def check_methods(edit, legacy=False):
             ".locals 1", "invoke-static {}, LMoto2WaypointRequest;->consume()Z", "move-result v0",
             "if-eqz v0, :done", "invoke-static {}, LMoto2Waze;->onWaypointSkipStarted()V", ":done", "return v0"]:
         raise ValueError("Changed waypoint predicate")
+    if not legacy and bodies[2] != [
+            ".locals 1", "invoke-static {}, LMoto2Waze;->isBeelineConnected()Z", "move-result v0", "return v0"]:
+        raise ValueError("Changed arrival predicate")
     return text
 
 

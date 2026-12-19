@@ -14,12 +14,15 @@
     "split": "split_config.arm64_v8a.apk",
     "library": "lib/arm64-v8a/libwaze.so",
     "inputSha256": "5e29e7c4dfa344e8fbae91f5a1b5a4e58e1c2cf534bad7bc7d0a72f97ba8a6e8",
-    "outputSha256": "d3b142deef5001460b7c170343dee2d96caa109ea14df8820001aa6c8c7f6cc1",
+    "outputSha256": "d45ef56651164bd4e64acbf5e2cb7021ad6c093ea091cced1583c35164d063fc",
     "offsets": {
       "reroute": "0x2ca9f4c",
       "hasWaypoint": "0x2ed713c",
       "resetNearWaypoint": "0x2ed7150",
       "skipWaypoint": "0x2ed7170",
+      "arrivalDecision": "0x2eb7c34",
+      "arrivalStop": "0x2eb7c90",
+      "continueGuidance": "0x2eb7cd4",
       "timeout": "0x2eeca4c",
       "getDelay": "0x2eecbe8",
       "prepareTimer": "0x2eecf0c",
@@ -32,6 +35,7 @@
       "nearestLine": "Java_com_waze_map_MapLineResolverNativeManager_findNearestLineNTV"
     },
     "signature": "()Z",
+    "holdArrival": "isMoto2ReadyJNI",
     "keepAlive": "isMoto2ConnectedJNI",
     "skipWaypoint": "consumeMoto2WaypointJNI"
   },
@@ -62,8 +66,8 @@
       "review": "Match edited and added classes to rebuilt DEX files and reserve the integration slot."
     },
     "native.arm64": {
-      "ids": "APK-01 CON-06 GPS-01 DST-06 DST-07 MAP-05 MAP-06",
-      "review": "Follow reroute and idle timer branches to JNI predicates. Locate tile SQL and verify WZDF sections against real roads."
+      "ids": "APK-01 CON-06 GPS-01 DST-06 DST-07 NAV-09 MAP-05 MAP-06",
+      "review": "Check final arrival versus waypoint and ordinary guidance paths. Follow reroute and idle timer branches to JNI predicates. Locate tile SQL and verify WZDF sections against real roads."
     }
   },
   "smali": {
@@ -153,9 +157,10 @@
     },
     "native.predicates": {
       "stem": "NativeManagerBase",
-      "ids": "CON-06 GPS-01 DST-06 DST-07",
-      "review": "Match both boolean JNI names to the service and one-shot request predicates.",
+      "ids": "CON-06 GPS-01 DST-06 DST-07 NAV-09",
+      "review": "Match ready, service and waypoint boolean JNI names to their distinct predicates.",
       "hooks": {
+        "isMoto2ReadyJNI": "isBeelineConnected",
         "isMoto2ConnectedJNI": "shouldKeepWazeAlive",
         "consumeMoto2WaypointJNI": "consume"
       }

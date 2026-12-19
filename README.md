@@ -15,6 +15,7 @@ See the [feature inventory and upgrade checks](docs/features.md) for implementat
 | Minimap | Traveled and remaining route segments, heading-up orientation, side roads, and markers for turns, stops, arrival, speed cameras, and police reports. The renderer can estimate your position along the route between GPS readings. |
 | Alerts | Beeps and LED signals when approaching turns and speed cameras. Waze police reports appear as minimap icons and can trigger beeps and a red and blue LED sequence. |
 | Ride | Distance traveled and average speed during the route. The final summary also shows the duration. The integration sends cumulative distance to the Moto II home screen. |
+| Arrival | While the Moto II is connected and ready, passing the final destination keeps guidance active. End the trip from Waze or the device. Any rerouting is up to Waze. |
 | Moto II controls | End Waze navigation, skip the current stop, and choose destinations or stops from the device menus. |
 | Clock and battery | Syncs Android's local time and sends the phone's battery level to the display. Reads the Moto II battery level when the device exposes the corresponding BLE service. |
 | Diagnostics | BLE packet logging in Logcat, minimap render history in JSON, manual capture using a Moto II button, and raw BLE writes over ADB. |

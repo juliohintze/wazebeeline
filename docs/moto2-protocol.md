@@ -2,6 +2,8 @@
 
 Hex values represent GATT characteristic payloads unless marked as ATT. [UNCONFIRMED] identifies interpretations or behaviors that have yet to be verified.
 
+The final arrival guard (NAV-09) reads the existing GATT ready state after successful notification subscription. It adds no BLE commands. Manual stop remains available.
+
 ## GATT roles and characteristics
 
 | Server | UUID | Function |

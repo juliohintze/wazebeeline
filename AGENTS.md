@@ -1,4 +1,19 @@
-# Required workflow for new features
+# Targeted features and bug fixes
+
+Use two stages for small, focused features and bug fixes unless the user explicitly requests a different workflow. For these tasks, the testing, documentation, dependency inventory and release checks below apply only after user validation.
+
+## 1. Prepare for user validation
+
+- Review relevant feature IDs and dependencies without editing the inventory. Change only the code needed for the requested behavior. Defer test changes, test runs, documentation, `moto2/dependencies.json` updates and commits.
+- For app changes, build a preview, install it on the authorized phone using the Android update procedure below and launch Waze. Verify it opens. Skip the unit-test invocation in `moto2/build.py` for this preview only, without changing the checked-in build script. Keep compatibility, signing and alignment safeguards intact.
+- Report what changed, any blockers and what to check. Stop and wait for the user to explicitly confirm the behavior. A successful build or launch does not count as user validation. If the user reports a problem, repeat this stage.
+
+## 2. Finalize after validation
+
+- Once the user confirms the behavior, proceed without a separate request. Complete the workflow below, including regression tests, documentation, field results, the standard build and final installation. If a fix changes the validated behavior, return to stage 1 for that change.
+- After checks pass, commit only the changes belonging to the validated task. Preserve unrelated local edits. Report the commit hash, check results and any remaining hardware checks.
+
+# Required workflow for features and bug fixes
 
 - Before implementing a feature, review the existing IDs in `docs/features.md`. Reuse IDs for existing behavior and assign stable new IDs to distinct scenarios. Record expected outcomes, failure cases, assumptions and hardware checks in English.
 - Trace new or changed Waze dependencies and update `moto2/dependencies.json` in the same change. Link affected IDs to smali hooks, reflection (including fields and bridge signatures), JNI, native offsets, manifest, packaging and map cache contracts as applicable. Keep patch details in the referenced patch files. For features without new dependencies, check the existing ID mappings.

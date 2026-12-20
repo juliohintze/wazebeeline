@@ -53,6 +53,15 @@
     ]
   },
   "packages": {
+    "map.popup_resources": {
+      "ids": "MAP-07",
+      "review": "Verify both original menu strings and the copy icon against the base resource table.",
+      "resources": {
+        "0x7f120812": "string/MAP_POPUP_MENU_PREVIEW",
+        "0x7f120813": "string/MAP_POPUP_MENU_SET_PARKED",
+        "0x7f0805b3": "drawable/list_copy_link"
+      }
+    },
     "package.base": {
       "ids": "APK-01 APK-02",
       "review": "Compare the original base digest and verify the installed signing identity separately."
@@ -71,6 +80,23 @@
     }
   },
   "smali": {
+    "map.coordinates_views": {
+      "stem": "h",
+      "ids": "MAP-07",
+      "review": "Follow MAP_POPUP_MENU_PREVIEW and MAP_POPUP_MENU_SET_PARKED in view/popups/a/h.q. Verify drawable/list_copy_link (0x7f0805b3), action 3 after parking, and b passing the selected AddressItem latitude then longitude in microdegrees to Moto2Waze.copyCoordinates(II)V.",
+      "hooks": {"q": ":moto2_copy_coordinates", "b": "copyCoordinates"}
+    },
+    "map.coordinates_compose": {
+      "stem": "bs",
+      "ids": "MAP-07",
+      "review": "Trace DetailsOverflowSheet in map/main/bs.a to cb.w. Verify the drawable, composer, dismiss callback and bn selection after the optional report row.",
+      "hooks": {"a": ":moto2_copy_coordinates"}
+    },
+    "map.coordinates_callback": {
+      "stem": "Moto2CopyCoordinates",
+      "ids": "MAP-07",
+      "review": "Check Kotlin Function0.invoke, bn.c returning the selected AddressItem, getLatitudeInt/getLongitudeInt and copyCoordinates(II)V before dismissal."
+    },
     "location.fix": {
       "stem": "bp",
       "ids": "GPS-01 GPS-02 VIA-01 VIA-02 MAP-01 MAP-04",
@@ -89,7 +115,7 @@
     },
     "activity.lifecycle": {
       "stem": "MainActivity",
-      "ids": "CON-01 CON-04 CON-05 CON-06 ALT-02 TPM-05 TPM-06 TPM-07 TPM-08 DBG-01 DBG-03 DBG-04 APK-03",
+      "ids": "MAP-07 CON-01 CON-04 CON-05 CON-06 ALT-02 TPM-05 TPM-06 TPM-07 TPM-08 DBG-01 DBG-03 DBG-04 APK-03",
       "review": "Pair resume and destroy with receiver registration and cleanup.",
       "hooks": {
         "onDestroy": "detach",

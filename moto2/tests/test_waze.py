@@ -17,6 +17,39 @@ ARM = checks.APKS / "split_config.arm64_v8a.apk"
 
 
 class WazeTests(unittest.TestCase):
+    @unittest.skipUnless(DECODED.is_dir(), "requires a clean local decode")
+    def test_MAP07_coordinate_contracts_and_migration(self):
+        import migration
+        edits = json.loads((checks.PATCHES / "edits.json").read_bytes())
+        views, compose = [next(p for p in edits if p.endswith(suffix))
+                          for suffix in ("/view/popups/a/h.smali", "/map/main/bs.smali")]
+        for path in (views, compose):
+            source = (DECODED / path).read_text(encoding="utf8")
+            patched = checks.PATCH["patched_text"](source, edits[path])
+            self.assertLess(patched.index("0x7f120812"), patched.index("0x7f120813"))
+            self.assertLess(patched.index("0x7f120813"), patched.index("Copiar latitude e longitude"))
+            self.assertEqual(1, patched.count("Copiar latitude e longitude"))
+            self.assertIn("0x7f0805b3", patched)
+        callback = next((checks.PATCHES / "added").rglob("Moto2CopyCoordinates.smali"))
+        for source in (callback.read_text(encoding="utf8"),
+                       "".join(edits[views]["edits"][0]["replacement"])):
+            self.assertLess(source.index("getLatitudeInt()I"), source.index("getLongitudeInt()I"))
+            self.assertIn("LMoto2Waze;->copyCoordinates(II)V", source)
+
+        owner = "com/waze/place/data/AddressItem"
+        path = next(DECODED.glob("smali*/" + owner + ".smali"))
+        with tempfile.TemporaryDirectory() as tmp:
+            candidate = Path(tmp)
+            target = candidate / path.relative_to(DECODED)
+            target.parent.mkdir(parents=True)
+            target.write_text(path.read_text(encoding="utf8").replace(
+                "getLatitudeInt()I", "renamedLatitude()I"), encoding="utf8")
+            errors = checks.Smali(candidate).references(callback.read_text(encoding="utf8"))
+            self.assertTrue(any("getLatitudeInt" in error for error in errors))
+            _, changes = migration.compare(migration.Tree(DECODED), migration.Tree(candidate),
+                                           {(owner, "getLatitudeInt()I"): {"MAP-07"}})
+            self.assertEqual("ausente", changes[0]["change"])
+
     def test_APK01_supported_release_is_self_contained(self):
         self.assertEqual(ROOT.parent / "waze-apks" / checks.VERSION, checks.APKS)
         self.assertEqual({"base.apk", "split_config.arm64_v8a.apk", "split_config.pt.apk",
@@ -166,7 +199,7 @@ class WazeTests(unittest.TestCase):
 
     def test_catalog_covers_each_rebuilt_dex(self):
         edits = json.loads((checks.PATCHES / "edits.json").read_text(encoding="utf8"))
-        self.assertEqual(19, sum(len(patch["edits"]) for patch in edits.values()))
+        self.assertEqual(22, sum(len(patch["edits"]) for patch in edits.values()))
         self.assertEqual({f"smali_classes{i}" for i in checks.DEX},
                          {Path(path).parts[0] for path in edits})
 
@@ -185,7 +218,7 @@ class WazeTests(unittest.TestCase):
         sites = []
         _, changes = analyze(DECODED, DECODED, sites)
         self.assertFalse(changes)
-        self.assertEqual(19, len(sites))
+        self.assertEqual(22, len(sites))
         for site in sites:
             with self.subTest(file=site["file"], index=site["index"]):
                 self.assertEqual("review", site["status"])

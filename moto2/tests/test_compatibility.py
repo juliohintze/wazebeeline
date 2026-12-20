@@ -112,10 +112,17 @@ class CompatibilityTests(unittest.TestCase):
             apk.writestr("lib/arm64-v8a/libwaze.so", b"changed")
         rows = []
         c.check_packages(self.folder, lambda label, ids, errors: rows.append(errors))
-        self.assertEqual(4, len(rows))
+        self.assertEqual(5, len(rows))
         self.assertTrue(all(rows))
         self.assertIn("classes11.dex", rows[2][0])
         self.assertIn("SHA-256", rows[3][0])
+
+    def test_MAP07_changed_popup_resource_is_detected(self):
+        dump = "\n".join(f"resource {key} {name}" for key, name in
+                         c.PACKAGES["map.popup_resources"]["resources"].items())
+        c.check_popup_resources(dump)
+        with self.assertRaisesRegex(ValueError, "list_copy_link"):
+            c.check_popup_resources(dump.replace("list_copy_link", "other"))
 
 
 if __name__ == "__main__":

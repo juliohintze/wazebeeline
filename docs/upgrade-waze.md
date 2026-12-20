@@ -4,6 +4,10 @@ Maintain one supported version at a time. Commit and tag the working state befor
 
 The [analyzer](../moto2/tests/migration.py) compares integration points in the supported release and the candidate. It leaves APKs and patches unchanged and installs nothing. Run the commands from the repository root with Python 3.9+, JDK 17+ and Apktool 3.0.3. Set `APKTOOL_JAR` or pass `--apktool path/to/apktool.jar`.
 
+## Map popup actions (MAP-07)
+
+Trace both usages of MAP_POPUP_MENU_SET_PARKED together with MAP_POPUP_MENU_PREVIEW. Check the Views list and dispatch by action ID as well as the Compose DetailsOverflowSheet row and callback. Confirm the copy drawable with `aapt2 dump resources base.apk`, check that action 3 is free and verify the selected AddressItem still uses signed microdegrees. Paste two different points in another map. Verify dismissal, the original actions and optional reporting on each renderer. A successful build alone cannot identify the active renderer.
+
 ## Synthetic migration checks
 
 Run the deterministic probes before changing a resolver. They use small synthetic smali methods, temporary class trees and in-memory ARM64 and ELF data. No historical answer key is used to generate candidates.

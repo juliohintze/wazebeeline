@@ -77,6 +77,13 @@ def validate_library(source):
         raise ValueError("Unexpected tile cache query")
 
 
+def check_popup_resources(dump):
+    resources = dict(re.findall(r"^\s*resource (0x[0-9a-f]+) (\S+)", dump, re.M))
+    for key, name in PACKAGES["map.popup_resources"]["resources"].items():
+        if resources.get(key) != name:
+            raise ValueError(f"Expected {key} {name}, found {resources.get(key)}")
+
+
 def check_packages(folder, report):
     base = folder / "waze.apk"
     if not base.exists():
@@ -98,6 +105,14 @@ def check_packages(folder, report):
             if INTEGRATION_DEX in apk.namelist():
                 raise ValueError(f"{INTEGRATION_DEX} já ocupado pelo Waze")
 
+    def check_popup():
+        tool = Path(os.environ["ANDROID_HOME"]) / "build-tools/36.0.0/aapt2"
+        result = subprocess.run([tool, "dump", "resources", base], capture_output=True,
+                                encoding="utf8", errors="replace")
+        if result.returncode:
+            raise ValueError(result.stderr)
+        check_popup_resources(result.stdout)
+
     def check_arm():
         with ZipFile(arm) as apk, apk.open(NATIVE["library"]) as lib:
             validate_library(lib.read())
@@ -107,6 +122,7 @@ def check_packages(folder, report):
         ("AndroidManifest.xml / patch-manifest.py", PACKAGES["manifest.service"]["ids"], check_manifest),
         ("DEX / build.py", PACKAGES["package.dex"]["ids"], check_dex),
         ("libwaze.so / patch-waypoint-native.js", PACKAGES["native.arm64"]["ids"], check_arm),
+        ("Map popup resources", PACKAGES["map.popup_resources"]["ids"], check_popup),
     ]:
         try:
             check()

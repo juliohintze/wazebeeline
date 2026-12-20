@@ -305,5 +305,64 @@
         ]
       }
     ]
+  },
+  "smali_classes6/com/waze/map/main/bs.smali": {
+    "inputSha256": "2c4e9727f69ca47c472e468817815b0e0fa8badebb07de0d5c6e7ab67978a564",
+    "outputSha256": "9514d7be5889aa750488af00e8afedd7c4bb1b2cf858fa34b8dcc32c5dbf39c3",
+    "edits": [
+      {
+        "start": 693,
+        "end": 693,
+        "replacement": [
+          "    :moto2_copy_coordinates\n",
+          "    const-string v8, \"Copiar latitude e longitude\"\n",
+          "    const v9, 0x7f0805b3\n",
+          "    const/4 v10, 0x0\n",
+          "    new-instance v11, LMoto2CopyCoordinates;\n",
+          "    invoke-direct {v11, v2, v4}, LMoto2CopyCoordinates;-><init>(Lg/h/a/a;Lcom/waze/map/main/bn;)V\n",
+          "    const/4 v13, 0x0\n",
+          "    const/4 v14, 0x0\n",
+          "    invoke-static/range {v8 .. v14}, Lcom/waze/map/main/cb;->w(Ljava/lang/String;IZLg/h/a/a;Landroidx/compose/runtime/Composer;II)V\n"
+        ]
+      }
+    ]
+  },
+  "smali_classes7/com/waze/view/popups/a/h.smali": {
+    "inputSha256": "ee896a09f90df6b1109a3a46b781564c043f3225f9c223de58ea2bb9f9496ab1",
+    "outputSha256": "d8d77af3c6ff61ca7638decc4b5b9c7aad549845f856b7bded14d08343e22a40",
+    "edits": [
+      {
+        "start": 1598,
+        "end": 1598,
+        "replacement": [
+          "    const/4 p5, 0x3\n",
+          "    if-ne p1, p5, :original_action\n",
+          "    invoke-virtual {p3}, Lcom/waze/place/data/AddressItem;->getLatitudeInt()I\n",
+          "    move-result p1\n",
+          "    invoke-virtual {p3}, Lcom/waze/place/data/AddressItem;->getLongitudeInt()I\n",
+          "    move-result p2\n",
+          "    invoke-static {p1, p2}, LMoto2Waze;->copyCoordinates(II)V\n",
+          "    return-void\n",
+          "\n",
+          "    :original_action\n"
+        ]
+      },
+      {
+        "start": 2332,
+        "end": 2332,
+        "replacement": [
+          "    :moto2_copy_coordinates\n",
+          "    const v1, 0x7f0805b3\n",
+          "    invoke-direct {p0, v1}, Lcom/waze/view/popups/a/h;->E(I)Landroid/graphics/drawable/Drawable;\n",
+          "    move-result-object v1\n",
+          "    new-instance v2, Lcom/waze/sharedui/g/s;\n",
+          "    const/4 v3, 0x3\n",
+          "    const-string v10, \"Copiar latitude e longitude\"\n",
+          "    invoke-direct {v2, v3, v10, v1}, Lcom/waze/sharedui/g/s;-><init>(ILjava/lang/String;Landroid/graphics/drawable/Drawable;)V\n",
+          "    invoke-virtual {v9, v2}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z\n",
+          "\n"
+        ]
+      }
+    ]
   }
 }

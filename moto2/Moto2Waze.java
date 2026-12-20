@@ -171,6 +171,17 @@ public final class Moto2Waze {
     private static final android.os.Handler main =
             new android.os.Handler(android.os.Looper.getMainLooper());
 
+    public static void copyCoordinates(int latitude, int longitude) {
+        if (application == null) return;
+        boolean copied = Moto2Coordinates.copy(latitude, longitude, text ->
+                application.getSystemService(android.content.ClipboardManager.class)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Latitude e longitude", text)));
+        if (!copied) {
+            android.widget.Toast.makeText(application, "Não foi possível copiar as coordenadas",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
     public static void attach(Activity activity) {
         if (Build.VERSION.SDK_INT < 33) {
             return;

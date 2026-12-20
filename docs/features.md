@@ -61,6 +61,12 @@ For upgrades, start with the [migration guide](upgrade-waze.md) and consult the 
 | MAP-05 | Prefetch side roads up to 305 m ahead, including in the background. Check a maximum of 12 visible roads, a minimum angle of 30°, two edges 8 m apart and a length of 40 m. | R/A/H · Moto2Branches, Moto2RoadProbeBridge, Moto2Route |
 | MAP-06 | Compare public roads, private roads and parking lots. Hide types 15 and 16 when identified in the cache. Unclassified roads may appear. Repeat with a missing or invalid cache and confirm that the main route remains visible. | U/A · Moto2RoadTypes, Moto2TileProbe |
 
+## Waze map actions
+
+| ID | Scenario and expected result | Coverage |
+| --- | --- | --- |
+| MAP-07 | Long-press two different points and open the three-dot menu. Keep preview, parking and any report action. Copy the selected point as latitude, longitude with six decimal places and a period in any locale. Dismiss the sheet. Reject out-of-range coordinates and show an error if copying fails. Check both Views and Compose on hardware. | U/A/H · Moto2Waze.copyCoordinates, Moto2CopyCoordinates, `map.coordinates_*` |
+
 ## Navigation alerts
 
 | ID | Scenario and expected result | Verification and source |
@@ -192,7 +198,7 @@ On failure, open the generated SVG in `moto2/build/minimap/` and its counterpart
 
 The [synthetic migration checks](upgrade-waze.md#synthetic-migration-checks) exercise offline analysis and approval decisions. Three rounds added 65, 9 and 10 tests respectively. [Isolated staging](upgrade-waze.md#stage-the-smali-port) added 12 more tests. All 357 local checks passed on Waze 5.29.5.0. All 60 feature IDs retain partial coverage. Synthetic DEX assembly does not exercise device behavior. No integration contracts or backup fields changed. Device checks below remain pending where indicated.
 
-The staging rehearsal moved the GPS-01 location hook and recovered all 19 insertion sites. GPS-02, VIA-01, VIA-02, MAP-01 and MAP-04 share this dependency. Verify location freshness, trip distance and map position on hardware after a real upgrade. The unchanged control leaves nine IDs for package, manifest and native review. These are outside the smali checks.
+The staging rehearsal moved the GPS-01 location hook and recovered all 22 insertion sites. GPS-02, VIA-01, VIA-02, MAP-01 and MAP-04 share this dependency. Verify location freshness, trip distance and map position on hardware after a real upgrade. The unchanged control leaves nine IDs for package, manifest and native review. These are outside the smali checks.
 
 With the original APKs in `waze-apks/5.29.5.0/`, run from the project root
 
@@ -221,6 +227,8 @@ To test the checker itself without APKs, run `python -m unittest discover -s mot
 
 ## Manual validation
 
+**MAP-07 · Waze 5.29.5.0, Galaxy A54.** The Compose-only preview did not show the action. The user confirmed the option appeared and copying worked after adding the Views path. The active renderer was inferred from this result. All 382 local checks passed, with partial coverage for all 63 IDs. The final five-APK update succeeded and Android displayed MainActivity. Independent Compose validation, clipboard restrictions and the optional report action remain device checks.
+
 **NAV-10 · Waze 5.29.5.0.** The rider reported that CurrentStreetNameUpdate showed the upcoming street. They confirmed the correction using the matched position, then approved the combined clock and arrival display. The final five-APK update succeeded on the Galaxy A54 and Waze opened in the foreground. Separate checks remain for physical sensor rotation and stale readings, menu priority, reconnects, disabled combinations, diagnostic capture and routes crossing midnight or including a stop.
 
 **NAV-09 · Waze 5.29.5.0.** The update and cold start succeeded on a Galaxy A54. The user tested and approved keeping navigation active at the destination with the Moto II connected. Automatic rerouting by Waze was not reported. The individual edge cases in the inventory remain separate regression checks.
@@ -248,7 +256,7 @@ The replacement assumes the firmware reply indicates readiness. In three active-
 
 The [dependency catalog](../moto2/dependencies.json) links each integration group to inventory IDs and review instructions. Its stable keys identify roles across obfuscation changes. The migration report uses these keys for edit sites and changed methods. The following observations explain how to check the meaning of a match.
 
-The [patch catalog](../moto2/smali-patches/edits.json) contains 19 edits across 13 files. Check the 13 [added classes](../moto2/smali-patches/added/), [reflection contracts](../moto2/tests/compatibility.py) and native dependencies as well. Locate equivalent behavior before updating obfuscated names.
+The [patch catalog](../moto2/smali-patches/edits.json) contains 22 edits across 15 files. Check the 14 [added classes](../moto2/smali-patches/added/), [reflection contracts](../moto2/tests/compatibility.py) and native dependencies as well. Locate equivalent behavior before updating obfuscated names.
 
 | Inventory scenarios | Integration points in Waze 5.29.5.0 |
 |---|---|

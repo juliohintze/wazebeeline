@@ -10,6 +10,10 @@ To experiment with smali, decode the original APK with `apktool d -r --no-assets
 
 The standard build regenerates smali in a temporary directory. To make a change permanent, edit the integration code or the patches. Keep APKs, decompiled smali, local diffs, and the signing key out of the public repository.
 
+## Copy a point from the Waze map
+
+Long-press a point, open the three-dot menu next to the location and tap **Copiar latitude e longitude**. Paste the plain text into a map search, for example `-23.550520, -46.633308`. Android provides clipboard feedback. The Portuguese label is fixed in both menu variants. This action needs no pairing or additional permissions and adds no settings, backup data or Moto II messages.
+
 ## Run all local checks
 
 Run `python moto2/run_tests.py`. See the [coverage guide](../docs/features.md#coverage-by-version) for required artifacts, exit codes and manual checks. Reports are written to `moto2/build/coverage-<version>.{txt,json}`. The runner never contacts the phone.

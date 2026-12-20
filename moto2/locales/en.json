@@ -55,7 +55,6 @@
   "TPMS_ALLOW_NOTIFICATIONS": "Allow TPMS notifications",
   "TPMS_ALERT_SLIGHTLY_LOW": "Tire pressure slightly low",
   "TPMS_ALERT_VERY_LOW": "Tire pressure very low",
-  "TPMS_ALERT_VERY_HIGH": "Tire pressure very high",
   "TPMS_EMERGENCY": "Tire pressure emergency",
   "TPMS_UNSET": "Not configured",
   "TPMS_VERY_LOW": "Very low",

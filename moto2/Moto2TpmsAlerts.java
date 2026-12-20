@@ -78,11 +78,8 @@ final class Moto2TpmsAlerts {
             notifications.cancel(code, ALERT_ID);
         }
         String sensor = Moto2Tpms.name(context, code) + " · " + value;
-        String warning = switch (range) {
-            case GOOD, SLIGHTLY_LOW -> null;
-            case VERY_LOW -> Moto2Strings.Text.TPMS_ALERT_VERY_LOW.get();
-            case VERY_HIGH -> Moto2Strings.Text.TPMS_ALERT_VERY_HIGH.get();
-        };
+        String warning = range == Moto2Pressure.PressureRange.VERY_LOW
+                ? Moto2Strings.Text.TPMS_ALERT_VERY_LOW.get() : null;
         boolean first = EMERGENCIES.update(code, range, warning == null ? null : warning + "\n" + sensor);
         if (range == Moto2Pressure.PressureRange.SLIGHTLY_LOW) {
             notify(context, CHANNEL, code, Moto2Strings.Text.TPMS_ALERT_SLIGHTLY_LOW.get(), sensor, false);

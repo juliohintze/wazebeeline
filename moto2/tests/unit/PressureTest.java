@@ -87,7 +87,19 @@ public class PressureTest {
         assertNull(alert.accept(100, SECOND));
         assertNull(alert.accept(350, SECOND + 1));
         assertNull(alert.accept(351, 2 * SECOND));
-        assertEquals(Moto2Pressure.PressureRange.VERY_HIGH, alert.accept(352, 2 * SECOND + 1));
+        assertNull(alert.accept(352, 2 * SECOND + 1));
+        assertNull(alert.accept(100, 3 * SECOND));
+        assertNull(alert.accept(110, 4 * SECOND - 1));
+        assertEquals(Moto2Pressure.PressureRange.VERY_LOW, alert.accept(110, 4 * SECOND));
+    }
+
+    @Test public void TPM06_highClearsSlightlyLowImmediatelyAndRearms() {
+        assertNull(alert.accept(180, 0));
+        assertEquals(Moto2Pressure.PressureRange.SLIGHTLY_LOW, alert.accept(180, SECOND));
+        assertEquals(Moto2Pressure.PressureRange.GOOD, alert.accept(301, SECOND + 1));
+        assertNull(alert.accept(350, 3 * SECOND));
+        assertNull(alert.accept(180, 4 * SECOND));
+        assertEquals(Moto2Pressure.PressureRange.SLIGHTLY_LOW, alert.accept(180, 5 * SECOND));
     }
 
     @Test public void TPM07_twoSensorsConfirmIndependently() {
@@ -95,18 +107,23 @@ public class PressureTest {
         assertNull(alert.accept(120, 0));
         assertNull(rear.accept(350, SECOND));
         assertEquals(Moto2Pressure.PressureRange.VERY_LOW, alert.accept(130, SECOND));
-        assertEquals(Moto2Pressure.PressureRange.VERY_HIGH, rear.accept(340, 2 * SECOND));
+        assertNull(rear.accept(340, 2 * SECOND));
+        assertNull(rear.accept(120, 3 * SECOND));
+        assertEquals(Moto2Pressure.PressureRange.VERY_LOW, rear.accept(130, 4 * SECOND));
     }
 
     @Test public void TPM08_groupUntilAcknowledgedAndRestartAfterwards() {
         var group = new Moto2Pressure.Emergencies();
         assertFalse(group.active());
-        assertTrue(group.update("A", Moto2Pressure.PressureRange.VERY_LOW, "front low"));
         assertFalse(group.update("B", Moto2Pressure.PressureRange.VERY_HIGH, "rear high"));
+        assertFalse(group.active());
+        assertTrue(group.update("A", Moto2Pressure.PressureRange.VERY_LOW, "front low"));
         assertFalse(group.update("A", Moto2Pressure.PressureRange.VERY_HIGH, "front high"));
+        assertEquals("front low", group.message());
+        assertFalse(group.update("B", Moto2Pressure.PressureRange.VERY_LOW, "rear low"));
         assertFalse(group.update("A", Moto2Pressure.PressureRange.GOOD, null));
         assertFalse(group.update("B", Moto2Pressure.PressureRange.SLIGHTLY_LOW, null));
-        assertEquals("front high\n\nrear high", group.message());
+        assertEquals("front low\n\nrear low", group.message());
         assertTrue(group.active());
         group.acknowledge();
         assertFalse(group.active());

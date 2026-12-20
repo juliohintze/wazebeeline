@@ -55,7 +55,6 @@
   "TPMS_ALLOW_NOTIFICATIONS": "Permitir notificações do TPMS",
   "TPMS_ALERT_SLIGHTLY_LOW": "Pressão do pneu um pouco abaixo",
   "TPMS_ALERT_VERY_LOW": "Pressão do pneu muito baixa",
-  "TPMS_ALERT_VERY_HIGH": "Pressão do pneu muito alta",
   "TPMS_EMERGENCY": "Emergência de pressão dos pneus",
   "TPMS_UNSET": "Não configurados",
   "TPMS_VERY_LOW": "Muito abaixo",

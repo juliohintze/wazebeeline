@@ -316,6 +316,8 @@ Exit code 1 flags a changed detection set, missing target, worse rank than a rec
 
 ## 3. Validate the port
 
+Recheck TPM-04 through TPM-08 after activity or settings changes. Verify that the upper threshold still controls the high label and that only confirmed very low pressure starts an emergency. Resume Waze to check acknowledgment.
+
 1. Review flagged sites and update the affected patches and reflection contracts. Check DEX destinations and native contracts before updating [APK hashes](../moto2/apks.sha256), the native input and output digests, and `version` and `dex` in the dependency catalog. Update the integration in place and retain prior implementations in Git.
 2. Run the [compatibility checks](features.md#automated-compatibility-checks) with the new APKs and the adapted configuration.
 3. Decode another clean copy of the base APK in a private working directory. The first command below **modifies that copy**. The second reads the patched files.

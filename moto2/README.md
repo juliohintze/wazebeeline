@@ -38,6 +38,10 @@ Run `python -m unittest discover -s moto2/tests -v` to test the checker without 
 
 Pair the Moto II and enable automatic connection in Waze. Open Waze with Bluetooth on. The Moto II notification indicates that the connected-device service is active even while the Moto II is off. You can switch apps or lock the phone before turning on the Moto II. If Waze is already navigating, the Moto II opens the current route when it connects. The Disconnect action stops the service in addition to disconnecting the Moto II.
 
+## Configure TPMS alerts
+
+Set three increasing limits per sensor. Pressure below the first triggers an emergency. Pressure from the first up to the second triggers a notification. Both require confirmation at least one second later. The third limit controls the high reading label only. High pressure produces no alert. A very-low emergency stays active until acknowledged in Waze.
+
 ## Back up and restore Moto II data
 
 The permanent commands require a build containing `Moto2Backup`. Open Waze first on an authorized Android 13+ device with USB debugging. Use a trusted computer. The existing dynamic receiver requires Android's DUMP permission. There are no new storage permissions. The tool never installs, stops or clears Waze.

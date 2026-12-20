@@ -91,8 +91,8 @@ For upgrades, start with the [migration guide](upgrade-waze.md) and consult the 
 | TPM-03 | Open a sensor without readings, then receive two. Show only the latest with date, time and voltage. Switch psi/bar and °C/°F per sensor and reopen. Preferences persist and readings stay in memory. | U/A/H · Moto2Tpms, TpmsContent, Moto2Pressure.Reading |
 | TPM-04 | Save three finite, nonnegative, strictly increasing thresholds in the selected unit. Store them in kPa. For A, B, C, verify very low below A, slightly low from A up to but excluding B, good from B through C inclusive and very high above C. | U/A · Moto2Pressure.range, Moto2Tpms.thresholds |
 | TPM-05 | Monitor alerts only for sensors with thresholds and scan permission while Waze is in the foreground or Beeline is connected. Test screen changes, background operation without a connection and recovery 30 s after scan failure. | U/A/H · Moto2Waze.refreshTpmsMonitoring, Moto2Tpms.updateAlertScan, Moto2Pressure.PressureAlert.matches |
-| TPM-06 | Confirm abnormal pressure with readings in the same range at least 1 s apart, including high pressure. Avoid repeats and accept a return to good immediately. Slightly low pressure generates a per-sensor notification that clears on leaving that range. | U/A · Moto2Pressure.PressureAlert, Moto2TpmsAlerts.pressureChanged |
-| TPM-07 | Very low or high pressure triggers a grouped emergency, repeated vibration, a dialog on returning to Waze and a notification when permitted. With the Moto II connected, check beeps and a red LED toggling every 275 ms. Test two sensors and denied notification permission. | U/A/H · Moto2TpmsAlerts.pressureChanged, Moto2Pressure.Emergencies, Moto2Gatt.pulsePressureEmergency |
+| TPM-06 | Confirm each low range with readings at least 1 s apart in that range. Notify once per sensor for slightly low pressure. A good or high reading immediately clears that notification and resets pending confirmation. Repeated high readings remain visible on the sensor page and produce no alert. | U/A · Moto2Pressure.PressureAlert, Moto2TpmsAlerts.pressureChanged |
+| TPM-07 | Only very low pressure triggers a grouped emergency, repeated vibration, a dialog on returning to Waze and a notification when permitted. With the Moto II connected, check beeps and a red LED toggling every 275 ms. Test two sensors and denied notification permission. A high reading must neither start an emergency nor overwrite a pending message. | U/A/H · Moto2TpmsAlerts.pressureChanged, Moto2Pressure.Emergencies, Moto2Gatt.pulsePressureEmergency |
 | TPM-08 | Return to the good range during an emergency. The emergency persists until acknowledged in the dialog. Verify that acknowledgment clears the group, notification, vibration and device signal. | U/A/H · Moto2TpmsAlerts.acknowledge, Moto2Pressure.Emergencies |
 
 ## Diagnostics and distribution
@@ -172,7 +172,7 @@ Menu tests control the clock and simulate Waze responses. To complete DST-01 thr
 
 The in-memory transport checks what the app requests. The GATT queue, live GPS, display reactions and recovery after recreating a connection still require integration testing.
 
-TPMS tests simulate readings and timing. To complete TPM-05 through TPM-08, repeat with physical sensors and check background scanning, notifications, vibration, dialogs and device signals.
+Both the preview and final low-pressure-only build opened on the SM-A546E. Physical sensor checks for TPM-05 through TPM-08 remain pending. With the bike parked, use temporary thresholds around a stable reading to simulate each range. Check background scanning, notifications, vibration, dialogs and device signals. Verify silence above the upper threshold with no pending emergency, then verify that a prior very-low emergency still requires acknowledgment. Restore the original thresholds afterward.
 
 ### Visual minimap review
 

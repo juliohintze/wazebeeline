@@ -89,7 +89,7 @@
     },
     "activity.lifecycle": {
       "stem": "MainActivity",
-      "ids": "CON-01 CON-04 CON-05 CON-06 ALT-02 TPM-05 DBG-01 DBG-03 DBG-04 APK-03",
+      "ids": "CON-01 CON-04 CON-05 CON-06 ALT-02 TPM-05 TPM-06 TPM-07 TPM-08 DBG-01 DBG-03 DBG-04 APK-03",
       "review": "Pair resume and destroy with receiver registration and cleanup.",
       "hooks": {
         "onDestroy": "detach",

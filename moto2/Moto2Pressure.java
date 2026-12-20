@@ -37,6 +37,8 @@ final class Moto2Pressure {
 
         PressureRange accept(double kpa, long receivedAt) {
             PressureRange next = range(kpa, limits);
+            // High is display-only. A pending emergency still requires acknowledgment.
+            if (next == PressureRange.VERY_HIGH) next = PressureRange.GOOD;
             if (next != candidate) {
                 candidate = next;
                 candidateSince = receivedAt;
@@ -87,7 +89,7 @@ final class Moto2Pressure {
         private final LinkedHashMap<String, String> messages = new LinkedHashMap<>();
 
         boolean update(String code, PressureRange range, String message) {
-            if (range == PressureRange.GOOD || range == PressureRange.SLIGHTLY_LOW) {
+            if (range != PressureRange.VERY_LOW) {
                 return false;
             }
             boolean first = messages.isEmpty();

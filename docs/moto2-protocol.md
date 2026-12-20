@@ -76,6 +76,8 @@ Once the connection is ready, Waze checks the phone's local month. In December i
 
 Remaining distance, remaining time, and speed limit were verified on the Moto II. The official app repeated `25` about once a second, even when the speed limit stayed the same.
 
+The Waze integration starts repeated TPMS beeps and red LED pulses only for confirmed very low pressure. High readings never start this sequence. Acknowledging the emergency in Waze stops it.
+
 One observed frame from the official app was `14 00 00 01 67 00 00 00 00 00 00 02 18`, showing 359 m traveled and an average speed of 536 cm/s (19.3 km/h). [UNCONFIRMED] The meaning of `X` in both versions of `14`. Both zero and nonzero values have been observed in this field.
 
 ## Minimap (protobuf-encoded fields)

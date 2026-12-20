@@ -174,7 +174,7 @@ class RehearsalTests(unittest.TestCase):
             args = SimpleNamespace(decoded=candidate, control=False, index=root / "index.json",
                                    responses=[answer], approve=None)
             result = s.run(args, root)
-            self.assertEqual((0, 18), (result["blocked"], result["sites"]))
+            self.assertEqual((0, 19), (result["blocked"], result["sites"]))
             draft = Path(result["directory"]) / "draft"
             catalog = json.loads((draft / "dependencies.json").read_bytes())
             self.assertEqual({"stageFix": "onLocation"}, catalog["smali"]["location.fix"]["hooks"])

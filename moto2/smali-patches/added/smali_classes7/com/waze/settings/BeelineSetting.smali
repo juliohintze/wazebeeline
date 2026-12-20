@@ -40,7 +40,32 @@
     invoke-static {}, Lcom/waze/settings/BeelineSetting;->pairingPage()Lcom/waze/settings/tree/f;
     move-result-object v2
 
-    filled-new-array {v2, v0, v1}, [Lcom/waze/settings/tree/f;
+    const-string v3, "show_clock"
+    const-string v6, "SHOW_CLOCK"
+    invoke-static {v6}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v6
+    invoke-static {v3, v6}, Lcom/waze/settings/BeelineSetting;->toggle(Ljava/lang/String;Ljava/lang/String;)Lcom/waze/settings/tree/f;
+    move-result-object v3
+
+    const-string v4, "show_street"
+    const-string v6, "SHOW_STREET"
+    invoke-static {v6}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v6
+    invoke-static {v4, v6}, Lcom/waze/settings/BeelineSetting;->toggle(Ljava/lang/String;Ljava/lang/String;)Lcom/waze/settings/tree/f;
+    move-result-object v4
+
+    const-string v5, "show_pressure"
+    const-string v6, "SHOW_PRESSURE"
+    invoke-static {v6}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v6
+    invoke-static {v5, v6}, Lcom/waze/settings/BeelineSetting;->toggle(Ljava/lang/String;Ljava/lang/String;)Lcom/waze/settings/tree/f;
+    move-result-object v5
+
+    move-object v6, v2
+    move-object v2, v1
+    move-object v1, v0
+    move-object v0, v6
+    filled-new-array/range {v0 .. v5}, [Lcom/waze/settings/tree/f;
     move-result-object v0
     invoke-static {v0}, Lg/a/i;->l([Ljava/lang/Object;)Ljava/util/List;
     move-result-object v6

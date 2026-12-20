@@ -139,9 +139,34 @@ class WazeTests(unittest.TestCase):
             signature = checks.NATIVE[key] + checks.NATIVE["signature"]
             self.assertEqual(1, inserted.count(".method protected final " + signature + "\n"))
 
+    @unittest.skipUnless(DECODED.is_dir(), "requires a clean local decode")
+    def test_NAV10_NAV04_changed_display_getters(self):
+        from migration import Tree, collect, compare
+        reference = Tree(DECODED)
+        edits = json.loads((checks.PATCHES / "edits.json").read_bytes())
+        targets = collect(reference, edits, [], {})
+        for name, getter in (("location/ProviderPosition", "getMatcherInfo"),
+                             ("location/MatchedPositionProto", "getStreetName"),
+                             ("navigate/EtaUpdate", "getCurrentArrivalTimeString")):
+            owner = "com/waze/jni/protos/" + name
+            key, = [k for k in targets if k[0] == owner and k[1].startswith(getter + "(")]
+            self.assertIn("NAV-10", targets[key])
+            method = reference.lookup(*key)
+            with tempfile.TemporaryDirectory() as tmp:
+                candidate = Path(tmp)
+                path = candidate / method.path
+                path.parent.mkdir(parents=True)
+                source = (DECODED / method.path).read_text(encoding="utf8")
+                path.write_text(source.replace(getter + "(", "renamed("), encoding="utf8")
+                call = f"invoke-virtual {{v0}}, L{owner};->{key[1]}"
+                self.assertFalse(checks.Smali(DECODED).references(call))
+                self.assertTrue(checks.Smali(candidate).references(call))
+                _, changes = compare(reference, Tree(candidate), {key: targets[key]})
+                self.assertIn("NAV-10", changes[0]["ids"])
+
     def test_catalog_covers_each_rebuilt_dex(self):
         edits = json.loads((checks.PATCHES / "edits.json").read_text(encoding="utf8"))
-        self.assertEqual(18, sum(len(patch["edits"]) for patch in edits.values()))
+        self.assertEqual(19, sum(len(patch["edits"]) for patch in edits.values()))
         self.assertEqual({f"smali_classes{i}" for i in checks.DEX},
                          {Path(path).parts[0] for path in edits})
 
@@ -160,7 +185,7 @@ class WazeTests(unittest.TestCase):
         sites = []
         _, changes = analyze(DECODED, DECODED, sites)
         self.assertFalse(changes)
-        self.assertEqual(18, len(sites))
+        self.assertEqual(19, len(sites))
         for site in sites:
             with self.subTest(file=site["file"], index=site["index"]):
                 self.assertEqual("review", site["status"])
@@ -186,4 +211,6 @@ class WazeTests(unittest.TestCase):
                            and token in method.body]
                 self.assertEqual(1, len(matches), (rel, name, hook))
                 if hook == "onRemainingMinutes":
-                    self.assertRegex(matches[0].body, r"move-result v2\s+invoke-static \{v2\}, LMoto2Waze;->onRemainingMinutes")
+                    self.assertRegex(matches[0].body, r"move-result v2\s+invoke-virtual \{p1\}, [^\n]+->getCurrentArrivalTimeString\(\)Ljava/lang/String;\s+move-result-object v3\s+invoke-static \{v2, v3\}, LMoto2Waze;->onRemainingMinutes\(ILjava/lang/String;\)V")
+                if hook == "onCurrentStreet":
+                    self.assertRegex(matches[0].body, r"ProviderPosition;->getMatcherInfo\(\)[^\n]+\s+move-result-object v0\s+invoke-virtual \{v0\}, [^\n]+MatchedPositionProto;->getStreetName\(\)Ljava/lang/String;\s+move-result-object v0\s+invoke-static \{v0\}, LMoto2Waze;->onCurrentStreet\(Ljava/lang/String;\)V")

@@ -1,4 +1,21 @@
 {
+  "smali_classes6/com/waze/location/LocationNativeManager.smali": {
+    "inputSha256": "5d2dc75828fd3ec17eaca47eb393a0025b5dd9bbe20b2c05d2851189ad5e7ac3",
+    "outputSha256": "d7826d3ade8e62a5cc0ef9eee66de83aa3b51a87129a1de43329b43a6e8ebf81",
+    "edits": [
+      {
+        "start": 191,
+        "end": 191,
+        "replacement": [
+          "    invoke-virtual {p1}, Lcom/waze/jni/protos/location/ProviderPosition;->getMatcherInfo()Lcom/waze/jni/protos/location/MatchedPositionProto;\n",
+          "    move-result-object v0\n",
+          "    invoke-virtual {v0}, Lcom/waze/jni/protos/location/MatchedPositionProto;->getStreetName()Ljava/lang/String;\n",
+          "    move-result-object v0\n",
+          "    invoke-static {v0}, LMoto2Waze;->onCurrentStreet(Ljava/lang/String;)V\n"
+        ]
+      }
+    ]
+  },
   "smali_classes6/com/waze/location/bp.smali": {
     "inputSha256": "c1de6afe1c26b457d7039f6eeb347a24612cdcaad2c869f46c523e20878c059e",
     "outputSha256": "8b8111abd095d9eca5193d8f690cd16a39ac709a4bc8d69bb6ec09cea479c2b1",
@@ -77,13 +94,15 @@
   },
   "smali_classes4/com/waze/navigate/NavigationSessionEtaNativeManager.smali": {
     "inputSha256": "52d455f2c847a40089c92b455642ab5b32a83e83522fca53e7a1c4cfceb58cbc",
-    "outputSha256": "45b46ee1a783cbf4abe7989d5cde9a7897bcf0a9c1ee62a7a354ed9dce9a2052",
+    "outputSha256": "573245a3720c56b4d0cce50a45c18a96c5025d60bbe48cb61770b9b516492f5a",
     "edits": [
       {
         "start": 395,
         "end": 395,
         "replacement": [
-          "    invoke-static {v2}, LMoto2Waze;->onRemainingMinutes(I)V\n",
+          "    invoke-virtual {p1}, Lcom/waze/jni/protos/navigate/EtaUpdate;->getCurrentArrivalTimeString()Ljava/lang/String;\n",
+          "    move-result-object v3\n",
+          "    invoke-static {v2, v3}, LMoto2Waze;->onRemainingMinutes(ILjava/lang/String;)V\n",
           "\n"
         ]
       },

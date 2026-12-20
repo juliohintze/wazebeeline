@@ -235,6 +235,7 @@ public final class Moto2Navigation {
         if (encoded.length > Moto2Strings.DISPLAY_LIMIT) {
             throw new IllegalArgumentException("Moto II navigation text is limited to 15 bytes");
         }
+        if (java.util.Arrays.equals(navigationText, encoded)) return;
         navigationText = encoded;
         nextFrame = 0;
     }

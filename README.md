@@ -10,7 +10,7 @@ See the [feature inventory and upgrade checks](docs/features.md) for implementat
 
 | Area | Integration |
 | --- | --- |
-| Bluetooth and settings | A **Beeline** page in Waze settings lets you pair, connect, and disconnect the device. It offers options for automatic connection and displaying the speed limit. It also shows the Moto II battery level and hardware and firmware versions when available. |
+| Bluetooth and settings | A **Beeline** page in Waze settings lets you pair, connect, and disconnect the device. It offers automatic connection, speed limit, clock, street name and tire pressure options. It also shows the Moto II battery level and hardware and firmware versions when available. |
 | Navigation | Turn arrows, numbered roundabout exits or directional roundabout icons when the number is unavailable, distance to the next maneuver, remaining time and distance, route progress, and speed limits. The display stays active during navigation and returns to the route after reconnection. |
 | Minimap | Traveled and remaining route segments, heading-up orientation, side roads, and markers for turns, stops, arrival, speed cameras, and police reports. The renderer can estimate your position along the route between GPS readings. |
 | Alerts | Beeps and LED signals when approaching turns and speed cameras. Waze police reports appear as minimap icons and can trigger beeps and a red and blue LED sequence. |
@@ -22,6 +22,8 @@ See the [feature inventory and upgrade checks](docs/features.md) for implementat
 | Spedal TPMS | Register tire pressure sensors, view the latest readings, configure pressure thresholds, and receive alerts on Android and emergency signals on a connected Moto II. |
 
 ### Search and saved places
+
+During navigation, **tap right** to cycle through the current time and arrival estimate, the current street and tire pressure. **Tap left** to go back. Choose which items appear in **Settings → Beeline**. All three start enabled. The pressure page requires at least one saved sensor. [Display behavior and setup](moto2/README.md#choose-navigation-information).
 
 During navigation, **hold the left button** on the Moto II to open the **search menu**. It offers **Fuel stations**, **Parking**, and **Saved places**. Use the left and right buttons to move between categories or results. Hold the left button to confirm a result and add it as a stop. If the route already has a stop, the display asks you to confirm the replacement. Hold the left button again to confirm.
 
@@ -89,7 +91,7 @@ adb logcat -v threadtime Moto2Ble:I Moto2Render:I Moto2Radar:I Moto2Police:I '*:
 ```
 
 - **Automatic history.** During navigation with the Moto II connected and a GPS position available, the app keeps up to 50 recent minimap frames in `moto2-render`.
-- **Manual capture.** During navigation with the search menu closed, **press the right button once** (BLE event `04 05 05 06 02`). The app saves up to 20 recent route frames in `moto2-debug` and shows **Capture saved** on the display when the write finishes.
+- **Manual capture.** Disable all three navigation information options in Beeline settings. During navigation with the search menu closed, **press the right button once** (BLE event `04 05 05 06 02`). The app saves up to 20 recent route frames in `moto2-debug` and shows **Capture saved** on the display when the write finishes.
 - **Raw BLE writes over ADB.** With Waze open and the Moto II connected, pass 1 to 20 bytes in the `hex` parameter. The app sends the bytes in the supplied order in a single BLE write. The example below sends `26 03 00 FF 00 03 00` to flash the green LED three times.
 
 ```bash

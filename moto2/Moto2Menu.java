@@ -72,16 +72,22 @@ public final class Moto2Menu implements AutoCloseable {
             if (navigating) {
                 Moto2Waze.removeWaypoint();
             }
-        }, () -> {
-            if (navigating) {
-                if (!stopMenu.selecting()) {
-                    captureMinimap(context);
-                } else {
-                    stopMenu.move(1);
-                }
-            }
-        }, () -> stopMenu.move(-1), stopMenu::confirm);
+        }, () -> move(1), () -> move(-1), stopMenu::confirm);
         navigation = new Moto2Navigation(gatt, clearPreviousRideOnConnect);
+    }
+
+    private final Moto2Info info = new Moto2Info();
+
+    private void move(int direction) {
+        if (!navigating) return;
+        if (stopMenu.visible()) {
+            stopMenu.move(direction);
+        } else if (direction == 1 && info.allDisabled(context)) {
+            captureMinimap(context);
+        } else {
+            info.move(context, direction);
+            refreshDisplay();
+        }
     }
 
     private void captureMinimap(Context context) {
@@ -90,9 +96,9 @@ public final class Moto2Menu implements AutoCloseable {
             if (generation == displayGeneration && navigating && gatt.isReady()
                     && !stopMenu.visible()) {
                 navigation.showText(Moto2Strings.Text.CAPTURE_SAVED.get());
-                refreshDisplay();
                 main.removeCallbacks(clearCaptureSaved);
                 main.postDelayed(clearCaptureSaved, 3_000);
+                refreshDisplay();
             }
         }));
     }
@@ -179,6 +185,7 @@ public final class Moto2Menu implements AutoCloseable {
             return;
         }
         navigating = active;
+        info.reset();
         displayGeneration++;
         if (!active) {
             main.removeCallbacks(clearCaptureSaved);
@@ -204,6 +211,11 @@ public final class Moto2Menu implements AutoCloseable {
         boolean sendMap = navigating && now >= nextMapFrame && gatt.canQueueMinimap();
         var instruction = Moto2Waze.currentInstruction();
         double totalMeters = Moto2Waze.totalMeters();
+        if (navigating && gatt.isReady() && !stopMenu.visible() && !main.hasCallbacks(clearCaptureSaved)) {
+            String text = info.text(context, now);
+            if (text.isEmpty()) navigation.clearText();
+            else navigation.showText(text);
+        }
         navigation.update(now, instruction, Moto2Settings.read(context, Moto2Settings.SHOW_SPEED_LIMIT),
                 Moto2Waze.speedLimitCmPerSecond(),
                 totalMeters, Moto2Waze.tripMeters(), Moto2Waze.tripDurationMillis(now), Moto2Waze.remainingMinutes(),

@@ -10,6 +10,9 @@ import android.graphics.drawable.Drawable;
 
 /** Beeline preferences exposed through Waze's native settings models. */
 public final class Moto2Settings {
+    static final String SHOW_CLOCK = "show_clock";
+    static final String SHOW_STREET = "show_street";
+    static final String SHOW_PRESSURE = "show_pressure";
     static final String AUTO_CONNECT = "auto_connect";
     static final String SHOW_SPEED_LIMIT = "show_speed_limit";
 
@@ -175,7 +178,8 @@ public final class Moto2Settings {
     }
 
     public static boolean read(Context context, String key) {
-        return preferences(context).getBoolean(key, false);
+        return preferences(context).getBoolean(key, SHOW_CLOCK.equals(key)
+                || SHOW_STREET.equals(key) || SHOW_PRESSURE.equals(key));
     }
 
     public static void write(Context context, String key, boolean enabled) {
@@ -186,6 +190,7 @@ public final class Moto2Settings {
         if (AUTO_CONNECT.equals(key)) {
             Moto2Waze.autoConnectChanged();
         }
+        if (SHOW_PRESSURE.equals(key)) Moto2Waze.refreshTpmsMonitoring();
         if (hideSpeedLimit) {
             Moto2Waze.clearSpeedLimit();
         }

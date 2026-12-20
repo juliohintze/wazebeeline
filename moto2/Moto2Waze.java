@@ -130,6 +130,13 @@ public final class Moto2Waze {
     private static final java.util.List<Moto2Route.Camera> alertedCameras = new ArrayList<>();
     private static int speedLimitCmPerSecond;
     private static int remainingMinutes = -1;
+    static String arrivalTime = "";
+    static volatile String currentStreet = "";
+
+    public static void onCurrentStreet(String street) {
+        currentStreet = street == null ? "" : street;
+    }
+
     private static long tripStartMillis = -1;
     private static long lastFixMillis = -1;
     private static float lastSpeed;
@@ -768,6 +775,7 @@ public final class Moto2Waze {
             long durationMillis = Math.max(0, now - tripStartMillis);
             saveMileage(now);
             tripStartMillis = -1;
+            currentStreet = "";
             waypointSkipDeadline = -1;
             waypointStage = 0;
             distanceBeforeWaypoint = -1;
@@ -781,6 +789,7 @@ public final class Moto2Waze {
             routeProgressEstimate.reset();
             remainingMeters = -1;
             remainingMinutes = -1;
+            arrivalTime = "";
             cameraAlert = null;
             lastRadarFrameCount = -1;
             nextRadarQuery = 0;
@@ -820,8 +829,11 @@ public final class Moto2Waze {
                 && Float.isFinite(lastSpeed) && lastSpeed >= 0 ? lastSpeed : Float.NaN;
     }
 
-    public static void onRemainingMinutes(int minutes) {
-        main.post(() -> remainingMinutes = minutes);
+    public static void onRemainingMinutes(int minutes, String arrival) {
+        main.post(() -> {
+            remainingMinutes = minutes;
+            arrivalTime = arrival.trim();
+        });
     }
 
     static int remainingMinutes() {

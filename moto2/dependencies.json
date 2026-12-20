@@ -96,6 +96,12 @@
         "onResume": "attach"
       }
     },
+    "navigation.street": {
+      "stem": "LocationNativeManager",
+      "ids": "NAV-10 GPS-02",
+      "review": "Follow ProviderPosition.getMatcherInfo to MatchedPositionProto.getStreetName and onCurrentStreet(String). Guidance labels may anticipate a turn.",
+      "hooks": {"d": "onCurrentStreet"}
+    },
     "navigation.instructions": {
       "stem": "ch",
       "ids": "NAV-02 NAV-03 ALT-01",
@@ -112,8 +118,8 @@
     },
     "navigation.progress": {
       "stem": "NavigationSessionEtaNativeManager",
-      "ids": "NAV-03 NAV-04 NAV-05 NAV-06 GPS-02 MAP-02 MAP-03 ALT-02 DST-07",
-      "review": "Follow duration minutes into v2 and distinguish meters and waypoint position.",
+      "ids": "NAV-10 NAV-03 NAV-04 NAV-05 NAV-06 GPS-02 MAP-02 MAP-03 ALT-02 DST-07",
+      "review": "Follow getCurrentDurationMinutes into v2 and getCurrentArrivalTimeString into v3 for onRemainingMinutes(int, String) and distinguish meters and waypoint position.",
       "hooks": {
         "c": "onRemainingMinutes",
         "d": "onRouteDistanceRemaining",
@@ -234,7 +240,7 @@
     },
     "settings.entry": {
       "stem": "BeelineSetting",
-      "ids": "UI-01 UI-03 CON-01 TPM-01",
+      "ids": "UI-01 UI-03 CON-01 TPM-01 NAV-10 APK-03 DBG-02",
       "review": "Match the setting enum and click handler to the page factory."
     },
     "settings.tpms_content": {

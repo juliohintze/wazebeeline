@@ -39,8 +39,14 @@ def checksum(token):
 def summary(token):
     require(isinstance(token, str) and token.startswith("M2_") and len(token) <= 16000)
     header, *sensors = decode(token[3:]).split("\n")
-    version, auto, speed, bits = header.split("\t")
-    require(version == "1" and auto in ("0", "1") and speed in ("0", "1"))
+    version, auto, speed, bits, *display = header.split("\t")
+    if version == "1":
+        require(not display)
+        display = ["1"] * 3
+    else:
+        require(version == "2" and len(display) == 3 and "0" in display)
+    require(all(value in ("0", "1") for value in (auto, speed, *display)))
+    clock, street, pressure = display
     require(bits.isascii() and bits.isdecimal() and int(bits) < 2**63 and str(int(bits)) == bits)
     meters, = struct.unpack(">d", struct.pack(">Q", int(bits)))
     require(math.isfinite(meters))
@@ -54,7 +60,7 @@ def summary(token):
         if limits:
             low, good, high = map(float, limits.split(","))
             require(0 <= low < good < high and math.isfinite(high))
-    return f"{len(sensors)} sensors, {meters/1000:.2f} km, auto_connect={auto}, speed_limit={speed}"
+    return f"{len(sensors)} sensors, {meters/1000:.2f} km, auto_connect={auto}, speed_limit={speed}, clock={clock}, street={street}, pressure={pressure}"
 
 
 def legacy(archive):

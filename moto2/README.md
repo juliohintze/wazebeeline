@@ -38,6 +38,14 @@ Run `python -m unittest discover -s moto2/tests -v` to test the checker without 
 
 Pair the Moto II and enable automatic connection in Waze. Open Waze with Bluetooth on. The Moto II notification indicates that the connected-device service is active even while the Moto II is off. You can switch apps or lock the phone before turning on the Moto II. If Waze is already navigating, the Moto II opens the current route when it connects. The Disconnect action stops the service in addition to disconnecting the Moto II.
 
+## Choose navigation information
+
+Under **Settings → Beeline**, enable any combination of **Show clock**, **Show street name** and **Show tire pressure**. All default to on. Each trip starts on the first available item. Tap right or left to cycle. Opening the stop menu takes over the line and buttons until it closes. Turn all three off for a blank line and the right-button capture shortcut.
+
+- The clock shows local time and Waze arrival time together, for example `15:30 - 15:50`. If the arrival label cannot be used, the display estimates it from remaining minutes when available. Otherwise only the clock appears.
+- The street follows the matched vehicle position. An unnamed street shows `---`. Long names scroll after accent removal and common Portuguese abbreviations.
+- Save sensors in **TPMS** and grant Bluetooth scan permission. The pressure page rotates every three seconds in sensor code order. Give sensors short, distinct names. Values use each sensor’s psi or bar setting. Missing readings and those older than five minutes show `--`. Display scanning while connected requires no alert thresholds.
+
 ## Configure TPMS alerts
 
 Set three increasing limits per sensor. Pressure below the first triggers an emergency. Pressure from the first up to the second triggers a notification. Both require confirmation at least one second later. The third limit controls the high reading label only. High pressure produces no alert. A very-low emergency stays active until acknowledged in Waze.
@@ -53,7 +61,7 @@ python moto2/tools/backup.py restore <backup-file>
 python moto2/tools/backup.py restore <backup-file> --apply
 ```
 
-For multiple devices, put `--serial <serial>` before the subcommand. The default save directory is `moto2/backups/`, ignored by Git. Each save creates a new versioned JSON file and verifies it. The snapshot contains the auto-connect and speed-limit settings, saved TPMS codes, names, units and optional thresholds in kPa, and total distance in meters at double precision. Bluetooth bonds, live readings, pressure alerts, routes, favorites and Waze account data are outside its scope.
+For multiple devices, put `--serial <serial>` before the subcommand. The default save directory is `moto2/backups/`, ignored by Git. Each save creates a new versioned JSON file and verifies it. The snapshot contains all five Beeline switches, saved TPMS codes, names, units and optional thresholds in kPa, and total distance in meters at double precision. Snapshots with all display switches on retain the four-field v1 header. Older JSON and ZIP backups therefore enable all three. Otherwise v2 appends three binary flags in clock, street and pressure order. Bluetooth bonds, the selected display page, live readings, pressure alerts, routes, favorites and Waze account data are outside its scope.
 
 `inspect` works offline. Both inspect and restore accept the earlier ZIP with the three preference XML files and `SHA256SUMS.txt`. Backups are **not encrypted**. Checksums detect corruption and do not prove ownership. Keep files private, use only trusted backups and avoid sharing ADB command traces. The encoded snapshot is limited to 16,000 characters.
 

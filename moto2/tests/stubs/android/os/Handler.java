@@ -6,6 +6,7 @@ public class Handler {
     public boolean post(Runnable task) { task.run(); return true; }
     private final java.util.Map<Runnable,Long> pending = new java.util.IdentityHashMap<>();
     public boolean postDelayed(Runnable task, long ms) { delay = ms; pending.put(task, ms); return true; }
+    public boolean hasCallbacks(Runnable task) { return pending.containsKey(task); }
     public void removeCallbacks(Runnable task) { pending.remove(task); }
     public int fireDelay(long ms) {
         var tasks = pending.entrySet().stream().filter(e -> e.getValue() == ms)

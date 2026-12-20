@@ -28,6 +28,16 @@ class BackupTests(unittest.TestCase):
         with redirect_stdout(StringIO()):
             self.path = backup.save(SAMPLE, "sample")
 
+    def test_APK03_NAV10_display_preferences(self):
+        self.assertIn("clock=1, street=1, pressure=1", backup.summary(EMPTY))
+        token = "M2_" + backup.encode(b"2\t0\t0\t0\t0\t1\t0")
+        self.assertIn("clock=0, street=1, pressure=0", backup.summary(token))
+        with redirect_stdout(StringIO()):
+            self.assertEqual(token, backup.load(backup.save(token, "display")))
+        for flags in (b"0", b"2\t0\t0", b"1\t1\t1", b"0\t0\t1\t1"):
+            with self.assertRaises(ValueError):
+                backup.summary("M2_" + backup.encode(b"2\t0\t0\t0\t" + flags))
+
     def test_APK03_legacy_zip(self):
         files = {
             "moto2_settings.xml": '<map><boolean name="auto_connect" value="true"/></map>',

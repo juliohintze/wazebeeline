@@ -71,7 +71,10 @@ public final class Moto2Tpms {
         monitored.forEach((code, limits) -> PRESSURE_ALERTS.compute(code, (key, previous) ->
                 previous != null && previous.matches(limits)
                         ? previous : new Moto2Pressure.PressureAlert(limits)));
-        if (PRESSURE_ALERTS.isEmpty()) {
+        boolean display = Moto2Waze.isBeelineConnected()
+                && Moto2Settings.read(context, Moto2Settings.SHOW_PRESSURE)
+                && codes(context).length > 0;
+        if (PRESSURE_ALERTS.isEmpty() && !display) {
             stopBeelineScan();
             return;
         }
@@ -93,6 +96,9 @@ public final class Moto2Tpms {
                     Moto2Pressure.Reading reading = sensorReading(result);
                     if (reading == null) {
                         return;
+                    }
+                    if (settings.getStringSet("codes", java.util.Collections.emptySet()).contains(reading.code())) {
+                        LATEST_READINGS.put(reading.code(), reading);
                     }
                     Moto2Pressure.PressureAlert pressure = PRESSURE_ALERTS.get(reading.code());
                     if (pressure != null) {
@@ -156,6 +162,15 @@ public final class Moto2Tpms {
     public static String[] codes(Context context) {
         return new TreeSet<>(prefs(context).getStringSet("codes", java.util.Collections.emptySet()))
                 .toArray(new String[0]);
+    }
+
+    static String displayPressure(Context context, String code) {
+        boolean bar = prefs(context).getBoolean(code + ".bar", false);
+        var reading = LATEST_READINGS.get(code);
+        long age = reading == null ? -1 : System.currentTimeMillis() - reading.receivedAt();
+        String value = age < 0 || age > 300_000 ? "--" : String.format(java.util.Locale.ROOT,
+                bar ? "%.2f" : "%.0f", reading.kpa() * Moto2Pressure.factor(bar));
+        return value + (bar ? "bar" : "psi");
     }
 
     public static String name(Context context, String code) {

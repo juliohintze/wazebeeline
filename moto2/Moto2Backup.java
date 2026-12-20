@@ -16,7 +16,7 @@ final class Moto2Backup {
     private static final String UNDO = "before_restore";
     private final SharedPreferences settings, tpms, mileage, journal;
     private final TreeMap<String, Sensor> sensors = new TreeMap<>();
-    private boolean auto, speed;
+    private boolean auto, speed, clock, street, pressure;
     private long bits;
 
     private record Sensor(String name, boolean bar, boolean fahrenheit, String limits) {}
@@ -53,10 +53,18 @@ final class Moto2Backup {
     }
 
     String snapshot(double total) {
-        var out = new StringBuilder("1\t");
+        boolean showClock = settings.getBoolean(Moto2Settings.SHOW_CLOCK, true);
+        boolean showStreet = settings.getBoolean(Moto2Settings.SHOW_STREET, true);
+        boolean showPressure = settings.getBoolean(Moto2Settings.SHOW_PRESSURE, true);
+        boolean defaults = showClock && showStreet && showPressure;
+        var out = new StringBuilder(defaults ? "1\t" : "2\t");
         out.append(settings.getBoolean(Moto2Settings.AUTO_CONNECT, false) ? 1 : 0).append('\t')
            .append(settings.getBoolean(Moto2Settings.SHOW_SPEED_LIMIT, false) ? 1 : 0).append('\t')
            .append(Double.doubleToLongBits(total));
+        if (!defaults) {
+            out.append('\t').append(showClock ? 1 : 0).append('\t').append(showStreet ? 1 : 0)
+               .append('\t').append(showPressure ? 1 : 0);
+        }
         for (String code : new TreeSet<>(tpms.getStringSet("codes", java.util.Collections.emptySet()))) {
             out.append('\n').append(code).append('\t').append(encode(tpms.getString(code + ".name", "")))
                .append('\t').append(tpms.getBoolean(code + ".bar", false) ? 1 : 0)
@@ -72,7 +80,12 @@ final class Moto2Backup {
         if (token == null || token.length() > MAX || !token.startsWith("M2_")) throw new IllegalArgumentException();
         String[] rows = decode(token.substring(3)).split("\n", -1);
         String[] header = rows[0].split("\t", -1);
-        if (header.length != 4 || !header[0].equals("1")) throw new IllegalArgumentException();
+        boolean legacy = header.length == 4 && header[0].equals("1");
+        if (!legacy && (header.length != 7 || !header[0].equals("2"))) throw new IllegalArgumentException();
+        clock = legacy || flag(header[4]);
+        street = legacy || flag(header[5]);
+        pressure = legacy || flag(header[6]);
+        if (!legacy && clock && street && pressure) throw new IllegalArgumentException();
         auto = flag(header[1]);
         speed = flag(header[2]);
         bits = Long.parseLong(header[3]);
@@ -119,7 +132,10 @@ final class Moto2Backup {
         commit(editor);
         commit(mileage.edit().putLong(DISTANCE, bits));
         commit(settings.edit().putBoolean(Moto2Settings.AUTO_CONNECT, auto)
-                .putBoolean(Moto2Settings.SHOW_SPEED_LIMIT, speed));
+                .putBoolean(Moto2Settings.SHOW_SPEED_LIMIT, speed)
+                .putBoolean(Moto2Settings.SHOW_CLOCK, clock)
+                .putBoolean(Moto2Settings.SHOW_STREET, street)
+                .putBoolean(Moto2Settings.SHOW_PRESSURE, pressure));
     }
 
     void recover() {

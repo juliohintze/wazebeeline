@@ -10,7 +10,7 @@ public class BackupTest {
     private static final String SAMPLE = "M2_MQkxCTAJNDY2ODAxMjc2MjE2Nzc3MTEzNgpBQkMxMjMJVUc1bGRTQjBjc09oY3cJMQkwCTEwMC4wLDE1MC4wLDI1MC4w";
     private static final String EMPTY = "M2_MQkwCTAJMA";
 
-    private static class Store extends Context {
+    static class Store extends Context {
         final Map<String, Map<String, Object>> values = new HashMap<>();
         String fail;
         int commits;
@@ -110,7 +110,7 @@ public class BackupTest {
     }
 
     @Test public void APK03_TPM04_rejectBeforeWriting() {
-        for (String raw : List.of("2\t1\t0\t0", "1\t1\t0\t-1", "1\t1\t0\t9218868437227405312",
+        for (String raw : List.of("2\t1\t0\t0\t0\t2\t0", "2\t1\t0\t0\t1\t1\t1", "2\t1\t0\t0", "1\t1\t0\t-1", "1\t1\t0\t9218868437227405312",
                 "1\t1\t0\t0\nABC123\t\t1\t0\t1,NaN,3", "1\t1\t0\t0\nABC123\t\t1\t0\t3,2,1",
                 "1\t1\t0\t0\ninvalid\t\t0\t0\t", "1\t1\t0\t0\nABC123\t\t0\t0\t\nABC123\t\t0\t0\t")) {
             String token = "M2_" + Base64.getUrlEncoder().withoutPadding()
@@ -119,6 +119,23 @@ public class BackupTest {
         }
         assertThrows(IllegalArgumentException.class, () -> backup.restore(SAMPLE, expected(EMPTY), 12));
         assertEquals(0, store.commits);
+    }
+
+    @Test public void APK03_NAV10_displayFlagsAndLegacyRollback() {
+        var prefs = store.values.get("moto2_settings");
+        for (int mask = 0; mask < 8; mask++) {
+            prefs.put("show_clock", (mask & 1) != 0);
+            prefs.put("show_street", (mask & 2) != 0);
+            prefs.put("show_pressure", (mask & 4) != 0);
+            String token = backup.snapshot(0);
+            store.fail = "moto2_settings";
+            assertThrows(IllegalStateException.class, () -> backup.restore(EMPTY, expected(token), 0));
+            assertEquals(token, backup.snapshot(0));
+            backup.restore(EMPTY, expected(token), 0);
+            assertEquals(EMPTY, backup.snapshot(0));
+            backup.restore(token, expected(EMPTY), 0);
+            assertEquals(token, new Moto2Backup(store).snapshot(0));
+        }
     }
 
     @Test public void APK03_restoreRollsBackOnFailure() {

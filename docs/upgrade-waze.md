@@ -77,6 +77,16 @@ python moto2/tools/upgrade.py analyze waze-apks/candidate --json
 
 Each analysis creates a fresh ignored directory under `moto2/build/upgrade-*`. With `--json`, stdout contains the report paths, scope and affected IDs. Open `index.json` to select a task by dependency or scenario. Each task points to a small JSON file for one edit site, changed method, failed check or native comparison. The index includes unchanged sites for reference. Use `report.json` for the complete comparison. No model is invoked. Keep these files local because they can contain excerpts from decoded APKs.
 
+When the candidate directory name contains a four-part version, the output directory includes both versions. The target label is a filename hint. Verify the APK version separately. In JSON, `exit_code: 1` and `status: review_required` indicate pending review. Read `causes` for counts and individual findings, `native_states` for routine counts and `impact` for the affected IDs. Structural errors and ambiguous or unresolved sites take precedence over changed method dependencies, then hash-only changes. A shared dependency can affect many IDs. A site marked `review` still needs human confirmation.
+
+For DST-05 and DST-06 inspect `caller_evidence` for the flow getter, the read on its returned register and the null check on the next result. Verify the caller actually validates a waypoint. Review the favorite address and name together, and confirm that the category inherits from the search parameter type. For MAP-07 use a full APK comparison to resolve the names in `popup_resources`. Check both menu strings, the Compose marker and the old and new drawable IDs. For NAV-10 inspect the provider parameter and the placement after validation and before conversion.
+
+Inspect `native.arrival_review` for GE/LT inversion and both successors. Check ADR references and BL targets under `calls`. Interior matches can point into an extracted helper. These hints leave the original routine status and strict arrival checks intact. Review the control flow manually before changing any offset.
+
+### Check the installed signer
+
+Run `python moto2/tools/upgrade.py device-signer` before updating. Add `--serial <adb-serial>` when needed. This command reads the installed base APK into a temporary directory through ADB and runs apksigner. Exit 0 indicates the integrated key. Exit 1 indicates the original store signer or an unknown signer. Stop the update on mismatch. Exit 2 means verification could not complete. Check the device connection, SDK and original APK. The command never removes Waze, clears data or restores a backup.
+
 Review the suggested locations and evidence. [Stage the smali port](#stage-the-smali-port) before integrating reviewed changes. Resolve remaining contracts and update the original APK digests separately. Then run
 
 ```sh
@@ -144,12 +154,13 @@ The first command creates `plan.json` and `changes.diff` in a fresh ignored `mot
 
 Each selected site must have a single unambiguous suggestion. The tool uses the local patch catalog and trusted analysis packets. Responses supply choices only. A method may change its name or owner. The default rule accepts a single static void call into Moto2Waze. Changed static dispatch, arbitrary line copies, replacements, duplicate locations and manual decisions require separate review.
 
-Seven additional insertion patterns have dedicated checks.
+The following insertion patterns have dedicated checks.
 
 - The alert popup can move from a static forwarding lambda to an instance bridge. Require the decoded alert item in `p1`, the integer argument in `p2` and an interface call forwarding both. Reject the ping overload. Check delivery and duplicate suppression on hardware.
 - For the instruction constructor, review the four getters and dependency hashes in the plan. The resolver follows the field labels in `toString()`, distinguishes the current and next instruction stores and checks the maneuver enum, integer meters and boxed roundabout exit. Missing labels or competing getters require manual review. Verify the ten roundabout names in `navigation.instructions` against both the live enum and route instruction cases. Replay a directional turn without a number and a numbered exit. Check APPROACHING_DESTINATION and CONTINUE_STRAIGHT in the live enum. After the last turn, verify CONTINUE_STRAIGHT clears the arrow and only APPROACHING_DESTINATION produces the NAV-03 destination icon through 0 m.
 - A getter on the sole object parameter may feed a boolean or integer hook at entry. The method must allocate a local register and already contain the same getter call. Confirm the getter is safe to run before the original code.
-- The settings page hook follows an array-to-list factory and writes the updated list to the factory result register. Inspect the old and new factory names, the register and the surrounding array construction. Matching types alone cannot establish list contents.
+- The ETA hook requires an explicit `getCurrentDurationMinutes()I` result in v2 and a safe v3 scratch register. Reject other units.
+- The settings page hook follows an array-to-list factory and writes the updated list to the factory result register. Inspect the old and new factory names, the register and the surrounding array construction. When the array register changes, verify that the result reaches the list slot of the `settings_main` constructor without reassignment.
 - The activity attachment and radar installation calls remain together after the superclass resume call in MainActivity.
 - Submit the TPMS header spacing branch and its destination together. Both must belong to the same original and target methods, in order, with the same join label. The analyzer fingerprints the surrounding block while allowing short obfuscated settings class names to change. Regenerate old analysis packets before reviewing these sites. Inspect the new field owner and the registers used after the jump.
 - The service keep-alive check in WazeAppService.onDestroy follows the existing boolean guard. The plan records the candidate NativeManager call and reuses the candidate's join label. Confirm that the guarded method still shuts down Waze. The instruction shape alone cannot establish its purpose.
@@ -166,7 +177,9 @@ An instance method that forwarded its parameters in order can now receive an obj
 
 Keep the generated files local. Assembly checks syntax and encoding. It cannot prove semantic equivalence, resolve all dependencies or replace a full build. Never package these partial DEX files. No source, original APK, signing key or installed application is changed.
 
-To rehearse offline using the historical commit and known target placements, use both clean decodes. The old tree defaults to `moto2/build/compat-original`. Pass `--old <directory>` if it is elsewhere.
+### Historical replay with the 5.29.5.0 catalog only
+
+Use a separate checkout of `pre-upgrade-5.29.5.0-0029f4b43d4e` with both clean decodes. The 5.30.0.0 catalog rejects this historical mode. The old tree defaults to `moto2/build/compat-original`. Pass `--old <directory>` if it is elsewhere.
 
 ```sh
 python moto2/tools/upgrade.py adapt moto2/build/original-5.29.5.0 --historical
@@ -180,6 +193,8 @@ The remaining two of the 19 original edits comprise one obsolete whitespace dele
 ### Stage the smali port
 
 Use `adapt` for selected insertions and the historical benchmark. Use `stage` for a complete draft of the supported smali patch set. Both commands use a clean decode and leave the input and working tree unchanged. A stage approval is specific to the stage plan.
+
+Inspect the file, method and insertion index in each rejected class. A register conflict includes the expected and actual context. Correct the whole group for paired TPMS edits or the three route edits. The draft reconstructs copied route instructions as line indices in the new original and checks that the resulting smali stays identical. Preserve the clean decode for the next migration.
 
 First rehearse against the supported release from the repository root.
 

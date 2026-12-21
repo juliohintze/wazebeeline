@@ -17,6 +17,21 @@ def describe(body, index, end=None):
 
 
 class PatchSiteTests(unittest.TestCase):
+    def test_NAV10_GPS02_street_before_provider_conversion(self):
+        provider = "Lcom/waze/jni/protos/location/ProviderPosition;"
+        body = ('.locals 1\nconst-string v0, "providerPosition"\n'
+                'invoke-static {p1, v0}, Lx;->g(Ljava/lang/Object;Ljava/lang/String;)V\n'
+                f'invoke-static {{p1}}, Lx;->convert({provider})LPosition;\n'
+                'move-result-object p1\nreturn-void')
+        target = method(body)
+        target.signature = f"receive({provider})V"
+        site = dict(dependency="navigation.street", anchor="before", context=dict(before=[], after=[]))
+        point, = sites.positions(site, target, {})
+        self.assertEqual(4, point["index"])
+        for bad in (body.replace("p1, v0", "p0, v0"), body.replace("move-result-object p1", "return-void")):
+            target.body = bad
+            self.assertFalse(sites.positions(site, target, {}))
+
     def test_popup_requires_forwarded_item_and_unchanged_argument_order(self):
         owner = "com/waze/rtalerts/New"
         bridge = "Lcom/waze/rtalerts/Bridge;"

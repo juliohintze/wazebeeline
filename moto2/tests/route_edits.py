@@ -82,7 +82,8 @@ def translate(root, source, edit, point):
         raise ValueError("Unexpected route class or existing helpers")
     owner = match[1]
     lines = expand(edit, site, owner)
-    info = dict(role=role, original=site["file"], owner=owner)
+    info = dict(role=role, original=site["file"], owner=owner,
+                copy_slots=[i for i, part in enumerate(edit["replacement"]) if type(part) is int])
     if role == "helpers":
         callers = sorted(callback(file, source, r).location()["method"] for r in ("route", "geometry"))
         if (site["anchor"] != "append" or start != end or start != len(source.splitlines())

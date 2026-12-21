@@ -22,6 +22,26 @@ class SequenceTests(unittest.TestCase):
         method = migration.Method(owner, signature, set(), "New.smali", 1, 20, body)
         return seq.translate(self.root, self.edit, self.site, method, start)
 
+    def test_minutes_require_explicit_units_and_unused_scratch(self):
+        signature = f"b({seq.ETA})V"
+        self.site["original"]["method"] = "LOld;->" + signature
+        self.edit["replacement"] = seq.MINUTES
+        body = (f".locals 5\ninvoke-virtual {{p1}}, {seq.ETA}->getCurrentDurationMinutes()I\n"
+                "move-result v2\niget-object v3, p0, LNew;->h:Ljava/lang/String;\nreturn-void")
+        self.assertEqual("minutes", self.translate(body, 4, signature)[1]["unit"])
+        for bad in (body.replace("Minutes", "Seconds"), body.replace("v3", "v4")):
+            with self.assertRaisesRegex(ValueError, "duration"):
+                self.translate(bad, 4, signature)
+
+    def test_main_page_constructor_must_consume_the_original_list(self):
+        ops = [(1, 'const-string v1, "settings_main"'),
+               (2, "invoke-direct/range {v0 .. v6}, Lcom/waze/settings/tree/d/o;-><init>("
+                   "Ljava/lang/String;Ljava/lang/String;LA;LB;Ljava/util/List;I)V")]
+        self.assertTrue(seq.main_list(ops, "v5"))
+        self.assertFalse(seq.main_list(ops, "v4"))
+        ops.insert(1, (1, "const/4 v5, 0x0"))
+        self.assertFalse(seq.main_list(ops, "v5"))
+
     def test_getter_needs_matching_type_local_and_receiver(self):
         body = ".locals 1\ninvoke-virtual {p1}, LUpdate;->meters()I\nmove-result v0\nreturn-void"
         lines, _ = self.translate(body)

@@ -199,5 +199,13 @@ def positions(site, method, bindings):
         score = sum(strength(x, y) for x, y in pairs)
         if score >= 4 or (right and right[0] == "return-void" and anchor == "before"):
             add(pos, idx, idx, anchor, score)
+    if (not matches and site.get("dependency") == "navigation.street" and "static" not in method.flags
+            and method.signature.endswith("(Lcom/waze/jni/protos/location/ProviderPosition;)V")
+            and len(ops) >= 5 and ops[0][1] == ".locals 1"
+            and ops[1][1] == 'const-string v0, "providerPosition"'
+            and re.fullmatch(r"invoke-static \{p1, v0\}, L[\w$/]+;->\w+\(Ljava/lang/Object;Ljava/lang/String;\)V", ops[2][1])
+            and re.fullmatch(r"invoke-static \{p1\}, L[\w$/]+;->\w+\(Lcom/waze/jni/protos/location/ProviderPosition;\)L[\w$/]+;", ops[3][1])
+            and ops[4][1] == "move-result-object p1"):
+        add(3, ops[3][0], ops[3][0], "ProviderPosition after validation, before conversion")
     best = max((hit["score"] for hit in matches), default=0)
     return [hit for hit in matches if hit["score"] == best]

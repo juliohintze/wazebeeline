@@ -235,6 +235,12 @@ ADB checks confirmed the Beeline and TPMS settings pages, five enabled switches,
 
 Local regression passed 383 checks across 63 partially covered IDs (124 JVM, 215 Python, 42 structural and two integration checks). The signed APK contents matched the field preview entry by entry.
 
+### Migration tool follow-up on 5.30.0.0
+
+The local comparison of 5.29.5.0 with 5.30.0.0 produced one review location for each of 22 sites. It ranked the waypoint getter used by navigation first (DST-05, DST-06), located the street insertion before conversion (NAV-10, GPS-02), and identified the Compose menu using the two named resources (MAP-07). ARM64 analysis reported the GE to LT inversion with both destinations (NAV-09). Ten full native signatures still required manual review. Synthetic regressions cover two successive route ports and rejection of unsafe register, unit and signer changes.
+
+All 394 local checks passed (124 JVM, 226 Python, 42 structural and two integration checks). All 63 IDs retain partial coverage. No Waze contract, backup setting or Moto II protocol changed. The Galaxy A54 signer matched the integration key. The five signed APKs updated in place and Android reported MainActivity resumed. NotificationShade held window focus, so the visible map was not verified. No new ride or physical TPMS check was performed.
+
 ### Earlier field results
 
 **MAP-07 · Waze 5.29.5.0, Galaxy A54.** The Compose-only preview did not show the action. The user confirmed the option appeared and copying worked after adding the Views path. The active renderer was inferred from this result. All 382 local checks passed, with partial coverage for all 63 IDs. The final five-APK update succeeded and Android displayed MainActivity. Independent Compose validation, clipboard restrictions and the optional report action remain device checks.

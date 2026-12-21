@@ -35,6 +35,24 @@ def project_hooks(file, result, contract, moved):
     contract.update(stem=Path(file).stem, hooks=hooks)
 
 
+def portable_edits(source, patch):
+    # Restore only the original copied slots, never arbitrary matching literals.
+    lines = source.splitlines(keepends=True)
+    indices = {}
+    if any(row.get("sequence", {}).get("copy_slots") for row in patch["edits"]):
+        for i, line in enumerate(lines):
+            indices.setdefault(line, i)
+    result = []
+    for edit in patch["edits"]:
+        parts = list(edit["replacement"])
+        for slot in edit.get("sequence", {}).get("copy_slots", []):
+            if parts[slot] not in indices:
+                raise ValueError(f"Missing route instruction {parts[slot]!r}")
+            parts[slot] = indices[parts[slot]]
+        result.append(dict(start=edit["start"], end=edit["end"], replacement=parts))
+    return result
+
+
 def draft(root, catalog, original, selected, issues):
     """One source class must map to one complete destination class."""
     projected = deepcopy(catalog)
@@ -49,8 +67,12 @@ def draft(root, catalog, original, selected, issues):
         key = keys[Path(file).stem]
         contract = projected["smali"][key]
         labels = {f"{key}:{e['start']}" for e in old["edits"]}
+        if any(issue["check"] == key for issue in issues):
+            remaining -= labels
+            continue
         chosen = labels & remaining
         remaining -= chosen
+        target = file
         try:
             if chosen:
                 if labels != chosen:
@@ -74,12 +96,14 @@ def draft(root, catalog, original, selected, issues):
             result = c.PATCH["patched_text"](source, patch)
             c.compare_hash(a.digest(result), patch["outputSha256"])
             project_hooks(target, result, contract, bool(chosen))
-            patches[target] = dict(inputSha256=a.digest(source), outputSha256=a.digest(result),
-                                   edits=[{k: e[k] for k in ("start", "end", "replacement")}
-                                          for e in patch["edits"]])
+            projected_patch = dict(inputSha256=a.digest(source), outputSha256=a.digest(result),
+                                   edits=portable_edits(source, patch))
+            if c.PATCH["patched_text"](source, projected_patch) != result:
+                raise ValueError("Reconstructed instructions changed the patch")
+            patches[target] = projected_patch
             mapping[key] = dict(source=file, target=target, mode="reviewed" if chosen else "unchanged")
         except (ValueError, FileNotFoundError) as exc:
-            issues.append(dict(check=key, ids=contract["ids"].split(), error=str(exc)))
+            issues.append(dict(check=key, ids=contract["ids"].split(), file=target, error=f"{target}: {exc}"))
     if remaining:
         raise ValueError("Unknown source sites: " + ", ".join(sorted(remaining)))
     stems = [v["stem"] for v in projected["smali"].values()]
@@ -163,7 +187,23 @@ def run(args, build):
             raise ValueError("Expected comparison tasks")
         if args.responses:
             rows = a.reviewed(args.index, args.responses, review, metadata=metadata, catalog=c.CATALOG)
-            selected, _, _ = a.prepare(root, rows, inputs)
+            groups = defaultdict(list)
+            for row in rows:
+                groups[row[2]["file"]].append(row)
+            accepted = []
+            for file, group in groups.items():
+                try:
+                    a.prepare(root, group)
+                    accepted.extend(group)
+                except (ValueError, FileNotFoundError) as exc:
+                    for label, _, point in group:
+                        key = label.rsplit(":", 1)[0]
+                        issues.append(dict(check=key, ids=c.CATALOG["smali"][key]["ids"].split(),
+                                           file=file, site=label, method=point.get("method"),
+                                           index=point["index"], error=f"{file}: {exc}"))
+            if accepted:
+                # Repeat together to retain cross-class checks and input hashes.
+                selected, _, _ = a.prepare(root, accepted, inputs)
         else:
             proposals.load_tasks(args.index, index=metadata)
         for task in metadata["tasks"]:

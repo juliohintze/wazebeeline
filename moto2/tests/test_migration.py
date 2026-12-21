@@ -34,6 +34,30 @@ class MigrationTests(unittest.TestCase):
         self.target = {("example/cg", "a(I)V"): {"NAV-02"}}
         self.write(self.old, "cg", source())
 
+    def test_DST05_DST06_rank_the_flow_read_by_the_caller(self):
+        for root, owner, method in [(self.old, "Old", "a"), (self.new, "New", "P")]:
+            base = root / "smali/com/waze"
+            for folder in ("navigate", "modules/navigation"):
+                (base / folder).mkdir(parents=True)
+            cls = f"Lcom/waze/navigate/{owner};"
+            (base / f"navigate/{owner}.smali").write_text(
+                f".class public interface abstract {cls}\n" +
+                "".join(f".method public abstract {key}()Lflow/State;\n.end method\n" for key in ["D", method]))
+            caller = base / "modules/navigation/Check.smali"
+            caller.write_text(".class public Lcom/waze/modules/navigation/Check;\n.method public check()V\n"
+                              f"invoke-interface {{v0}}, {cls}->{method}()Lflow/State;\nmove-result-object v0\n"
+                              "invoke-interface {v0}, Lflow/State;->value()Ljava/lang/Object;\n"
+                              "move-result-object v1\nif-eqz v1, :end\n:end\nreturn-void\n.end method\n")
+        key = ("com/waze/navigate/Old", "a()Lflow/State;")
+
+        def compare():
+            return m.compare(m.Tree(self.old), m.Tree(self.new), {key: ["DST-05", "DST-06"]},
+                             {key: ["navigation.waypoint_state"]})[1][0]
+
+        self.assertIn("->P()", compare()["candidates"][0]["method"])
+        caller.write_text(caller.read_text().replace("if-eqz v1", "if-eqz v0"))
+        self.assertEqual({}, compare()["caller_evidence"])
+
     def write(self, root, name, body, dex="smali_classes7"):
         path = root / dex / "example" / (name + ".smali")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -44,6 +68,23 @@ class MigrationTests(unittest.TestCase):
         count, rows = m.compare(m.Tree(self.old), m.Tree(self.new), self.target)
         self.assertEqual(1, count)
         return rows
+
+    def test_MAP07_compose_needs_both_named_resources_and_marker(self):
+        ids = {"string/MAP_POPUP_MENU_PREVIEW": ["0x7f120001"],
+               "string/MAP_POPUP_MENU_SET_PARKED": ["0x7f120002"]}
+        for name, second in [("A", "0x7f120003"), ("Z", "0x7f120002")]:
+            body = source(name=name).replace("    return-void",
+                '    const-string v0, "DetailsOverflowSheet"\n    const v0, 0x7f120001\n'
+                f'    const v0, {second}\n    return-void')
+            self.write(self.new, name, body)
+        origins = {next(iter(self.target)): ["map.coordinates_compose"]}
+
+        def candidates():
+            return m.compare(m.Tree(self.old), m.Tree(self.new), self.target, origins, ids)[1][0]["candidates"]
+
+        self.assertIn("example/Z;", candidates()[0]["method"])
+        ids["string/MAP_POPUP_MENU_PREVIEW"].append("0x7f120004")
+        self.assertFalse(any("DetailsOverflowSheet" in hit["evidence"] for hit in candidates()))
 
     def test_line_numbers_are_not_behavior(self):
         self.write(self.new, "cg", source(line=900))

@@ -41,6 +41,17 @@ class StageTests(unittest.TestCase):
         folder = Path(result["directory"])
         return result, folder, json.loads((folder / "plan.json").read_bytes())
 
+    def test_all_changed_classes_block_one_plan(self):
+        for file in self.root.glob("smali*/new/*.smali"):
+            file.write_text(file.read_text() + "# stale source")
+        result, folder, plan = self.stage()
+        self.assertIsNone(result["approval"])
+        self.assertFalse((folder / "draft").exists())
+        self.assertEqual({"MovedOne", "MovedTwo"}, {Path(row["file"]).stem for row in plan["issues"]})
+        for row in plan["issues"]:
+            self.assertIn(row["file"], row["error"])
+            self.assertIn("push(", row["method"])
+
     def test_moved_classes_and_updated_methods(self):
         before = self.origin.read_bytes()
         result, folder, plan = self.stage()
@@ -147,7 +158,9 @@ class RehearsalTests(unittest.TestCase):
             plan = json.loads((folder / "plan.json").read_bytes())
             original = json.loads((s.c.PATCHES / "edits.json").read_bytes())
             old = plan["mapping"]["location.fix"]["source"]
-            new = "smali_classes8/com/waze/location/zzx.smali"
+            owner = old.split("/", 1)[1][:-6]
+            moved = owner.rpartition("/")[0] + "/zzx"
+            new = f"smali_classes8/{moved}.smali"
             candidate = root / "candidate"
             for file in sorted(set(plan["inputs"]) | set(original)):
                 dest = candidate / (new if file == old else file)
@@ -156,8 +169,11 @@ class RehearsalTests(unittest.TestCase):
                     shutil.copyfile(DECODED / file, dest)
                     continue
                 text = (DECODED / file).read_text(encoding="utf8")
-                text = text.replace("Lcom/waze/location/br;", "Lcom/waze/location/zzx;")
-                text = text.replace(" r(Lcom/waze/location/as;)V", " stageFix(Lcom/waze/location/as;)V")
+                insertion = original[old]["edits"][0]["start"]
+                method, = [m for m in s.m.methods(old, text) if m.line <= insertion < m.end]
+                renamed = "stageFix" + s.m.descriptor(method.signature)
+                text = text.replace(" " + method.signature + "\n", " " + renamed + "\n")
+                text = text.replace(f"L{owner};", f"L{moved};")
                 dest.write_bytes(("\n" + text).encode())
 
             sites = []
@@ -174,7 +190,7 @@ class RehearsalTests(unittest.TestCase):
             args = SimpleNamespace(decoded=candidate, control=False, index=root / "index.json",
                                    responses=[answer], approve=None)
             result = s.run(args, root)
-            self.assertEqual((0, 22), (result["blocked"], result["sites"]))
+            self.assertEqual((0, control["sites"]), (result["blocked"], result["sites"]))
             draft = Path(result["directory"]) / "draft"
             catalog = json.loads((draft / "dependencies.json").read_bytes())
             self.assertEqual({"stageFix": "onLocation"}, catalog["smali"]["location.fix"]["hooks"])

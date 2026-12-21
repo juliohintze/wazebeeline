@@ -26,6 +26,23 @@ class NativeTests(unittest.TestCase):
         self.words = [0x90000008, 0x91000108, 0x94000001] + [0x52800000 + 32*i for i in range(13)]
         self.ref = text(self.words)
 
+    def test_interior_anchor_is_not_a_verified_entry(self):
+        moved = [0, 0, *self.words[2:]]
+        candidate = text([0]*16, moved)
+        self.assertEqual("missing", native.locate(self.ref, candidate, 0)["status"])
+        hint = native.interior_matches(self.ref, candidate, 0)
+        self.assertEqual("0x48", hint["candidate_anchor"])
+        self.assertEqual("0x4c", hint["candidate_calls"][0]["target"])
+        self.assertIsNone(native.interior_matches(self.ref, text(moved, moved), 0))
+
+    def test_NAV09_branch_edges_and_adr_callback(self):
+        for word, condition in [(0x540002ea, "GE"), (0x540002eb, "LT")]:
+            image = text([word, 0x10ffffe0] + [0]*14)
+            self.assertEqual(dict(pc="0x0", condition=condition, taken="0x5c", fallthrough="0x4"),
+                             native.branch(image, 0))
+            self.assertIsNone(native.branch(image, 4))
+            self.assertEqual([dict(pc="0x4", address="0x0")], native.related_calls(image, 4, 1))
+
     def test_displacements_can_move_but_registers_must_match(self):
         moved = self.words.copy()
         moved[:3] = [0xb0000008, 0x91004108, 0x94000007]

@@ -144,17 +144,25 @@ def reviewed(index, responses, review, *, metadata=None, catalog=None):
             continue
         if not site["original"] or site["anchor"] not in ("entry", "before", "after"):
             raise ValueError(f"Manual placement required: {label}")
+        yield label, edit, dict(point, reviewed_site=site)
+
+
+def resolve_point(label, edit, point):
+    site = point.get("reviewed_site")
+    if site:
         old_method = site["original"]["method"]
         if site["static"] != point["static"] and sequences.kind(edit) != "popup":
             raise ValueError("Changed dispatch requires manual review")
         if sequences.kind(edit):
-            yield label, edit, dict(point, sequence_site=site)
-            continue
+            return dict(point, sequence_site=site)
         if migration.descriptor(old_method) != migration.descriptor(point["method"]):
             point = dict(point, rebind_site=site)
         if any(reg.startswith("v") for reg in site["patch_registers"]) and not same_local_context(site, point):
-            raise ValueError("Changed local register context requires manual review")
-        yield label, edit, point
+            raise ValueError(f"Changed local register context requires manual review: {label} "
+                             f"{point['file']} {point['method']} @{point['index']} "
+                             f"registers={site['patch_registers']} expected={site['context']} "
+                             f"actual={point['context']}")
+    return point
 
 
 def historical(root, skipped, old_root):
@@ -260,6 +268,7 @@ def check_combination(sources, edits):
 def prepare(root, rows, inputs=None):
     sources, edits, labels = {}, defaultdict(dict), set()
     for label, edit, point in rows:
+        point = resolve_point(label, edit, point)
         file, start = point["file"], point["index"]
         code = hook(edit)
         if (type(start) is not int or type(point["end"]) is not int or label in labels or start in edits[file]

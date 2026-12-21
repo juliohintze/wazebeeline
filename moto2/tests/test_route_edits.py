@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import route_edits as r
+import staging
 
 
 class RouteEditTests(unittest.TestCase):
@@ -24,6 +25,45 @@ class RouteEditTests(unittest.TestCase):
         self.edits = {r.patch_sites.route_role(e): (file, e)
                       for file, patch_data in data.items() for e in patch_data["edits"]
                       if r.patch_sites.route_role(e)}
+
+    def test_two_successive_ports_reuse_all_three_route_sites(self):
+        # The candidate contains ordinary instructions that the patch can copy by index.
+        source = self.source + ".method private scratch()V\n" + "".join(
+            "    " + op + "\n" for ops in r.COPIES.values() for op in ops if op != ".end method"
+        ) + ".end method\n"
+        previous = None
+        for owner in ("Next", "Later"):
+            file = f"smali_classes6/sample/{owner}.smali"
+            target = source.replace("sample/New", "sample/" + owner)
+            translated = []
+            for role, (name, edit) in self.edits.items():
+                if previous is None:
+                    copies = [str(x) for x in edit["replacement"] if type(x) is int]
+                    site = dict(file=name, route_role=role, static=False,
+                                copied=dict(zip(copies, r.COPIES[role])))
+                    if role == "helpers":
+                        site.update(anchor="append")
+                        end = len(target.splitlines())
+                        point = dict(file=file, index=end, end=end, route_site=site,
+                                     callers=sorted(r.callback(file, target, k).location()["method"]
+                                                    for k in ("route", "geometry")))
+                    else:
+                        method = r.callback(file, target, role)
+                        site.update(anchor="locals" if role == "route" else "entry", original=method.location())
+                        point = dict(**method.location(), index=method.line + int(role == "geometry"),
+                                     end=method.line+1, route_site=site)
+                else:
+                    point = r.replay(name, previous, edit, file, target)
+                translated.append(r.translate(self.root, target, edit, point))
+            translated.sort(key=lambda row: row["start"])
+            portable = staging.portable_edits(target, dict(edits=translated))
+            self.assertEqual(r.c.PATCH["patched_text"](target, dict(edits=translated)),
+                             r.c.PATCH["patched_text"](target, dict(edits=portable)))
+            self.edits = {r.patch_sites.route_role(e): (file, e) for e in portable}
+            self.assertEqual(set(r.COPIES), set(self.edits))
+            previous = target
+        with self.assertRaisesRegex(ValueError, "Missing route instruction"):
+            staging.portable_edits("", dict(edits=translated))
 
     def test_append_requires_two_unique_callers_in_same_file(self):
         sites = [dict(file="old", route_role="helpers", anchor="append")]

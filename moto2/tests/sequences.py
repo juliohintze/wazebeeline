@@ -18,11 +18,19 @@ def invoke(reg, contract):
     return "invoke-static {" + reg + "}, L" + contract.replace("->", ";->")
 
 
+ETA = "Lcom/waze/jni/protos/navigate/EtaUpdate;"
+MINUTES = [f"invoke-virtual {{p1}}, {ETA}->getCurrentArrivalTimeString()Ljava/lang/String;",
+           "move-result-object v3",
+           "invoke-static {v2, v3}, LMoto2Waze;->onRemainingMinutes(ILjava/lang/String;)V"]
+
+
 def kind(edit):
     if edit["start"] != edit["end"]:
         return None
     parts = [x.strip() if isinstance(x, str) else x for x in edit["replacement"]
              if not isinstance(x, str) or x.strip()]
+    if parts == MINUTES:
+        return "minutes"
     if parts == [ATTACH, invoke("p0", RADAR)]:
         return "resume"
     if parts == [migration.patch_sites.POPUP_CALL]:
@@ -170,6 +178,21 @@ def producer(lines):
     return result[1]
 
 
+def main_list(ops, reg):
+    """Require a straight-line settings_main constructor with the list in slot five."""
+    title = False
+    for _, line in ops[:12]:
+        if re.fullmatch(r"invoke-direct/range \{v0 \.\. v6\}, Lcom/waze/settings/tree/[\w$/]+;"
+                        r"-><init>\(Ljava/lang/String;Ljava/lang/String;L[\w$/]+;L[\w$/]+;Ljava/util/List;I\)V", line):
+            return title and reg == "v5"
+        assignment = re.fullmatch(r"(?:const(?:/4|/16|-string)|move-object/from16) (v\d+), .+", line)
+        if not assignment or assignment[1] == reg:
+            return False
+        if assignment[1] == "v1":
+            title = line == 'const-string v1, "settings_main"'
+    return False
+
+
 def translate(root, edit, site, method, start):
     mode = kind(edit)
     if (not mode or (site["static"] and mode != "popup") or "static" in method.flags
@@ -202,10 +225,20 @@ def translate(root, edit, site, method, start):
                 or not any(line == lines[0] for _, line in ops)):
             raise ValueError("Unverified getter, result type or scratch register")
         evidence.update(getter=lines[0], register="v0")
+    elif mode == "minutes":
+        getter = f"invoke-virtual {{p1}}, {ETA}->getCurrentDurationMinutes()I"
+        if (prefix[-2:] != [getter, "move-result v2"] or not prefix[0].startswith(".locals ")
+                or not 4 <= int(prefix[0].split()[1]) <= 14
+                or not migration.descriptor(method.signature).startswith("(" + ETA)
+                or not re.fullmatch(r"iget-object v3, p0, L[\w$/]+;->\w+:Ljava/lang/String;",
+                                    next((line for i, line in ops if i >= start), ""))):
+            raise ValueError("Unverified duration unit, ETA argument or scratch register")
+        evidence.update(getter=getter, unit="minutes")
     elif mode == "settings":
         previous = site["context"]["before"]
         reg = producer(prefix)
-        if (producer(previous) != "v5" or lines[1] != "move-result-object v5" or previous[-3] != prefix[-3]):
+        if (producer(previous) != "v5" or lines[1] != "move-result-object v5"
+                or (previous[-3] != prefix[-3] and not main_list(ops[len(prefix):], reg))):
             raise ValueError("Changed list construction context")
         replacement = [s.replace("v5", reg) for s in replacement]
         evidence.update(helper(root, PAGE), register=reg, factory=prefix[-2], previous_factory=previous[-2])

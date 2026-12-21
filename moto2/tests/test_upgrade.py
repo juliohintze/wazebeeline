@@ -21,6 +21,30 @@ class UpgradeTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
+    def test_summary_separates_shared_hash_and_structural_failures(self):
+        data = dict(checks=[dict(check="base", ids=["A", "B"], errors=["SHA-256 changed"]),
+                            dict(check="bridge", ids=["B"], errors=["missing"])],
+                    changes=[dict(change="ausente", original=dict(method="get"), ids=["C"])],
+                    sites=[], review_ids=["A", "B", "C"])
+        result = upgrade.summary(data)
+        self.assertEqual("review_required", result["status"])
+        self.assertEqual(dict(direct=["B"], hash_only=["A"], indirect=["C"]), result["impact"])
+        self.assertEqual(1, result["causes"]["hash"]["count"])
+
+    def test_device_signer_blocks_original_and_unknown_without_installing(self):
+        with (patch.object(upgrade, "BUILD", self.root),
+              patch.object(upgrade.subprocess, "check_output", return_value="package:/data/app/example/base.apk"),
+              patch.object(upgrade.subprocess, "run") as run,
+              patch.object(upgrade.c, "APKS", self.root),
+              patch.object(upgrade.c, "compare_hash")):
+            (self.root / "base.apk").write_bytes(b"sample")
+            for installed, kind in [(upgrade.c.CERT, "integrated"), ("store", "original"), ("other", "unknown")]:
+                with patch.object(upgrade, "certificate", side_effect=[installed, "store"]):
+                    result = upgrade.device_signer("example")
+                self.assertEqual(kind, result["signer"])
+                self.assertEqual(kind == "integrated", result["compatible"])
+                self.assertEqual(["adb", "-s", "example", "pull"], run.call_args.args[0][:4])
+
     def test_dirty_checkpoint_and_conflicting_tag_are_rejected(self):
         with patch.object(upgrade, "git", return_value=" M file") as git:
             with self.assertRaises(ValueError):
@@ -56,9 +80,9 @@ class UpgradeTests(unittest.TestCase):
 
     def test_review_export_and_exit_code(self):
         (self.root / "smali").mkdir()
-        change = dict(original={"method": "LExample;->run()V"}, dependencies=["navigation.progress"],
+        change = dict(change="alterado", original={"method": "LExample;->run()V"}, dependencies=["navigation.progress"],
                       ids=["NAV-04"])
-        site = dict(dependency="navigation.progress", index=1, file="a", original=change["original"],
+        site = dict(status="review", dependency="navigation.progress", index=1, file="a", original=change["original"],
                     ids=change["ids"])
         data = dict(mode="compare", reference="old", candidate="new", packages=False,
                     sites=[site], changes=[change], review_ids=change["ids"],

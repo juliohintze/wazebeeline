@@ -3,6 +3,8 @@ import argparse
 from hashlib import sha256
 import json
 import os
+import re
+from collections import Counter, defaultdict
 from pathlib import Path
 import subprocess
 import sys
@@ -79,6 +81,33 @@ def export_review(report, folder):
     save(folder / "index.json", index)
 
 
+def summary(report):
+    groups = defaultdict(list)
+    affected = defaultdict(set)
+    for check in report["checks"]:
+        for error in check["errors"]:
+            cause = "hash" if "SHA-256" in error else "failure"
+            groups[cause].append(dict(check=check["check"], error=error))
+            affected[cause].update(check["ids"])
+    for site in report["sites"]:
+        groups[site["status"]].append(f"{site['dependency']}:{site['index']}")
+        affected[site["status"]].update(site["ids"])
+    for row in report["changes"]:
+        cause = "method_" + row["change"]
+        groups[cause].append(row["original"]["method"])
+        affected[cause].update(row["ids"])
+    direct = affected["failure"] | affected["ambiguous"] | affected["unresolved"]
+    indirect = set().union(*(ids for cause, ids in affected.items() if cause.startswith("method_"))) - direct
+    preventive = affected["hash"] - direct - indirect
+    routines = report.get("native", {}).get("routines", {})
+    return dict(exit_code=int(bool(report["review_ids"])),
+                status="review_required" if report["review_ids"] else "clear",
+                causes={key: dict(count=len(items), items=items, affected_ids=sorted(affected[key]))
+                        for key, items in groups.items()},
+                impact=dict(direct=sorted(direct), hash_only=sorted(preventive), indirect=sorted(indirect)),
+                native_states=Counter(row["status"] for row in routines.values()))
+
+
 def analyze(args):
     candidate = args.candidate.resolve(strict=True)
     if not candidate.is_dir():
@@ -101,12 +130,15 @@ def analyze(args):
             with apk.open("rb") as source:
                 report["apk_sha256"][apk.name] = c.sha(source)
     BUILD.mkdir(exist_ok=True)
-    folder = Path(tempfile.mkdtemp(prefix=f"upgrade-{c.VERSION}-", dir=BUILD))
+    version = re.search(r"(?<![0-9.])\d+(?:\.\d+){3}(?![0-9.])", candidate.name)
+    target = f"to-{version[0]}-" if version else ""
+    folder = Path(tempfile.mkdtemp(prefix=f"upgrade-{c.VERSION}-{target}", dir=BUILD))
+    report["summary"] = summary(report)
     export_review(report, folder)
     if args.json:
         print(json.dumps(dict(index=str(folder / "index.json"), report=str(folder / "report.json"),
                               review_ids=report["review_ids"], mode=report["mode"],
-                              packages=report["packages"])))
+                              packages=report["packages"], **report["summary"])))
     else:
         migration.display(report)
         print(folder / "index.json")
@@ -154,9 +186,42 @@ def retry(args):
     return int(not report["complete"] or bool(report["manual"]))
 
 
+def certificate(apk):
+    jar = Path(os.environ["ANDROID_HOME"]) / "build-tools/36.0.0/lib/apksigner.jar"
+    java = Path(os.environ["JAVA_HOME"]) / "bin/java"
+    output = subprocess.check_output([java, "-jar", jar, "verify", "--print-certs", apk],
+                                     text=True, encoding="utf8", errors="replace")
+    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})$", output, re.M)
+    if len(signers) != 1:
+        raise ValueError(f"Expected a single verified signer for {apk}")
+    return signers[0]
+
+
+def device_signer(serial):
+    adb = ["adb"] + (["-s", serial] if serial else [])
+    paths = subprocess.check_output([*adb, "shell", "pm", "path", "com.waze"], text=True)
+    bases = re.findall(r"^package:(/[^ \r\n]+/base\.apk)$", paths, re.M)
+    if len(bases) != 1:
+        raise ValueError("Could not identify one installed Waze base APK")
+    BUILD.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
+        apk = Path(tmp) / "installed.apk"
+        subprocess.run([*adb, "pull", bases[0], apk], stdout=subprocess.PIPE, check=True)
+        installed = certificate(apk)
+    original = c.APKS / "base.apk"
+    with original.open("rb") as source:
+        c.compare_hash(c.sha(source), c.HASHES["base.apk"])
+    identity = "integrated" if installed == c.CERT else "original" if installed == certificate(original) else "unknown"
+    return dict(signer=identity, installed_sha256=installed, expected_sha256=c.CERT,
+                compatible=installed == c.CERT,
+                warning=None if installed == c.CERT else "Signature mismatch. Stop before updating Waze.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    signer = commands.add_parser("device-signer", help="Read installed Waze signer over ADB without installing")
+    signer.add_argument("--serial")
     commands.add_parser("checkpoint", help="Tag a clean local commit before changing releases")
     comparison = commands.add_parser("analyze", help="Compare originals and export local review tasks")
     comparison.add_argument("candidate", type=Path)
@@ -201,6 +266,10 @@ def main(argv=None):
     scoring.add_argument("rounds", type=Path, nargs="+")
     args = parser.parse_args(argv)
     try:
+        if args.action == "device-signer":
+            result = device_signer(args.serial)
+            print(json.dumps(result))
+            return int(not result["compatible"])
         if args.action == "checkpoint":
             checkpoint()
             return 0

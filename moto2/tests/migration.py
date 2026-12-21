@@ -618,7 +618,76 @@ def trace_classes(changes):
             row["possible_merge"] = sorted(incoming[target])
 
 
-def compare(reference, candidate, targets, origins=None):
+def related_contracts(tree, changes):
+    """Cross-check moved classes against related contracts without assuming their new package."""
+    favorites = [row for row in changes if "favorites.load" in row["dependencies"]]
+    nearby = [row for row in changes if "search.nearby" in row["dependencies"]]
+    for row in favorites:
+        for hit in list(row["candidates"]):
+            owner, signature = hit["method"][1:].split(";->")
+            if not signature.startswith("<init>(Lcom/waze/jni/protos/favorites/Favorite;)"):
+                continue
+            table, _ = tree.load(owner)
+            addresses = [m for m in table.values()
+                         if descriptor(m.signature) == "()Lcom/waze/place/data/AddressItem;"]
+            names = [m for m in table.values() if descriptor(m.signature) == "()Ljava/lang/String;"
+                     and "Lcom/waze/jni/protos/favorites/Favorite;->getName()" in m.body]
+            if not addresses or not names:
+                continue
+            hit["favorite_pair"] = dict(address=[m.signature for m in addresses], name=[m.signature for m in names])
+            for other in favorites:
+                if other["original"]["file"] != row["original"]["file"]:
+                    continue
+                for method in addresses + names:
+                    if descriptor(other["original"]["method"]) == descriptor(method.signature):
+                        offer(other, method, 98, [hit["method"], "AddressItem + Favorite.getName"])
+    consumers = [hit["method"] for row in nearby for hit in row["candidates"]
+                 if ";Ljava/util/Set;" in hit["method"]]
+    packages = {hit["method"][1:].split(";->")[0].rpartition("/")[0]
+                for row in nearby for hit in row["candidates"]}
+    for row in nearby:
+        if not row["original"]["method"].endswith("-><init>(Ljava/lang/String;)V"):
+            continue
+        for package in sorted(packages):
+            for method in tree.candidates(package, {(False, "<init>", "(L;)V")}):
+                if method.signature != "<init>(Ljava/lang/String;)V" or '"categoryId"' not in method.body:
+                    continue
+                for parent in tree.load(method.owner)[1]:
+                    for consumer in consumers:
+                        if descriptor(consumer).startswith("(L" + parent + ";"):
+                            offer(row, method, 98, ["categoryId", "extends " + parent, consumer])
+
+
+def waypoint_reads(tree, getter):
+    """Track the state getter through the flow read and null check in navigation callers."""
+    uses = defaultdict(list)
+    desc = descriptor(getter.signature)
+    package = "L" + getter.owner.rpartition("/")[0] + "/"
+    flow_package = desc[2:].rpartition("/")[0] + "/"
+    pattern = re.compile(r"invoke-(?:interface|virtual) \{\w+\}, (" + re.escape(package)
+                         + r"[\w$]+;->\w+\(\)(" + re.escape(flow_package) + r"[\w$]+;))")
+    for dex in tree.roots:
+        for path in sorted((dex / "com/waze/modules/navigation").glob("*.smali")):
+            source = path.read_text(encoding="utf8")
+            if package not in source:
+                continue
+            for caller in methods(path.relative_to(tree.root).as_posix(), source):
+                ops = instructions(caller)
+                for i in range(len(ops)-4):
+                    call = pattern.fullmatch(ops[i])
+                    if not call:
+                        continue
+                    first = re.fullmatch(r"move-result-object (\w+)", ops[i+1])
+                    second = re.fullmatch(r"move-result-object (\w+)", ops[i+3])
+                    if (first and second and re.fullmatch(
+                            r"invoke-interface \{" + first[1] + r"\}, " + re.escape(call[2])
+                            + r"->\w+\(\)Ljava/lang/Object;", ops[i+2])
+                            and re.match(r"if-(?:eqz|nez) " + second[1] + ", ", ops[i+4])):
+                        uses[call[1]].append(dict(**caller.location(), read=ops[i+2], branch=ops[i+4]))
+    return uses
+
+
+def compare(reference, candidate, targets, origins=None, popup_ids=None):
     changed = []
     pending = defaultdict(list)
     checked = 0
@@ -629,7 +698,12 @@ def compare(reference, candidate, targets, origins=None):
         dependencies = sorted(origins[owner, signature]) if origins is not None else []
         checked += 1
         new = candidate.lookup(owner, signature)
-        if (new and new.owner == old.owner and new.flags == old.flags
+        reads = None
+        if "navigation.waypoint_state" in dependencies and descriptor(signature).startswith("()L"):
+            if old.location()["method"] in waypoint_reads(reference, old):
+                reads = waypoint_reads(candidate, old)
+        same_usage = reads is None or set(reads) == {old.location()["method"]}
+        if (same_usage and new and new.owner == old.owner and new.flags == old.flags
                 and instructions(new) == instructions(old)):
             if new.path != old.path:
                 changed.append(dict(ids=sorted(ids), dependencies=dependencies, original=old.location(), current=new.location(),
@@ -640,10 +714,16 @@ def compare(reference, candidate, targets, origins=None):
         if new:
             row["current"] = new.location()
         changed.append(row)
+        if reads is not None:
+            row["caller_evidence"] = reads
+            for name, callers in reads.items():
+                target = candidate.lookup(*name[1:].split(";->", 1))
+                if target and target.flags == old.flags:
+                    offer(row, target, 100, [callers[0]["method"], callers[0]["read"], callers[0]["branch"]])
         fingerprint = features(old)
         if ("abstract" not in old.flags and not fingerprint[1] and not fingerprint[2]
                 and sum(fingerprint[0].values()) < 4):
-            row["review"] = "Pouca evidência para sugerir substituto"
+            row["review"] = "Confirmar chamadores" if reads else "Pouca evidência para sugerir substituto"
             continue
         pending[old.owner.rpartition("/")[0]].append((old, fingerprint, row))
 
@@ -669,6 +749,12 @@ def compare(reference, candidate, targets, origins=None):
                 extra = structural_match(old, method) if row["change"] == "ausente" else None
                 if not extra and "abstract" in old.flags and row["change"] == "ausente":
                     extra = abstract_match(reference, candidate, old, method)
+                if "map.coordinates_compose" in row["dependencies"] and popup_ids:
+                    names = ["string/MAP_POPUP_MENU_" + key for key in ("PREVIEW", "SET_PARKED")]
+                    constants = set(re.findall(r"0x[0-9a-f]+", method.body))
+                    if ("DetailsOverflowSheet" in method.body and all(
+                            len(popup_ids.get(name, [])) == 1 and popup_ids[name][0] in constants for name in names)):
+                        offer(row, method, 100, names + ["DetailsOverflowSheet"])
                 if extra and (extra[0] > score or len(evidence) < 2):
                     offer(row, method, *extra)
                 elif score >= 70 and len(evidence) >= 2:
@@ -677,10 +763,21 @@ def compare(reference, candidate, targets, origins=None):
         request for requests in pending.values() for request in requests
         if request[2]["change"] == "ausente" and not request[2]["candidates"]])
     refine_types(candidate, [item for group in pending.values() for item in group], changed)
+    related_contracts(candidate, changed)
     for requests in pending.values():
         for _, _, row in requests:
             matches = row["candidates"]
-            if not matches:
+            for hit in matches:
+                if "caller_evidence" in row and hit["method"] not in row["caller_evidence"]:
+                    hit["score"] = min(85, hit["score"])
+                if ("map.coordinates_compose" in row["dependencies"] and
+                        any("DetailsOverflowSheet" in h["evidence"] for h in matches)
+                        and "DetailsOverflowSheet" not in hit["evidence"]):
+                    hit["score"] = min(85, hit["score"])
+            matches.sort(key=lambda hit: (-hit["score"], hit["method"]))
+            if row.get("caller_evidence") == {}:
+                row["review"] = "Uso do valor não confirmado no chamador de navegação"
+            elif not matches:
                 row["review"] = "Sem candidato com evidência suficiente"
             elif ambiguous(matches):
                 row["review"] = "Ambíguo, comparar os candidatos manualmente"
@@ -717,6 +814,10 @@ def locate_sites(old, new, sites, changes):
         row = by_method.get(name, {})
         hits = row.get("candidates", [])
         options = [match.location()] if match else hits[:3] if ambiguous(hits) else hits[:1]
+        if site.get("dependency") == "navigation.street":
+            site["method_evidence"] = [dict(hit, parameters=descriptor(hit["method"]).split(")")[0][1:],
+                                            same_descriptor=descriptor(hit["method"]) == descriptor(signature))
+                                       for hit in hits]
         popup = patch_sites.popup_source(site)
         if popup:
             options = [option for option in options
@@ -751,13 +852,13 @@ def locate_sites(old, new, sites, changes):
     patch_sites.locate_route_helpers(new.root, sites)
 
 
-def analyze(reference, candidate, sites):
+def analyze(reference, candidate, sites, popup_ids=None):
     edits = json.loads((c.PATCHES / "edits.json").read_text(encoding="utf8"))
     old = Tree(reference)
     origins = defaultdict(set)
     targets = collect(old, edits, (c.PATCHES / "added").rglob("*.smali"), c.REFLECTION, sites, origins)
     new = Tree(candidate)
-    count, changes = compare(old, new, targets, origins)
+    count, changes = compare(old, new, targets, origins, popup_ids)
     locate_sites(old, new, sites, changes)
     return count, changes
 
@@ -788,7 +889,9 @@ def run(args):
             if c.Smali(folder).roots:
                 return folder
             if role == "candidate":
-                base = c.check_packages(folder, report)
+                base = c.check_packages(folder, report, popup_ids)
+                data["popup_resources"] = [dict(name=name, original=value, candidate=popup_ids.get(name, []))
+                                           for value, name in c.PACKAGES["map.popup_resources"]["resources"].items()]
                 data["packages"] = True
             else:
                 base = folder / "waze.apk"
@@ -803,7 +906,7 @@ def run(args):
                 decoded[key] = c.decode(base, args.apktool, tmp)
             return decoded[key]
 
-        decoded = {}
+        decoded, popup_ids = {}, {}
         if args.post_patch:
             data.update(mode="post-patch", candidate=str(args.post_patch))
             if not c.Smali(args.post_patch).roots:
@@ -814,7 +917,7 @@ def run(args):
             reference = original(args.reference, "reference")
             candidate = original(args.candidate, "candidate")
             c.check_smali(candidate, report)
-            data["methods"], data["changes"] = analyze(reference, candidate, data["sites"])
+            data["methods"], data["changes"] = analyze(reference, candidate, data["sites"], popup_ids)
 
     failed = [r for r in rows if r["errors"]]
     data["review_ids"] = sorted({key for row in failed + data["changes"] for key in row["ids"]})

@@ -84,7 +84,7 @@ def check_popup_resources(dump):
             raise ValueError(f"Expected {key} {name}, found {resources.get(key)}")
 
 
-def check_packages(folder, report):
+def check_packages(folder, report, popup_ids=None):
     base = folder / "waze.apk"
     if not base.exists():
         base = folder / "base.apk"
@@ -111,6 +111,10 @@ def check_packages(folder, report):
                                 encoding="utf8", errors="replace")
         if result.returncode:
             raise ValueError(result.stderr)
+        if popup_ids is not None:
+            for value, name in re.findall(r"^\s*resource (0x[0-9a-f]+) (\S+)", result.stdout, re.M):
+                if name in PACKAGES["map.popup_resources"]["resources"].values():
+                    popup_ids.setdefault(name, []).append(value)
         check_popup_resources(result.stdout)
 
     def check_arm():

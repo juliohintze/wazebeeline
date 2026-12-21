@@ -166,11 +166,68 @@ def search(reference, candidate, offset, words):
     return dict(status=status, candidates=found, window_words=len(words), fixed_words=mask.count(0xffffffff))
 
 
+def related_calls(image, offset, count):
+    result = []
+    for pc in range(offset, min(image.end, offset + 4 * count), 4):
+        word, = struct.unpack_from("<I", image.data, pc)
+        if word == 0xd65f03c0:
+            break
+        if word & 0xfc000000 == 0x94000000:
+            delta = ((word & 0x3ffffff) ^ 0x2000000) - 0x2000000
+            result.append(dict(pc=hex(pc), target=hex(pc + delta * 4)))
+        elif word & 0x9f000000 == 0x10000000:
+            imm = ((word >> 5 & 0x7ffff) << 2) | (word >> 29 & 3)
+            result.append(dict(pc=hex(pc), address=hex(pc + ((imm ^ 0x100000) - 0x100000))))
+    return result
+
+
+def interior_matches(reference, candidate, offset):
+    # Interior anchors are evidence only. They may be inside an extracted helper.
+    words = WINDOW.unpack_from(reference.data, offset)
+    end = words.index(0xd65f03c0) if 0xd65f03c0 in words else len(words)
+    for skip in (2, 4, 8):
+        if end - skip < 5:
+            continue
+        anchor = offset + 4 * skip
+        match = search(reference, candidate, anchor, words[skip:end])
+        if match["status"] == "unique":
+            hit = int(match["candidates"][0]["offset"], 16)
+            return dict(reference_anchor=hex(anchor), candidate_anchor=hex(hit),
+                        words=end-skip, reference_calls=related_calls(reference, anchor, end-skip),
+                        candidate_calls=related_calls(candidate, hit, end-skip))
+
+
+def branch(image, pc):
+    if not image.start <= pc <= image.end - 4:
+        return None
+    word, = struct.unpack_from("<I", image.data, pc)
+    if word & 0xff00001f not in (0x5400000a, 0x5400000b):
+        return None
+    delta = ((word >> 5 & 0x7ffff) ^ 0x40000) - 0x40000
+    return dict(pc=hex(pc), condition="LT" if word & 1 else "GE",
+                taken=hex(pc + 4 * delta), fallthrough=hex(pc + 4))
+
+
 def compare(reference, candidate, offsets, exports):
     routines = {}
     for key, offset in offsets.items():
         row = locate(reference, candidate, offset)
         row["reference"] = hex(offset)
+        if row["status"] == "missing":
+            hint = interior_matches(reference, candidate, offset)
+            if hint:
+                row["review_only"] = hint
+        elif row["status"] == "unique":
+            hit = int(row["candidates"][0]["offset"], 16)
+            row["calls"] = related_calls(candidate, hit, row["window_words"])
+            before = related_calls(reference, offset, row["window_words"])
+            if len(before) == len(row["calls"]):
+                for old, new in zip(before, row["calls"]):
+                    for field in ("target", "address"):
+                        if field in old and field in new:
+                            for name, address in offsets.items():
+                                if hex(address) == old[field]:
+                                    new["reference_routine"] = name
         routines[key] = row
     symbols = {}
     for key, name in exports.items():
@@ -217,6 +274,38 @@ def analyze(folder, reference_folder=c.APKS):
         elif key in report["exports"] and row["candidates"][0]["offset"] != report["exports"][key]["candidate"]:
             errors.append(f"JNI offset disagrees with instruction match: {key}")
     arrival = [report["routines"][k] for k in ("arrivalDecision", "arrivalStop", "continueGuidance")]
+    baseline = branch(reference, offsets["arrivalDecision"])
+    possible = {int(hit["offset"], 16) for hit in arrival[0]["candidates"]}
+    if baseline and not possible:
+        pc = offsets["arrivalDecision"]
+        words = WINDOW.unpack_from(reference.data, pc)
+        # Invert only the condition. Never promote these hits to verified offsets.
+        inverse = search(reference, candidate, pc, (words[0] ^ 1, *words[1:]))
+        possible.update(int(hit["offset"], 16) for hit in inverse["candidates"])
+        # A reordered arrival block can leave only the setup before the decision intact.
+        for distance in range(5, 25):
+            start = pc - 4 * distance
+            if possible or start < reference.start:
+                break
+            prefix = struct.unpack_from("<5I", reference.data, start)
+            if 0xd65f03c0 in prefix:
+                break
+            anchor = search(reference, candidate, start, prefix)
+            if anchor["status"] != "unique":
+                continue
+            origin = int(anchor["candidates"][0]["offset"], 16)
+            for delta in range(max(5, distance-4), distance+5):
+                address = origin + 4 * delta
+                if branch(candidate, address):
+                    possible.add(address)
+    for successor in arrival[1:]:
+        possible.update(int(hit["offset"], 16) - 4 for hit in successor["candidates"])
+    branches = []
+    for pc in sorted(possible):
+        info = branch(candidate, pc)
+        if info and baseline:
+            branches.append(dict(**info, inverted=info["condition"] != baseline["condition"]))
+    report["arrival_review"] = dict(reference=baseline, candidates=branches, review_only=True)
     if all(row["status"] == "unique" for row in arrival):
         sites = [int(row["candidates"][0]["offset"], 16) for row in arrival]
         if not arrival_matches(candidate.data, *sites):

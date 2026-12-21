@@ -16,7 +16,7 @@ const first = Number(library.readBigUInt64LE(32));
 const headers = Array.from({length: library.readUInt16LE(56)}, (_, i) => first + i * library.readUInt16LE(54));
 const rx = headers.find(h => library.readUInt32LE(h) === 1 && library.readUInt32LE(h+4) === 5);
 const start = Number(library.readBigUInt64LE(rx+32));
-if (start !== 0x4376e00 || library.readBigUInt64LE(rx+40) !== BigInt(start) ||
+if (start !== 0x4001880 || library.readBigUInt64LE(rx+40) !== BigInt(start) ||
         library.readUInt32LE(reroute) !== 0xa9be7bfd || library.readUInt32LE(timeout) !== 0xd100c3ff) {
     throw new Error('Unexpected ARM64 layout');
 }
@@ -41,7 +41,7 @@ const request = Buffer.from(native.skipWaypoint + '\0');
 const signature = Buffer.from(native.signature + '\0');
 const sig = names + status.length + request.length;
 const end = sig + signature.length + hold.length;
-if (end > 0x4378000 || library.subarray(start, end).some(byte => byte !== 0)) {
+if (end > 0x4004000 || library.subarray(start, end).some(byte => byte !== 0)) {
     throw new Error('Unexpected segment padding');
 }
 
@@ -74,21 +74,22 @@ const timer = [
     branch(renew+12, getDelay),
     0x7100001f, 0x529d4c08, 0x1a88c000,  // positive delay or 60000 ms
     branch(renew+28, prepareTimer),
-    0x52801541,                           // power.cc timer site 0xaa
+    0x52801561,                           // power.cc timer site 0xab
     branch(renew+36, schedule),
     0xf84107fe, 0xd65f03c0,
     0xf84107fe, library.readUInt32LE(timeout), branch(renew+56, timeout+4, false),
 ];
-// The original B.GE follows the final-destination distance comparison.
-// Preserve its flags until B.GE. Only the taken path may call Java.
+// The original B.LT follows the final-destination distance comparison.
+// Preserve its flags until B.LT. Only the fallthrough path may call Java.
 // Waze already saved LR and keeps guidance arguments in x19-x22.
-if (library.readUInt32LE(arrivalDecision) !== 0x5400000a + (arrivalStop-arrivalDecision)*8 ||
+if (library.readUInt32LE(arrivalDecision) !== 0x5400000b + (continueGuidance-arrivalDecision)*8 ||
+        arrivalStop !== arrivalDecision + 4 ||
         library.readUInt32LE(continueGuidance) !== 0x12000280) {
     throw new Error('Unexpected destination decision');
 }
 const guard = [
-    0x5400004a, // b.ge +8
-    branch(arrival+4, arrivalDecision+4, false),
+    0x5400004a, // b.ge +8 to check readiness on final arrival
+    branch(arrival+4, continueGuidance, false),
     branch(arrival+8, ready),
     0x37000040, // tbnz w0,#0,+8
     branch(arrival+16, arrivalStop, false),

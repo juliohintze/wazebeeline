@@ -156,8 +156,8 @@ class RehearsalTests(unittest.TestCase):
                     shutil.copyfile(DECODED / file, dest)
                     continue
                 text = (DECODED / file).read_text(encoding="utf8")
-                text = text.replace("Lcom/waze/location/bp;", "Lcom/waze/location/zzx;")
-                text = text.replace(" q(Lcom/waze/location/ap;)V", " stageFix(Lcom/waze/location/ap;)V")
+                text = text.replace("Lcom/waze/location/br;", "Lcom/waze/location/zzx;")
+                text = text.replace(" r(Lcom/waze/location/as;)V", " stageFix(Lcom/waze/location/as;)V")
                 dest.write_bytes(("\n" + text).encode())
 
             sites = []

@@ -5,11 +5,11 @@
 .field private final dismiss:Lg/h/a/a;
 .field private final item:Lcom/waze/place/data/AddressItem;
 
-.method public constructor <init>(Lg/h/a/a;Lcom/waze/map/main/bn;)V
+.method public constructor <init>(Lg/h/a/a;Lcom/waze/map/main/bo;)V
     .locals 0
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
     iput-object p1, p0, LMoto2CopyCoordinates;->dismiss:Lg/h/a/a;
-    invoke-virtual {p2}, Lcom/waze/map/main/bn;->c()Lcom/waze/place/data/AddressItem;
+    invoke-virtual {p2}, Lcom/waze/map/main/bo;->c()Lcom/waze/place/data/AddressItem;
     move-result-object p2
     iput-object p2, p0, LMoto2CopyCoordinates;->item:Lcom/waze/place/data/AddressItem;
     return-void

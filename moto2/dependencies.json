@@ -1,5 +1,5 @@
 {
-  "version": "5.29.5.0",
+  "version": "5.30.0.0",
   "certificate": "b81f5e5839ecbff5b8bddaf799041e6439b6c84bf5f7c3cc0c8a29dafa9d2b25",
   "apkHashes": "apks.sha256",
   "patches": "smali-patches",
@@ -13,22 +13,22 @@
   "native": {
     "split": "split_config.arm64_v8a.apk",
     "library": "lib/arm64-v8a/libwaze.so",
-    "inputSha256": "5e29e7c4dfa344e8fbae91f5a1b5a4e58e1c2cf534bad7bc7d0a72f97ba8a6e8",
-    "outputSha256": "d45ef56651164bd4e64acbf5e2cb7021ad6c093ea091cced1583c35164d063fc",
+    "inputSha256": "f84ce4a2d3b6d925bd8c65ce93469c352001af8b8089b6c2d69cea34ec32d065",
+    "outputSha256": "39e01b2859fac091514527293d1603a501cda99e18fdb6f3d6649de0ab4e641f",
     "offsets": {
-      "reroute": "0x2ca9f4c",
-      "hasWaypoint": "0x2ed713c",
-      "resetNearWaypoint": "0x2ed7150",
-      "skipWaypoint": "0x2ed7170",
-      "arrivalDecision": "0x2eb7c34",
-      "arrivalStop": "0x2eb7c90",
-      "continueGuidance": "0x2eb7cd4",
-      "timeout": "0x2eeca4c",
-      "getDelay": "0x2eecbe8",
-      "prepareTimer": "0x2eecf0c",
-      "schedule": "0x2d041f0",
-      "manager": "0x2c9f760",
-      "javaBoolean": "0x3f561d4"
+      "reroute": "0x2b96880",
+      "hasWaypoint": "0x2d9a92c",
+      "resetNearWaypoint": "0x2d9a94c",
+      "skipWaypoint": "0x2d9a96c",
+      "arrivalDecision": "0x2d7dfb4",
+      "arrivalStop": "0x2d7dfb8",
+      "continueGuidance": "0x2d7e00c",
+      "timeout": "0x2dadac8",
+      "getDelay": "0x2dadcac",
+      "prepareTimer": "0x2dadf60",
+      "schedule": "0x2be8d3c",
+      "manager": "0x2b8cdb4",
+      "javaBoolean": "0x3e10d60"
     },
     "exports": {
       "reroute": "Java_com_waze_navigate_DriveToNativeManager_rerouteNTV",
@@ -57,9 +57,9 @@
       "ids": "MAP-07",
       "review": "Verify both original menu strings and the copy icon against the base resource table.",
       "resources": {
-        "0x7f120812": "string/MAP_POPUP_MENU_PREVIEW",
-        "0x7f120813": "string/MAP_POPUP_MENU_SET_PARKED",
-        "0x7f0805b3": "drawable/list_copy_link"
+        "0x7f120816": "string/MAP_POPUP_MENU_PREVIEW",
+        "0x7f120817": "string/MAP_POPUP_MENU_SET_PARKED",
+        "0x7f0805ab": "drawable/list_copy_link"
       }
     },
     "package.base": {
@@ -83,26 +83,31 @@
     "map.coordinates_views": {
       "stem": "h",
       "ids": "MAP-07",
-      "review": "Follow MAP_POPUP_MENU_PREVIEW and MAP_POPUP_MENU_SET_PARKED in view/popups/a/h.q. Verify drawable/list_copy_link (0x7f0805b3), action 3 after parking, and b passing the selected AddressItem latitude then longitude in microdegrees to Moto2Waze.copyCoordinates(II)V.",
-      "hooks": {"q": ":moto2_copy_coordinates", "b": "copyCoordinates"}
+      "review": "Follow MAP_POPUP_MENU_PREVIEW and MAP_POPUP_MENU_SET_PARKED in view/popups/a/h.q. Verify drawable/list_copy_link (0x7f0805ab), action 3 after parking, and b passing the selected AddressItem latitude then longitude in microdegrees to Moto2Waze.copyCoordinates(II)V.",
+      "hooks": {
+        "q": ":moto2_copy_coordinates",
+        "b": "copyCoordinates"
+      }
     },
     "map.coordinates_compose": {
-      "stem": "bs",
+      "stem": "bt",
       "ids": "MAP-07",
-      "review": "Trace DetailsOverflowSheet in map/main/bs.a to cb.w. Verify the drawable, composer, dismiss callback and bn selection after the optional report row.",
-      "hooks": {"a": ":moto2_copy_coordinates"}
+      "review": "Trace DetailsOverflowSheet in map/main/bt.a to cc.t. Verify the drawable, composer, dismiss callback and bo selection after the optional report row.",
+      "hooks": {
+        "a": ":moto2_copy_coordinates"
+      }
     },
     "map.coordinates_callback": {
       "stem": "Moto2CopyCoordinates",
       "ids": "MAP-07",
-      "review": "Check Kotlin Function0.invoke, bn.c returning the selected AddressItem, getLatitudeInt/getLongitudeInt and copyCoordinates(II)V before dismissal."
+      "review": "Check Kotlin Function0.invoke, bo.c returning the selected AddressItem, getLatitudeInt/getLongitudeInt and copyCoordinates(II)V before dismissal."
     },
     "location.fix": {
-      "stem": "bp",
+      "stem": "br",
       "ids": "GPS-01 GPS-02 VIA-01 VIA-02 MAP-01 MAP-04",
       "review": "Trace the Android location passed to onLocation.",
       "hooks": {
-        "q": "onLocation"
+        "r": "onLocation"
       }
     },
     "navigation.speed_limit": {
@@ -126,17 +131,29 @@
       "stem": "LocationNativeManager",
       "ids": "NAV-10 GPS-02",
       "review": "Follow ProviderPosition.getMatcherInfo to MatchedPositionProto.getStreetName and onCurrentStreet(String). Guidance labels may anticipate a turn.",
-      "hooks": {"d": "onCurrentStreet"}
+      "hooks": {
+        "e": "onCurrentStreet"
+      }
     },
     "navigation.instructions": {
-      "stem": "ch",
+      "stem": "cg",
       "ids": "NAV-02 NAV-03 ALT-01",
       "review": "Trace current and next instructions through distance, turn enum and optional exit. Check directional names against both guidance and route markers.",
-      "guidanceNames": ["APPROACHING_DESTINATION", "CONTINUE_STRAIGHT"],
+      "guidanceNames": [
+        "APPROACHING_DESTINATION",
+        "CONTINUE_STRAIGHT"
+      ],
       "roundaboutNames": [
-        "ROUNDABOUT_ENTER", "ROUNDABOUT_EXIT", "ROUNDABOUT_LEFT", "ROUNDABOUT_RIGHT",
-        "ROUNDABOUT_STRAIGHT", "ROUNDABOUT_U", "ROUNDABOUT_EXIT_LEFT", "ROUNDABOUT_EXIT_RIGHT",
-        "ROUNDABOUT_EXIT_STRAIGHT", "ROUNDABOUT_EXIT_U"
+        "ROUNDABOUT_ENTER",
+        "ROUNDABOUT_EXIT",
+        "ROUNDABOUT_LEFT",
+        "ROUNDABOUT_RIGHT",
+        "ROUNDABOUT_STRAIGHT",
+        "ROUNDABOUT_U",
+        "ROUNDABOUT_EXIT_LEFT",
+        "ROUNDABOUT_EXIT_RIGHT",
+        "ROUNDABOUT_EXIT_STRAIGHT",
+        "ROUNDABOUT_EXIT_U"
       ],
       "hooks": {
         "<init>": "onInstruction"
@@ -157,8 +174,8 @@
       "ids": "NAV-03 NAV-04 NAV-05 NAV-06 GPS-02 MAP-02 MAP-03 ALT-02 DST-07",
       "review": "Find the active route callback and geometry decoder together.",
       "hooks": {
-        "h": "onRoute",
-        "l": "moto2RouteGeometry"
+        "j": "onRoute",
+        "m": "moto2RouteGeometry"
       }
     },
     "navigation.state": {
@@ -178,7 +195,7 @@
       }
     },
     "settings.header": {
-      "stem": "ct",
+      "stem": "cv",
       "ids": "UI-01 TPM-01 TPM-03",
       "review": "Locate the settings header spacing branch.",
       "hooks": {
@@ -190,7 +207,7 @@
       "ids": "UI-01 UI-03 CON-01 CON-03 TPM-01",
       "review": "Follow the main settings list before page rendering.",
       "hooks": {
-        "G": "insertPage"
+        "K": "insertPage"
       }
     },
     "native.predicates": {
@@ -232,7 +249,7 @@
       "stem": "Moto2StopNavigation",
       "publicStaticBridge": "com/waze/navigate/Moto2StopNavigation->request()V",
       "ids": "NAV-08",
-      "review": "Trace both StopFollowNTV and stopNavigationNTV."
+      "review": "Trace Handler.post on WazeNativeLooperDispatcher to ActiveNavigationRouteNativeManager.stopNavigationNTV."
     },
     "alerts.query": {
       "stem": "Moto2RadarQuery",
@@ -301,16 +318,16 @@
       "ids": "UI-02 DST-01 DST-02 DST-04 DST-05 DST-06 DBG-04",
       "review": "Find the static resolver returning a service by Class.",
       "contracts": [
-        "d/c/a/d +e(Ljava/lang/Class;)Ljava/lang/Object;"
+        "g/a/c +bh(Ljava/lang/Class;)Ljava/lang/Object;"
       ]
     },
     "search.callbacks": {
       "ids": "DST-01 DST-02 DST-04 DST-05 DST-06 DBG-04",
       "review": "Check continuation resume, suspended marker and callback argument.",
       "contracts": [
-        "g/d/e getContext()Lg/d/k; resumeWith(Ljava/lang/Object;)V",
+        "g/d/e getContext()Lg/d/j; resumeWith(Ljava/lang/Object;)V",
         "g/d/a/a +a:Lg/d/a/a;",
-        "g/d/l +a:Lg/d/l;",
+        "g/d/k +a:Lg/d/k;",
         "g/h/a/l invoke(Ljava/lang/Object;)Ljava/lang/Object;",
         "g/ab +a:Lg/ab;"
       ]
@@ -319,35 +336,35 @@
       "ids": "DST-04 DST-05",
       "review": "Trace category to result list and coordinates. Verify the name getter reads field g. C reads another field.",
       "contracts": [
-        "com/waze/search/bd h(Lcom/waze/ba/d/x;Ljava/util/Set;Lcom/waze/co/d;Lg/d/e;)Ljava/lang/Object;",
-        "com/waze/ba/d/x",
-        "com/waze/ba/c/e <init>(Ljava/lang/String;)V",
-        "com/waze/co/d +MOBILE:Lcom/waze/co/d;",
-        "d/b/c +b(Ljava/lang/Object;)V",
-        "com/waze/search/bc n()Lcom/waze/ba/c/l;",
-        "com/waze/ba/c/l d()Ljava/util/List;",
-        "com/waze/ba/d/n D()Ljava/lang/String; i()Lcom/waze/shared_infra/h/b;",
+        "com/waze/search/bd h(Lcom/waze/map/h/r;Ljava/util/Set;Lcom/waze/cq/d;Lg/d/e;)Ljava/lang/Object;",
+        "com/waze/bb/d/x",
+        "com/waze/bb/c/e <init>(Ljava/lang/String;)V",
+        "com/waze/cq/d +MOBILE:Lcom/waze/cq/d;",
+        "d/a/e/l +e(Ljava/lang/Object;)V",
+        "com/waze/search/bc a()Lcom/waze/bb/c/l;",
+        "com/waze/bb/c/l d()Ljava/util/List;",
+        "com/waze/bb/d/n D()Ljava/lang/String; i()Lcom/waze/shared_infra/h/b;",
         "com/waze/shared_infra/h/b a()D b()D",
-        "com/waze/ba/d/x +p(Lcom/waze/ba/d/n;)Lcom/waze/place/data/q;"
+        "com/waze/bb/d/x +j(Lcom/waze/bb/d/n;)Lcom/waze/place/data/q;"
       ]
     },
     "favorites.load": {
       "ids": "DST-01 DST-02 DST-04 DBG-04",
-      "review": "Follow k.a through o.e to Favorites. Check address and display name separately.",
+      "review": "Follow favorites/j.a to Favorites and main_screen/os_share/e.g and h. Check address and display name separately.",
       "contracts": [
-        "com/waze/favorites/k a(Lg/h/a/l;)V",
+        "com/waze/favorites/j a(Lg/h/a/l;)V",
         "com/waze/jni/protos/favorites/Favorites getFavoritesList()Ljava/util/List;",
         "com/waze/jni/protos/favorites/Favorite",
-        "com/waze/favorites/d <init>(Lcom/waze/jni/protos/favorites/Favorite;)V d()Lcom/waze/place/data/AddressItem; e()Ljava/lang/String;"
+        "com/waze/main_screen/os_share/e <init>(Lcom/waze/jni/protos/favorites/Favorite;)V g()Lcom/waze/place/data/AddressItem; h()Ljava/lang/String;"
       ]
     },
     "navigation.waypoint_state": {
       "ids": "DST-05 DST-06",
-      "review": "Trace waypoint validation in modules/navigation/y to the state updated by navigate/cx.g.",
+      "review": "Trace waypoint validation in modules/navigation/y to the state read via navigate/du.P and ce.d.",
       "contracts": [
-        "com/waze/navigate/dw P()Lkotlinx/coroutines/b/cd;",
-        "kotlinx/coroutines/b/cd d()Ljava/lang/Object;",
-        "com/waze/navigate/dw y()Z"
+        "com/waze/navigate/du P()Lkotlinx/coroutines/b/ce;",
+        "kotlinx/coroutines/b/ce d()Ljava/lang/Object;",
+        "com/waze/navigate/du y()Z"
       ]
     },
     "navigation.request": {
@@ -357,16 +374,16 @@
         "com/waze/place/data/AddressItem",
         "com/waze/place/data/q",
         "com/waze/modules/navigation/ae <init>(Lcom/waze/place/data/AddressItem;)V <init>(Lcom/waze/place/data/q;)V",
-        "com/waze/modules/navigation/ak <init>(Lcom/waze/modules/navigation/ad;Lcom/waze/modules/navigation/ag;Lcom/waze/modules/a/a/b;ZLcom/waze/modules/navigation/ap;Lcom/waze/modules/navigation/ao;ZLcom/waze/modules/navigation/an;Ljava/util/UUID;I)V",
+        "com/waze/modules/navigation/ak <init>(Lcom/waze/modules/navigation/ad;Lcom/waze/modules/navigation/ag;Lcom/waze/modules/a/a/c;ZLcom/waze/modules/navigation/ap;Lcom/waze/modules/navigation/ao;ZLcom/waze/modules/navigation/an;Ljava/util/UUID;I)V",
         "com/waze/modules/navigation/ad +z:Lcom/waze/modules/navigation/ad;",
         "com/waze/modules/navigation/ag",
         "com/waze/modules/navigation/an",
         "com/waze/modules/navigation/ap +a:Lcom/waze/modules/navigation/ap; +b:Lcom/waze/modules/navigation/ap;",
         "com/waze/modules/navigation/ao +b:Lcom/waze/modules/navigation/ao;",
         "com/waze/modules/navigation/ah +a:Lcom/waze/modules/navigation/ah;",
-        "com/waze/modules/navigation/bn e(Lcom/waze/modules/navigation/ak;)Lcom/waze/shared_infra/coordinators/c;",
-        "com/waze/shared_infra/coordinators/c d()Lkotlinx/coroutines/an;",
-        "kotlinx/coroutines/an c(Lg/d/e;)Ljava/lang/Object;"
+        "com/waze/modules/navigation/bn e(Lcom/waze/modules/navigation/ak;)Lcom/waze/sharedui/d/a/b;",
+        "com/waze/sharedui/d/a/b n()Lkotlinx/coroutines/ao;",
+        "kotlinx/coroutines/ao c(Lg/d/e;)Ljava/lang/Object;"
       ]
     }
   }

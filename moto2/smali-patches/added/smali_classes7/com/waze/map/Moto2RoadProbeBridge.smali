@@ -13,7 +13,7 @@
 
 .method private static manager()Lcom/waze/map/z;
     .locals 3
-    invoke-static {}, Ld/c/a/d;->h()Lorg/a/d/a;
+    invoke-static {}, Lg/a/c;->bk()Lorg/a/d/a;
     move-result-object v0
     new-instance v1, Lg/h/b/m;
     const-class v2, Lcom/waze/map/s;

@@ -18,18 +18,42 @@ ARM = checks.APKS / "split_config.arm64_v8a.apk"
 
 class WazeTests(unittest.TestCase):
     @unittest.skipUnless(DECODED.is_dir(), "requires a clean local decode")
+    def test_DST05_DST06_waypoint_flow_cannot_be_replaced_by_another_flow(self):
+        import migration
+        owner = "com/waze/navigate/du"
+        member = "P()Lkotlinx/coroutines/b/ce;"
+        contract = checks.REFLECTION["navigation.waypoint_state"]
+        self.assertIn(owner + " " + member, contract[1].splitlines())
+        caller = next(DECODED.glob("smali*/com/waze/modules/navigation/y.smali"))
+        self.assertIn(f"L{owner};->{member}", caller.read_text(encoding="utf8"))
+        original = next(DECODED.glob("smali*/" + owner + ".smali"))
+        self.assertIsNone(checks.Smali(DECODED).validate(owner, member, False, True))
+        with tempfile.TemporaryDirectory() as tmp:
+            candidate = Path(tmp)
+            target = candidate / original.relative_to(DECODED)
+            target.parent.mkdir(parents=True)
+            target.write_text(original.read_text(encoding="utf8").replace(
+                member, "renamed" + member), encoding="utf8")
+            index = checks.Smali(candidate)
+            self.assertIsNone(index.validate(owner, "D" + member[1:], False, True))
+            self.assertTrue(index.validate(owner, member, False, True))
+            _, changes = migration.compare(migration.Tree(DECODED), migration.Tree(candidate),
+                                           {(owner, member): {"DST-05", "DST-06"}})
+            self.assertEqual("ausente", changes[0]["change"])
+
+    @unittest.skipUnless(DECODED.is_dir(), "requires a clean local decode")
     def test_MAP07_coordinate_contracts_and_migration(self):
         import migration
         edits = json.loads((checks.PATCHES / "edits.json").read_bytes())
         views, compose = [next(p for p in edits if p.endswith(suffix))
-                          for suffix in ("/view/popups/a/h.smali", "/map/main/bs.smali")]
+                          for suffix in ("/view/popups/a/h.smali", "/map/main/bt.smali")]
         for path in (views, compose):
             source = (DECODED / path).read_text(encoding="utf8")
             patched = checks.PATCH["patched_text"](source, edits[path])
-            self.assertLess(patched.index("0x7f120812"), patched.index("0x7f120813"))
-            self.assertLess(patched.index("0x7f120813"), patched.index("Copiar latitude e longitude"))
+            self.assertLess(patched.index("0x7f120816"), patched.index("0x7f120817"))
+            self.assertLess(patched.index("0x7f120817"), patched.index("Copiar latitude e longitude"))
             self.assertEqual(1, patched.count("Copiar latitude e longitude"))
-            self.assertIn("0x7f0805b3", patched)
+            self.assertIn("0x7f0805ab", patched)
         callback = next((checks.PATCHES / "added").rglob("Moto2CopyCoordinates.smali"))
         for source in (callback.read_text(encoding="utf8"),
                        "".join(edits[views]["edits"][0]["replacement"])):
@@ -85,10 +109,14 @@ class WazeTests(unittest.TestCase):
             return address + 4 * (offset if offset < 1 << 25 else offset - (1 << 26))
 
         # Execute the emitted arrival control flow with a stubbed JNI result.
-        guard = target(0x2eb7c34)
+        # The original B.LT continues guidance and falls through on arrival.
+        original = struct.unpack_from("<I", source, 0x2d7dfb4)[0]
+        self.assertEqual(0x5400000b, original & 0xff00001f)
+        self.assertEqual(0x2d7e00c, 0x2d7dfb4 + ((original >> 5) & 0x7ffff) * 4)
+        guard = target(0x2d7dfb4)
         ready = target(guard + 8, True)
-        self.assertEqual(0x2c9f760, target(ready + 4, True))
-        self.assertEqual(0x3f561d4, target(ready + 28))
+        self.assertEqual(0x2b8cdb4, target(ready + 4, True))
+        self.assertEqual(0x3e10d60, target(ready + 28))
         self.assertEqual(0xb40000c0, word(ready + 8))  # CBZ x0, restore and return false
         adr = word(ready + 16)
         self.assertEqual(0x10000002, adr & 0x9f00001f)
@@ -116,27 +144,27 @@ class WazeTests(unittest.TestCase):
             self.fail("Arrival guard loop")
 
         for connected in (False, True):
-            self.assertEqual((0x2eb7c38, 0), follow(False, connected))
-        self.assertEqual((0x2eb7c90, 1), follow(True, False))
-        self.assertEqual((0x2eb7cd4, 1), follow(True, True))
-        self.assertEqual(source[0x2eb7c38:0x2eb7cf8], result[0x2eb7c38:0x2eb7cf8])
+            self.assertEqual((0x2d7e00c, 0), follow(False, connected))
+        self.assertEqual((0x2d7dfb8, 1), follow(True, False))
+        self.assertEqual((0x2d7e00c, 1), follow(True, True))
+        self.assertEqual(source[0x2d7dfb8:0x2d7e024], result[0x2d7dfb8:0x2d7e024])
 
-        dispatch = target(0x2ca9f4c)
-        self.assertEqual(0x2ed713c, target(dispatch + 8, True))
+        dispatch = target(0x2b96880)
+        self.assertEqual(0x2d9a92c, target(dispatch + 8, True))
         # Both "no waypoint" and "no Moto II request" jump to the restore block.
         for pos in (12, 20):
             instruction = word(dispatch + pos)
             self.assertEqual(0x36000000, instruction & 0xfff8001f)
             self.assertEqual(32, pos + ((instruction >> 5) & 0x3fff) * 4)
-        self.assertEqual(0x2ed7150, target(dispatch + 24, True))
-        self.assertEqual(0x2ed7170, target(dispatch + 28, True))
-        self.assertEqual(source[0x2ca9f4c:0x2ca9f50], result[dispatch+40:dispatch+44])
-        self.assertEqual(0x2ca9f50, target(dispatch + 44))
-        timer = target(0x2eeca4c)
-        self.assertEqual(0x2eecbe8, target(timer + 12, True))
-        self.assertEqual(0x2eecf0c, target(timer + 28, True))
-        self.assertEqual(0x2d041f0, target(timer + 36, True))
-        self.assertEqual(0x2eeca50, target(timer + 56))
+        self.assertEqual(0x2d9a94c, target(dispatch + 24, True))
+        self.assertEqual(0x2d9a96c, target(dispatch + 28, True))
+        self.assertEqual(source[0x2b96880:0x2b96884], result[dispatch+40:dispatch+44])
+        self.assertEqual(0x2b96884, target(dispatch + 44))
+        timer = target(0x2dadac8)
+        self.assertEqual(0x2dadcac, target(timer + 12, True))
+        self.assertEqual(0x2dadf60, target(timer + 28, True))
+        self.assertEqual(0x2be8d3c, target(timer + 36, True))
+        self.assertEqual(0x2dadacc, target(timer + 56))
 
     def test_APK01_catalog_groups_are_unique_and_documented(self):
         with self.assertRaisesRegex(ValueError, "Duplicate"):
@@ -205,10 +233,10 @@ class WazeTests(unittest.TestCase):
 
     def test_search_uses_correct_venue_name_and_favorite_fields(self):
         source = (ROOT / "Moto2StopSearch.java").read_text(encoding="utf8")
-        for fragment in ('venue.getMethod("D")', 'favorite.getMethod("d")', 'favorite.getMethod("e")',
-                         'waze("favorites.k")', 'waze("ba.c.e")', 'waze("search.bc").getMethod("n")',
-                         'waze("ba.d.x").getMethod("p"', 'navigation.getMethod("P")',
-                         'Class.forName("kotlinx.coroutines.b.cd").getMethod("d")'):
+        for fragment in ('venue.getMethod("D")', 'favorite.getMethod("g")', 'favorite.getMethod("h")',
+                         'waze("favorites.j")', 'waze("bb.c.e")', 'waze("search.bc").getMethod("a")',
+                         'waze("bb.d.x").getMethod("j"', 'navigation.getMethod("P")',
+                         'Class.forName("kotlinx.coroutines.b.ce").getMethod("d")'):
             self.assertIn(fragment, source)
         self.assertNotIn("isNavigatingToWaypoint", source)
 

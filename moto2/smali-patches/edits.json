@@ -1,11 +1,11 @@
 {
   "smali_classes6/com/waze/location/LocationNativeManager.smali": {
-    "inputSha256": "5d2dc75828fd3ec17eaca47eb393a0025b5dd9bbe20b2c05d2851189ad5e7ac3",
-    "outputSha256": "d7826d3ade8e62a5cc0ef9eee66de83aa3b51a87129a1de43329b43a6e8ebf81",
+    "inputSha256": "90f07d5375fa87e9071af7c3dc6181f10a1d8808377480a7f1c72caab564ccd4",
+    "outputSha256": "0f69f7a2121bdff6a45456d102b347af1dfe0174283e489333ef17014b22e256",
     "edits": [
       {
-        "start": 191,
-        "end": 191,
+        "start": 215,
+        "end": 215,
         "replacement": [
           "    invoke-virtual {p1}, Lcom/waze/jni/protos/location/ProviderPosition;->getMatcherInfo()Lcom/waze/jni/protos/location/MatchedPositionProto;\n",
           "    move-result-object v0\n",
@@ -16,13 +16,13 @@
       }
     ]
   },
-  "smali_classes6/com/waze/location/bp.smali": {
-    "inputSha256": "c1de6afe1c26b457d7039f6eeb347a24612cdcaad2c869f46c523e20878c059e",
-    "outputSha256": "8b8111abd095d9eca5193d8f690cd16a39ac709a4bc8d69bb6ec09cea479c2b1",
+  "smali_classes6/com/waze/location/br.smali": {
+    "inputSha256": "ef332f0ceebd45bbb0ea81a320c6be2753ed9ef749308c18edc4715e7bfea120",
+    "outputSha256": "597a8e8338b3e2ada0a05234f56ee7a8675ed7f72dfbdc95ab7e5618e4832e42",
     "edits": [
       {
-        "start": 2774,
-        "end": 2774,
+        "start": 3101,
+        "end": 3101,
         "replacement": [
           "    invoke-static {v1}, LMoto2Waze;->onLocation(Landroid/location/Location;)V\n",
           "\n"
@@ -31,12 +31,12 @@
     ]
   },
   "smali_classes6/com/waze/location/LocationSensorNativeManagerBase.smali": {
-    "inputSha256": "c5e033024c491ab848904398023b983d9f1a9e51d340c3c468cfcb0ac8909b5a",
-    "outputSha256": "0afed51e9ca69f4afc4a317573b76edd990c6b48e51b19978d8dc782c1d3f60a",
+    "inputSha256": "33d42060309adfd119d385f871ad32f2de71691c1147643876eb1e212c709c50",
+    "outputSha256": "5eb5de5bd328f39f7254b2dc86dfae027242a81714e898157a9370f30fc65853",
     "edits": [
       {
-        "start": 341,
-        "end": 341,
+        "start": 376,
+        "end": 376,
         "replacement": [
           "    invoke-static {p4, p3}, LMoto2Waze;->onSpeedLimit(IZ)V\n"
         ]
@@ -44,20 +44,20 @@
     ]
   },
   "smali_classes5/com/waze/MainActivity.smali": {
-    "inputSha256": "3bf170c077dbb556ecc27291c4bde34fa273f70a3fdea40503c98c83f0b23aa5",
-    "outputSha256": "3e31ca6f2ba06682a00225c566af656f7c55d4cd906a350ed15ee9460bcf4ea1",
+    "inputSha256": "a615754c2025d3634d2ffad280690366a1473bbd9054a94300b6a9b52ccafad3",
+    "outputSha256": "a8c3fa8e5df919ef27d2eab47a07cec2494da103cbd73454e5c43204aef110cd",
     "edits": [
       {
-        "start": 3986,
-        "end": 3986,
+        "start": 3978,
+        "end": 3978,
         "replacement": [
           "    invoke-static {p0}, LMoto2Waze;->detach(Landroid/app/Activity;)V\n",
           "\n"
         ]
       },
       {
-        "start": 4267,
-        "end": 4267,
+        "start": 4259,
+        "end": 4259,
         "replacement": [
           "\n",
           "    invoke-static {p0}, LMoto2Waze;->attach(Landroid/app/Activity;)V\n",
@@ -66,26 +66,26 @@
       }
     ]
   },
-  "smali_classes6/com/waze/navigate/ch.smali": {
-    "inputSha256": "c99e35f0072737749ec041962ac0c1269253487fa8183733682b0f08720e39d4",
-    "outputSha256": "7f8bbda3a061719d93944836f33bb49ed19dabc7020cfc588ae3494d426bb730",
+  "smali_classes6/com/waze/navigate/cg.smali": {
+    "inputSha256": "1be588388d6317a954e6495c48136068d2907a169b2d027114c08ffd2e3110a0",
+    "outputSha256": "56d300f6ce0027eb1dd47a5942f4009992c534f8c386c16a89dabe12752aae56",
     "edits": [
       {
         "start": 64,
         "end": 64,
         "replacement": [
-          "    invoke-virtual {p1}, Lcom/waze/navigate/cg;->a()Lcom/waze/navigate/cv;\n",
+          "    invoke-virtual {p1}, Lcom/waze/navigate/cf;->a()Lcom/waze/navigate/ct;\n",
           "    move-result-object v0\n",
           "    if-eqz v0, :moto2_no_distance\n",
-          "    invoke-virtual {v0}, Lcom/waze/navigate/cv;->b()I\n",
-          297,
+          "    invoke-virtual {v0}, Lcom/waze/navigate/ct;->b()I\n",
+          "    move-result v0\n",
           "    goto :moto2_send\n",
           "    :moto2_no_distance\n",
           "    const/4 v0, -0x1\n",
           "    :moto2_send\n",
-          "    invoke-virtual {p1}, Lcom/waze/navigate/cg;->e()Ljava/lang/Integer;\n",
+          "    invoke-virtual {p1}, Lcom/waze/navigate/cf;->e()Ljava/lang/Integer;\n",
           "    move-result-object p2\n",
-          "    invoke-virtual {p1}, Lcom/waze/navigate/cg;->b()Lcom/waze/navigate/df;\n",
+          "    invoke-virtual {p1}, Lcom/waze/navigate/cf;->b()Lcom/waze/navigate/dd;\n",
           "    move-result-object p1\n",
           "    invoke-static {p1, v0, p2}, LMoto2Waze;->onInstruction(Ljava/lang/Enum;ILjava/lang/Integer;)V\n"
         ]
@@ -93,8 +93,8 @@
     ]
   },
   "smali_classes4/com/waze/navigate/NavigationSessionEtaNativeManager.smali": {
-    "inputSha256": "52d455f2c847a40089c92b455642ab5b32a83e83522fca53e7a1c4cfceb58cbc",
-    "outputSha256": "573245a3720c56b4d0cce50a45c18a96c5025d60bbe48cb61770b9b516492f5a",
+    "inputSha256": "8ed191b1b534a75da4f075f43599b86a83041fed2649d10c60c798f53943c8cf",
+    "outputSha256": "28172dc19e8a31faf2666112fbf83f760a95e1dc8afdb459f738a9ecc63dbe51",
     "edits": [
       {
         "start": 395,
@@ -129,21 +129,21 @@
     ]
   },
   "smali_classes6/com/waze/navigate/ActiveNavigationRouteNativeManager.smali": {
-    "inputSha256": "575a16fae5b19b5188bec85011702fabd575156fa7c85802a70f113d91ec24d8",
-    "outputSha256": "d176e1741b6741a9dc986bb2f4a40f16b476c4d8836ff2538e430301b373304c",
+    "inputSha256": "dbe9c8f45e06104b3808fb06c8e390ff9eb75cf153404596694e69e380286cea",
+    "outputSha256": "c34b11ebb79f4d92874028e40f338493bc4dbbdb9264035573f1713d40b6d36f",
     "edits": [
       {
-        "start": 681,
-        "end": 682,
+        "start": 699,
+        "end": 700,
         "replacement": [
-          885,
+          889,
           "\n",
           "    invoke-virtual {p1}, Lcom/waze/jni/protos/navigate/NavigationRoute;->getGeometry()Lcom/waze/jni/protos/navigate/PolylineGeometry;\n",
-          1515,
+          1519,
           "    invoke-static {v0}, Lcom/waze/navigate/ActiveNavigationRouteNativeManager;->moto2RoutePoints(Lcom/waze/jni/protos/navigate/PolylineGeometry;)[I\n",
-          1515,
+          1519,
           "    invoke-static {p1}, Lcom/waze/navigate/Moto2RouteMarkers;->read(Lcom/waze/jni/protos/navigate/NavigationRoute;)LMoto2Route$Markers;\n",
-          1332,
+          1336,
           "    invoke-virtual {p1}, Lcom/waze/jni/protos/navigate/NavigationRoute;->getRouteUUID()Ljava/lang/String;\n",
           "    move-result-object v2\n",
           "    invoke-virtual {p1}, Lcom/waze/jni/protos/navigate/NavigationRoute;->getTotalLengthMeters()J\n",
@@ -152,32 +152,32 @@
         ]
       },
       {
-        "start": 1023,
-        "end": 1023,
+        "start": 1027,
+        "end": 1027,
         "replacement": [
           "\n",
           "    invoke-static {p1}, Lcom/waze/navigate/ActiveNavigationRouteNativeManager;->moto2RouteGeometry(Lcom/waze/jni/protos/navigate/PolylineGeometry;)V\n"
         ]
       },
       {
-        "start": 1611,
-        "end": 1611,
+        "start": 1618,
+        "end": 1618,
         "replacement": [
           "\n",
           ".method private static moto2RouteGeometry(Lcom/waze/jni/protos/navigate/PolylineGeometry;)V\n",
-          1594,
+          1601,
           "\n",
           "    invoke-static {p0}, Lcom/waze/navigate/ActiveNavigationRouteNativeManager;->moto2RoutePoints(Lcom/waze/jni/protos/navigate/PolylineGeometry;)[I\n",
-          1515,
+          1519,
           "    invoke-static {v0}, LMoto2Waze;->onRouteGeometry([I)V\n",
-          1609,
-          1610,
+          1616,
+          1617,
           "\n",
           ".method private static moto2RoutePoints(Lcom/waze/jni/protos/navigate/PolylineGeometry;)[I\n",
-          1421,
+          1425,
           "\n",
           "    invoke-virtual {p0}, Lcom/waze/jni/protos/navigate/PolylineGeometry;->getPositionCount()I\n",
-          1386,
+          1390,
           "    mul-int/lit8 v1, v0, 0x2\n",
           "    new-array v1, v1, [I\n",
           "    const/4 v2, 0x0\n",
@@ -187,42 +187,42 @@
           "    invoke-virtual {p0, v2}, Lcom/waze/jni/protos/navigate/PolylineGeometry;->getPosition(I)Lcom/waze/jni/protos/Position$IntPosition;\n",
           "    move-result-object v4\n",
           "    invoke-virtual {v4}, Lcom/waze/jni/protos/Position$IntPosition;->getLatitude()I\n",
-          358,
+          359,
           "    aput v5, v1, v3\n",
           "    add-int/lit8 v3, v3, 0x1\n",
           "    invoke-virtual {v4}, Lcom/waze/jni/protos/Position$IntPosition;->getLongitude()I\n",
-          358,
+          359,
           "    aput v5, v1, v3\n",
           "    add-int/lit8 v3, v3, 0x1\n",
           "    add-int/lit8 v2, v2, 0x1\n",
           "    goto :moto2_position_loop\n",
           "    :moto2_position_done\n",
           "    return-object v1\n",
-          1610
+          1617
         ]
       }
     ]
   },
   "smali_classes4/com/waze/navigate/NavigationSessionEtaNativeManagerBase.smali": {
-    "inputSha256": "631ee43a5ed2070dc64d4ec65a4fc922297a0dcdee00823e9f4dfc7b988cf3a3",
-    "outputSha256": "54f33ec02ecb402219a51c8f4ed6c5480784a8fb5376ff12da2e8f43e37ffd42",
+    "inputSha256": "08c2ded01aa9e79b42ac91409dad9132187f051105daff719f944837bff42426",
+    "outputSha256": "7db77e25c03de894c5ec76cc930800664119c20da785d57a9bcd2f493f90c369",
     "edits": [
       {
-        "start": 346,
-        "end": 346,
+        "start": 340,
+        "end": 340,
         "replacement": [
           "    invoke-static {p1}, LMoto2Waze;->onNavigationStateChanged(Z)V\n"
         ]
       }
     ]
   },
-  "smali_classes5/com/waze/rtalerts/RtAlertsPopupNativeManager.smali": {
-    "inputSha256": "f14d5c7fa91062cd6b8ba463d35b6a5311162ae0f058dbadd723c3cbf5490a59",
-    "outputSha256": "e24d4411c134a38abb45e9d873e8497d7fd6543fbd5b52eec047f4a7a09534ed",
+  "smali_classes7/com/waze/rtalerts/RtAlertsPopupNativeManager.smali": {
+    "inputSha256": "c5508479f74bc1d18b9c9a90cccdcf13134f04a9d1a15a0ff63b4bb5f0c2bb34",
+    "outputSha256": "fdf11001653ede49eab8fd2b9c8ddbcc2dea5b48d3164cb5deccd5cbfd81add2",
     "edits": [
       {
-        "start": 50,
-        "end": 50,
+        "start": 48,
+        "end": 48,
         "replacement": [
           "    invoke-static {p1}, Lcom/waze/navigate/Moto2RouteMarkers;->onAlertPopup(Lcom/waze/jni/protos/rtalerts/RtAlertItem;)V\n",
           "\n"
@@ -230,23 +230,23 @@
       }
     ]
   },
-  "smali_classes7/com/waze/settings/ct.smali": {
-    "inputSha256": "84b4d5a7187d76f1e261e800d12dc6305c1b92fb6c30a6be5e899ed2770e9a65",
-    "outputSha256": "6bb53374c5c506924f05bb3bb36d222b82c3d5f61eff7eddcc6d0edf44677ccd",
+  "smali_classes7/com/waze/settings/cv.smali": {
+    "inputSha256": "da38c393ebce4da7d6b140d8fea06a333bd79df8be88a5fd79eb78c72d373f46",
+    "outputSha256": "85e43f0ec052d12ae48af6180cc43ed423ae368cd6759d0e84a95088cd47f7ee",
     "edits": [
       {
-        "start": 1083,
-        "end": 1083,
+        "start": 1081,
+        "end": 1081,
         "replacement": [
           "\n",
-          "    iget-object v1, p0, Lcom/waze/settings/ct;->f:Lcom/waze/settings/tree/g;\n",
+          "    iget-object v1, p0, Lcom/waze/settings/cv;->f:Lcom/waze/settings/tree/g;\n",
           "    instance-of v1, v1, Lcom/waze/settings/TpmsPage;\n",
           "    if-nez v1, :tpms_header_spacing\n"
         ]
       },
       {
-        "start": 1266,
-        "end": 1266,
+        "start": 1264,
+        "end": 1264,
         "replacement": [
           "    :tpms_header_spacing\n"
         ]
@@ -254,28 +254,28 @@
     ]
   },
   "smali_classes7/com/waze/settings/gf.smali": {
-    "inputSha256": "012ace9e7687bc19dc3e140143a9c9026ef2659b1204e0a107f249564c70b7ef",
-    "outputSha256": "da12859c4a736b1dcde631a41f208f78e7c9d27431337de83007ea6ed1b98441",
+    "inputSha256": "b58aa20eb6768d6bebdf0f5d71a34d3cf363b06e4e8cb893869485527514011c",
+    "outputSha256": "14a130a1e4085521f3fefedfe79810a7076323514bead9e8f5b341479563353f",
     "edits": [
       {
-        "start": 11627,
-        "end": 11627,
+        "start": 13088,
+        "end": 13088,
         "replacement": [
           "    invoke-static {v5}, Lcom/waze/settings/BeelineSetting;->insertPage(Ljava/util/List;)Ljava/util/List;\n",
           "\n",
-          15252,
+          "    move-result-object v5\n",
           "\n"
         ]
       }
     ]
   },
   "smali_classes5/com/waze/NativeManagerBase.smali": {
-    "inputSha256": "c8d5b534424024526c6f614f4304dc727fdfd4e1994c49296c79354cfea70750",
-    "outputSha256": "7320dff3a6d098868d900471327200903009da10facfcbabe74a76683fa150b2",
+    "inputSha256": "68d7cc03df5dd547434d8ff19a42d4b700dcb5da8903257a1b10db3b369a0daf",
+    "outputSha256": "67b64dab8cf8e57bd557af5294abc233ea3ea1ba6fad27bc4ad027b89789eb3e",
     "edits": [
       {
-        "start": 5905,
-        "end": 5905,
+        "start": 7525,
+        "end": 7525,
         "replacement": [
           "\n",
           ".method protected final isMoto2ConnectedJNI()Z\n",
@@ -284,31 +284,46 @@
           "    move-result v0\n",
           "    return v0\n",
           ".end method\n",
-          "\n.method protected final consumeMoto2WaypointJNI()Z\n    .locals 1\n    invoke-static {}, LMoto2WaypointRequest;->consume()Z\n    move-result v0\n    if-eqz v0, :done\n    invoke-static {}, LMoto2Waze;->onWaypointSkipStarted()V\n    :done\n    return v0\n.end method\n",
-          "\n.method protected final isMoto2ReadyJNI()Z\n    .locals 1\n    invoke-static {}, LMoto2Waze;->isBeelineConnected()Z\n    move-result v0\n    return v0\n.end method\n"
+          "\n",
+          ".method protected final consumeMoto2WaypointJNI()Z\n",
+          "    .locals 1\n",
+          "    invoke-static {}, LMoto2WaypointRequest;->consume()Z\n",
+          "    move-result v0\n",
+          "    if-eqz v0, :done\n",
+          "    invoke-static {}, LMoto2Waze;->onWaypointSkipStarted()V\n",
+          "    :done\n",
+          "    return v0\n",
+          ".end method\n",
+          "\n",
+          ".method protected final isMoto2ReadyJNI()Z\n",
+          "    .locals 1\n",
+          "    invoke-static {}, LMoto2Waze;->isBeelineConnected()Z\n",
+          "    move-result v0\n",
+          "    return v0\n",
+          ".end method\n"
         ]
       }
     ]
   },
   "smali_classes5/com/waze/WazeAppService.smali": {
-    "inputSha256": "39948298e3374af199fd42517c2dca52c39c591b384ac2477070674693c88286",
-    "outputSha256": "ad800a6e4ab40ed9a5334ee960abd898ed770dabcaa0948c0b9a183acc8a62b2",
+    "inputSha256": "85536cd4d8df53fbe330dc012c82945d201ec0a33282688aa0292ee52ce4ce0f",
+    "outputSha256": "37e0b34695aba215e0e7603901470aac447dfda5cf2a10ab2caa9023aed4384e",
     "edits": [
       {
-        "start": 647,
-        "end": 647,
+        "start": 606,
+        "end": 606,
         "replacement": [
           "    invoke-static {}, LMoto2Waze;->shouldKeepWazeAlive()Z\n",
           "    move-result p0\n",
-          "    if-nez p0, :cond_1\n",
+          "    if-nez p0, :cond_0\n",
           "\n"
         ]
       }
     ]
   },
-  "smali_classes6/com/waze/map/main/bs.smali": {
-    "inputSha256": "2c4e9727f69ca47c472e468817815b0e0fa8badebb07de0d5c6e7ab67978a564",
-    "outputSha256": "9514d7be5889aa750488af00e8afedd7c4bb1b2cf858fa34b8dcc32c5dbf39c3",
+  "smali_classes6/com/waze/map/main/bt.smali": {
+    "inputSha256": "02364989f89c190e0814fa8b0c70499cd3aeac1421e8f283d50783505eb753a3",
+    "outputSha256": "2f426e608c292ba23a63769f652b134c29d0f24933c3c706e3ec633f94268548",
     "edits": [
       {
         "start": 693,
@@ -316,24 +331,24 @@
         "replacement": [
           "    :moto2_copy_coordinates\n",
           "    const-string v8, \"Copiar latitude e longitude\"\n",
-          "    const v9, 0x7f0805b3\n",
+          "    const v9, 0x7f0805ab\n",
           "    const/4 v10, 0x0\n",
           "    new-instance v11, LMoto2CopyCoordinates;\n",
-          "    invoke-direct {v11, v2, v4}, LMoto2CopyCoordinates;-><init>(Lg/h/a/a;Lcom/waze/map/main/bn;)V\n",
+          "    invoke-direct {v11, v2, v4}, LMoto2CopyCoordinates;-><init>(Lg/h/a/a;Lcom/waze/map/main/bo;)V\n",
           "    const/4 v13, 0x0\n",
           "    const/4 v14, 0x0\n",
-          "    invoke-static/range {v8 .. v14}, Lcom/waze/map/main/cb;->w(Ljava/lang/String;IZLg/h/a/a;Landroidx/compose/runtime/Composer;II)V\n"
+          "    invoke-static/range {v8 .. v14}, Lcom/waze/map/main/cc;->t(Ljava/lang/String;IZLg/h/a/a;Landroidx/compose/runtime/Composer;II)V\n"
         ]
       }
     ]
   },
   "smali_classes7/com/waze/view/popups/a/h.smali": {
-    "inputSha256": "ee896a09f90df6b1109a3a46b781564c043f3225f9c223de58ea2bb9f9496ab1",
-    "outputSha256": "d8d77af3c6ff61ca7638decc4b5b9c7aad549845f856b7bded14d08343e22a40",
+    "inputSha256": "75da93dd87226f393cb8ee0098a09c4bd94b0cb9a423d337c71e887c11d92fbc",
+    "outputSha256": "4226031e26f3ed439d29d700275993b8c0fd8610d413eff8e204679b785b354b",
     "edits": [
       {
-        "start": 1598,
-        "end": 1598,
+        "start": 1597,
+        "end": 1597,
         "replacement": [
           "    const/4 p5, 0x3\n",
           "    if-ne p1, p5, :original_action\n",
@@ -348,11 +363,11 @@
         ]
       },
       {
-        "start": 2332,
-        "end": 2332,
+        "start": 2331,
+        "end": 2331,
         "replacement": [
           "    :moto2_copy_coordinates\n",
-          "    const v1, 0x7f0805b3\n",
+          "    const v1, 0x7f0805ab\n",
           "    invoke-direct {p0, v1}, Lcom/waze/view/popups/a/h;->E(I)Landroid/graphics/drawable/Drawable;\n",
           "    move-result-object v1\n",
           "    new-instance v2, Lcom/waze/sharedui/g/s;\n",

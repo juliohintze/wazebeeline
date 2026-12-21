@@ -7,13 +7,13 @@
     move-object v0, p0
     move-object v1, p1
     move-object v2, p1
-    invoke-static {p2}, Lcom/waze/ui/ab/b;->d(Ljava/lang/String;)Lcom/waze/ui/aa/n;
+    invoke-static {p2}, Lcom/waze/ui/t/h;->f(Ljava/lang/String;)Lcom/waze/ui/aa/n;
     move-result-object v3
     move-object v4, p3
-    sget-object v5, Lcom/waze/settings/bi;->a:Lcom/waze/settings/bi;
+    sget-object v5, Lcom/waze/settings/bj;->a:Lcom/waze/settings/bj;
     invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
     move-result-object v6
-    invoke-direct/range {v0 .. v6}, Lcom/waze/settings/tree/d/o;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bi;Ljava/util/List;)V
+    invoke-direct/range {v0 .. v6}, Lcom/waze/settings/tree/d/o;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bj;Ljava/util/List;)V
     return-void
 .end method
 
@@ -24,7 +24,7 @@
     const-string v2, "Spedal TPMS"
     invoke-static {}, LMoto2Settings;->tpmsIcon()Landroid/graphics/drawable/Drawable;
     move-result-object v3
-    invoke-static {v3}, Lcom/waze/settings/tree/a/d;->h(Landroid/graphics/drawable/Drawable;)Lcom/waze/settings/tree/d;
+    invoke-static {v3}, Lcom/waze/reports_v2/presentation/a/g;->m(Landroid/graphics/drawable/Drawable;)Lcom/waze/settings/tree/d;
     move-result-object v3
     invoke-direct {v0, v1, v2, v3}, Lcom/waze/settings/TpmsPage;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/settings/tree/d;)V
     invoke-virtual {v0}, Lcom/waze/settings/TpmsPage;->run()V
@@ -41,7 +41,7 @@
     invoke-direct {v1, v2, p0}, Lcom/waze/settings/TpmsContent;-><init>(Ljava/lang/String;Ljava/lang/Runnable;)V
     invoke-virtual {v0, v1}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
 
-    invoke-static {}, Lcom/waze/lo;->a()Landroid/content/Context;
+    invoke-static {}, Lcom/waze/ll;->a()Landroid/content/Context;
     move-result-object v1
     invoke-static {v1}, LMoto2Tpms;->codes(Landroid/content/Context;)[Ljava/lang/String;
     move-result-object v2

@@ -74,14 +74,14 @@
     const-string v1, "beeline"
     const-string v2, "BEELINE_SETTINGS"
     const-string v3, "Beeline"
-    invoke-static {v3}, Lcom/waze/ui/ab/b;->d(Ljava/lang/String;)Lcom/waze/ui/aa/n;
+    invoke-static {v3}, Lcom/waze/ui/t/h;->f(Ljava/lang/String;)Lcom/waze/ui/aa/n;
     move-result-object v3
     invoke-static {}, LMoto2Settings;->icon()Landroid/graphics/drawable/Drawable;
     move-result-object v4
-    invoke-static {v4}, Lcom/waze/settings/tree/a/d;->h(Landroid/graphics/drawable/Drawable;)Lcom/waze/settings/tree/d;
+    invoke-static {v4}, Lcom/waze/reports_v2/presentation/a/g;->m(Landroid/graphics/drawable/Drawable;)Lcom/waze/settings/tree/d;
     move-result-object v4
-    sget-object v5, Lcom/waze/settings/bi;->a:Lcom/waze/settings/bi;
-    invoke-direct/range {v0 .. v6}, Lcom/waze/settings/BeelinePage;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bi;Ljava/util/List;)V
+    sget-object v5, Lcom/waze/settings/bj;->a:Lcom/waze/settings/bj;
+    invoke-direct/range {v0 .. v6}, Lcom/waze/settings/BeelinePage;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bj;Ljava/util/List;)V
 
     new-instance v1, Ljava/util/ArrayList;
     invoke-direct {v1, p0}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V
@@ -97,7 +97,7 @@
 
 .method public Q()Z
     .locals 1
-    invoke-static {}, Lcom/waze/lo;->a()Landroid/content/Context;
+    invoke-static {}, Lcom/waze/ll;->a()Landroid/content/Context;
     move-result-object v0
     iget-object p0, p0, Lcom/waze/settings/BeelineSetting;->key:Ljava/lang/String;
     invoke-static {v0, p0}, LMoto2Settings;->read(Landroid/content/Context;Ljava/lang/String;)Z
@@ -129,14 +129,14 @@
     const-string v3, "PAIR_DEVICE"
     invoke-static {v3}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;
     move-result-object v3
-    invoke-static {v3}, Lcom/waze/ui/ab/b;->d(Ljava/lang/String;)Lcom/waze/ui/aa/n;
+    invoke-static {v3}, Lcom/waze/ui/t/h;->f(Ljava/lang/String;)Lcom/waze/ui/aa/n;
     move-result-object v3
     sget-object v4, Lcom/waze/settings/tree/c;->a:Lcom/waze/settings/tree/c;
-    sget-object v5, Lcom/waze/settings/bi;->a:Lcom/waze/settings/bi;
+    sget-object v5, Lcom/waze/settings/bj;->a:Lcom/waze/settings/bj;
     new-instance v6, Lcom/waze/settings/BeelineDevices;
     invoke-direct {v6}, Lcom/waze/settings/BeelineDevices;-><init>()V
     invoke-static {v6}, Ljava/util/Collections;->singletonList(Ljava/lang/Object;)Ljava/util/List;
     move-result-object v6
-    invoke-direct/range {v0 .. v6}, Lcom/waze/settings/tree/d/o;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bi;Ljava/util/List;)V
+    invoke-direct/range {v0 .. v6}, Lcom/waze/settings/tree/d/o;-><init>(Ljava/lang/String;Ljava/lang/String;Lcom/waze/ui/aa/n;Lcom/waze/settings/tree/d;Lcom/waze/settings/bj;Ljava/util/List;)V
     return-object v0
 .end method

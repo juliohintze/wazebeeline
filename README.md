@@ -43,10 +43,10 @@ The Moto II also has a **built-in saved places screen**. The integration syncs t
 
 ### 2. Supply the original APKs
 
-Create `waze-apks/5.29.5.0/` at the repository root and add the files from the same **Waze 5.29.5.0** release. This project provides the patches and integration code. Supply the APKs locally.
+Create `waze-apks/5.30.0.0/` at the repository root and add the files from the same **Waze 5.30.0.0** release. This project provides the patches and integration code. Supply the APKs locally.
 
 ```text
-waze-apks/5.29.5.0/
+waze-apks/5.30.0.0/
 ├── base.apk
 ├── split_config.arm64_v8a.apk
 ├── split_config.en.apk

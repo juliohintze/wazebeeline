@@ -71,13 +71,13 @@ class CompatibilityTests(unittest.TestCase):
         self.assertEqual(2, len(errors))
 
     def test_changed_favorites_and_collision_are_reported_together(self):
-        self.write_class("com/waze/favorites/k", ".method public a(I)V")
+        self.write_class("com/waze/favorites/j", ".method public a(I)V")
         self.write_class("com/waze/settings/TpmsPage", ".super Ljava/lang/Object;")
         rows = {}
         c.check_smali(self.folder, lambda label, ids, errors: rows.update({label: (ids, errors)}))
         ids, errors = rows["favorites.load"]
         self.assertIn("DST-01", ids)
-        self.assertTrue(any("favorites/k;->a(Lg/h/a/l;)V" in e for e in errors))
+        self.assertTrue(any("favorites/j;->a(Lg/h/a/l;)V" in e for e in errors))
         collision = next(row for label, row in rows.items() if label.endswith("TpmsPage.smali"))
         self.assertTrue(any("já existente" in e for e in collision[1]))
         self.assertEqual(1, len(list(self.dex.rglob("TpmsPage.smali"))))
@@ -85,7 +85,7 @@ class CompatibilityTests(unittest.TestCase):
     def test_patch_simulation_preserves_input_and_checks_both_hashes(self):
         source = ".class public LTest;\n.line 1\n"
         target = source + ".line 1\n"
-        relative = "smali_classes7/ch.smali"
+        relative = "smali_classes7/cg.smali"
         path = self.folder / relative
         path.write_text(source, encoding="utf8")
         patch = dict(inputSha256=c.PATCH["digest"](source), outputSha256=c.PATCH["digest"](target),

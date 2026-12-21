@@ -2,7 +2,7 @@
 
 Hex values represent GATT characteristic payloads unless marked as ATT. [UNCONFIRMED] identifies interpretations or behaviors that have yet to be verified.
 
-The final arrival guard (NAV-09) reads the existing GATT ready state after successful notification subscription. It adds no BLE commands. Manual stop remains available.
+The final arrival guard (NAV-09) reads the existing GATT ready state after successful notification subscription. It adds no BLE commands. Manual stop remains available. On Waze 5.30.0.0, the integration posts the stop request to WazeNativeLooperDispatcher and calls ActiveNavigationRouteNativeManager.stopNavigationNTV. Verify intermediate stops separately from final arrival. The BLE payloads are unchanged.
 
 ## GATT roles and characteristics
 

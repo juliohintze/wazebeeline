@@ -16,10 +16,11 @@ def text(*blocks):
 
 class NativeTests(unittest.TestCase):
     def test_NAV09_changed_arrival_target_or_condition(self):
-        data = struct.pack("<I", 0x540002ea)
-        self.assertTrue(native.arrival_matches(data, 0, 92))
-        self.assertFalse(native.arrival_matches(data, 0, 96))
-        self.assertFalse(native.arrival_matches(struct.pack("<I", 0x540002eb), 0, 92))
+        data = struct.pack("<I", 0x540002eb)
+        self.assertTrue(native.arrival_matches(data, 0, 4, 92))
+        self.assertFalse(native.arrival_matches(data, 0, 4, 96))
+        self.assertFalse(native.arrival_matches(data, 0, 8, 92))
+        self.assertFalse(native.arrival_matches(struct.pack("<I", 0x540002ea), 0, 4, 92))
 
     def setUp(self):
         self.words = [0x90000008, 0x91000108, 0x94000001] + [0x52800000 + 32*i for i in range(13)]

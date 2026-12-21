@@ -1,6 +1,6 @@
 # Waze, Moto II and Spedal feature inventory
 
-Supported release **Waze 5.29.5.0**, Android 13+ and ARM64. Each ID identifies behavior to preserve or deliberately review. The user confirmed the effect of BLE-06.
+Supported release **Waze 5.30.0.0**, Android 13+ and ARM64. Each ID identifies behavior to preserve or deliberately review. The user confirmed the effect of BLE-06.
 
 For upgrades, start with the [migration guide](upgrade-waze.md) and consult the [dependency map](#dependency-map). For each affected ID, record the version, result, evidence and outstanding checks. A changed hash indicates a changed file. Even when hashes match, verify event units and meaning.
 
@@ -130,7 +130,7 @@ Reports go to `moto2/build/coverage-<version>.txt` and `.json`. The runner reads
 
 Exit code 0 indicates local success. Code 1 indicates a failure, unknown ID or uncovered scenario. Code 2 indicates skipped tests with no other failure. Hardware checks appear separately and never affect the exit code. Python discovery includes regressions for the current integration and migration tools.
 
-Use the [JVM prerequisites](../moto2/README.md#run-the-jvm-tests), Build Tools 36.0.0, Apktool 3.0.3 and the originals described in the [migration guide](upgrade-waze.md). The runner decodes the original base in a fresh temporary directory by default. Pass `--decoded DIRECTORY` to reuse a clean decode from the same release. By default it checks the latest `signed` directory under `moto2/build/waze-5.29.5.0-*`. Use `--signed DIRECTORY` to select another build. It checks the signed manifest against the patched original, requires the integration DEX and changed rebuilt DEX files, and verifies the patched native library hash. These checks cannot establish source freshness. Use `python moto2/tools/upgrade.py build` for a fresh build and verification of that exact stage. Neither command contacts a device.
+Use the [JVM prerequisites](../moto2/README.md#run-the-jvm-tests), Build Tools 36.0.0, Apktool 3.0.3 and the originals described in the [migration guide](upgrade-waze.md). The runner decodes the original base in a fresh temporary directory by default. Pass `--decoded DIRECTORY` to reuse a clean decode from the same release. By default it checks the latest `signed` directory under `moto2/build/waze-5.30.0.0-*`. Use `--signed DIRECTORY` to select another build. It checks the signed manifest against the patched original, requires the integration DEX and changed rebuilt DEX files, and verifies the patched native library hash. These checks cannot establish source freshness. Use `python moto2/tools/upgrade.py build` for a fresh build and verification of that exact stage. Neither command contacts a device.
 
 ### Limits of local tests
 
@@ -200,7 +200,7 @@ The [synthetic migration checks](upgrade-waze.md#synthetic-migration-checks) exe
 
 The staging rehearsal moved the GPS-01 location hook and recovered all 22 insertion sites. GPS-02, VIA-01, VIA-02, MAP-01 and MAP-04 share this dependency. Verify location freshness, trip distance and map position on hardware after a real upgrade. The unchanged control leaves nine IDs for package, manifest and native review. These are outside the smali checks.
 
-With the original APKs in `waze-apks/5.29.5.0/`, run from the project root
+With the original APKs in `waze-apks/5.30.0.0/`, run from the project root
 
 ```sh
 python moto2/tests/compatibility.py
@@ -226,6 +226,16 @@ The report lists groups with the checked integration point (`check`), potentiall
 To test the checker itself without APKs, run `python -m unittest discover -s moto2/tests -v`. When adding a patch or reflection dependency, update the corresponding `smali` or `reflection` group in the catalog and the corresponding tests.
 
 ## Manual validation
+
+### Waze 5.30.0.0 on Galaxy A54, 2026-12-21
+
+The rider confirmed the Moto II connection, navigation during a ride, intermediate stops and final arrival. Instructions, maps, speed and alerts appeared correct in ordinary use. This ride did not isolate every maneuver, alert type, waypoint replacement, manual stop or arrival with a disconnected device.
+
+ADB checks confirmed the Beeline and TPMS settings pages, five enabled switches, both saved sensors and the map coordinate menu item. The restored export matched the saved snapshot. The final in-place update retained both sensors. Waze opened in the foreground and all five installed APKs matched the signed build. Live pressures, pressure limits and alerts still need a physical TPMS check. Check both wheels and their configured limits before relying on alerts.
+
+Local regression passed 383 checks across 63 partially covered IDs (124 JVM, 215 Python, 42 structural and two integration checks). The signed APK contents matched the field preview entry by entry.
+
+### Earlier field results
 
 **MAP-07 · Waze 5.29.5.0, Galaxy A54.** The Compose-only preview did not show the action. The user confirmed the option appeared and copying worked after adding the Views path. The active renderer was inferred from this result. All 382 local checks passed, with partial coverage for all 63 IDs. The final five-APK update succeeded and Android displayed MainActivity. Independent Compose validation, clipboard restrictions and the optional report action remain device checks.
 
@@ -258,23 +268,23 @@ The [dependency catalog](../moto2/dependencies.json) links each integration grou
 
 The [patch catalog](../moto2/smali-patches/edits.json) contains 22 edits across 15 files. Check the 14 [added classes](../moto2/smali-patches/added/), [reflection contracts](../moto2/tests/compatibility.py) and native dependencies as well. Locate equivalent behavior before updating obfuscated names.
 
-| Inventory scenarios | Integration points in Waze 5.29.5.0 |
+| Inventory scenarios | Integration points in Waze 5.30.0.0 |
 |---|---|
 | CON, ALT, TPM, DBG | MainActivity attach/detach, Moto2RadarQuery setup, receivers and lifecycle. |
-| NAV-02, NAV-03, ALT-01 | `navigate/ch` receives the current and next instructions. The current instruction is `cg`. Before the fix, a phone reported `ROUNDABOUT_RIGHT` at 139 m with a null exit and both JNI exit callbacks returned -1. After the fix, the rider confirmed left, right and straight icons on the Moto II. The U icon (0x23) passed protocol tests but remains unverified on hardware because no suitable route was available. This ride did not separately confirm exit variants or numbered roundabouts. The catalog icons assume counterclockwise circulation. Method `a` provides the distance through `cv.b()`, `b` provides the `df` enum and `e` provides the exit number. |
-| NAV-04 through NAV-06, GPS-02 | Waze split the previous navigation manager. `NavigationSessionEtaNativeManager` receives minutes in `c`, meters in `d` and waypoint position in `g`. Register `v2` holds the result of `getCurrentDurationMinutes()`. `ActiveNavigationRouteNativeManager` receives the route in `h` and geometry in `l`. |
-| NAV-01, NAV-08 | State comes from `NavigationSessionEtaNativeManagerBase.onNavigationStateChangedJNI`. To end navigation, `NativeManagerBase.cG` schedules the operation that calls `StopFollowNTV` and `cv` calls `stopNavigationNTV`. |
-| GPS-01, VIA-01, NAV-07 | `location/bp.q` extracts the Android location. `LocationSensorNativeManagerBase.updateSpeedometerJNI` retains the speed limit parameters. |
-| UI-01, UI-03, TPM-01 | `settings/gf.G` produces the main page list. `settings/ct.x` handles the header. Pages use `settings/cv` as context and `bi` as the enum.  |
-| UI-02, DST-01, DST-02 | The resolver is `d.c.a.d.e`. Favorites lookup follows `favorites/k.a → o.e → Favorites`. Alternative `k.d` scored equally but follows a different path. `favorites/d.d` returns the address and `d.e` the name. |
-| **DST-04** | `search/bd.h` receives category `ba/c/e`. The result of `search/bc.n` exposes places through `ba/c/l.d`. In `ba/d/n`, the venue name remains in field `g`, now read by `D()`. `C()` still exists and reads a different field. |
-| DST-05, DST-06 | Waze queries `navigate/dw.P().d()` during waypoint validation in `modules/navigation/y`. Implementation `navigate/cx.g` updates this state from the received position. The integration reads it to detect an existing waypoint. |
+| NAV-02, NAV-03, ALT-01 | `navigate/cg` receives the current and next instructions. The current instruction is `cf`. Before the fix, a phone reported `ROUNDABOUT_RIGHT` at 139 m with a null exit and both JNI exit callbacks returned -1. After the fix, the rider confirmed left, right and straight icons on the Moto II. The U icon (0x23) passed protocol tests but remains unverified on hardware because no suitable route was available. This ride did not separately confirm exit variants or numbered roundabouts. The catalog icons assume counterclockwise circulation. Method `a` provides the distance through `ct.b()`, `b` provides the `dd` enum and `e` provides the exit number. |
+| NAV-04 through NAV-06, GPS-02 | Waze split the previous navigation manager. `NavigationSessionEtaNativeManager` receives minutes in `c`, meters in `d` and waypoint position in `g`. Register `v2` holds the result of `getCurrentDurationMinutes()`. `ActiveNavigationRouteNativeManager` receives the route in `j` and geometry in `m`. |
+| NAV-01, NAV-08 | State comes from `NavigationSessionEtaNativeManagerBase.onNavigationStateChangedJNI`. To end navigation, post to `WazeNativeLooperDispatcher` and invoke `ActiveNavigationRouteNativeManager.stopNavigationNTV`. |
+| GPS-01, VIA-01, NAV-07 | `location/br.r` extracts the Android location. `LocationSensorNativeManagerBase.updateSpeedometerJNI` retains the speed limit parameters. |
+| UI-01, UI-03, TPM-01 | `settings/gf.K` produces the main page list. `settings/cv.x` handles the header. Pages use `settings/cx` as context and `bj` as the enum.  |
+| UI-02, DST-01, DST-02 | Resolve services through `g.a.c.bh`. Follow `favorites/j.a` to Favorites. The wrapper `main_screen/os_share/e` provides the address in `g()` and the name in `h()`. |
+| **DST-04** | `search/bd.h` receives category `bb/c/e` through `map/h/r`. The result of `search/bc.a` exposes places through `bb/c/l.d`. In `bb/d/n`, the venue name remains in field `g`, now read by `D()`. `C()` still exists and reads a different field. |
+| DST-05, DST-06 | Waze queries `navigate/du.P().d()` during waypoint validation in `modules/navigation/y`. Other flows have the same signature. Verify the caller before selecting a getter. The integration reads it to detect an existing waypoint. |
 | MAP-05, MAP-06 | The resolver implements `map/s`. `map/z.i` forwards to `findNearestLineNTV` and the `MapLine` decoder. Internal map cache types still require runtime validation. |
 | ALT-02 through ALT-05 | The popup moved to `RtAlertsPopupNativeManager.a`, which receives an already decoded item. Revalidate event types and compare alerts against the live map. |
 
 ### Native contracts and packaging
 
-The [ARM64 comparison](upgrade-waze.md#compare-arm64-splits-independently) checks the original library independently of the Java and smali suites. The historical 5.28.5.0 to 5.29.5.0 replay located all eight retained patch dependencies and detected both removed JNI exports. The supported split matches all ten current offsets. These are static checks. The existing field observations and remaining hardware checks below still apply.
+The [ARM64 comparison](upgrade-waze.md#compare-arm64-splits-independently) checks the original library independently of the Java and smali suites. The historical 5.28.5.0 to 5.29.5.0 replay located all eight retained patch dependencies and detected both removed JNI exports. The supported split matches all 13 current offsets. These are static checks. The existing field observations and remaining hardware checks below still apply.
 
 - **DST-06 and DST-07.** [Moto2RemoveWaypoint](../moto2/smali-patches/added/smali_classes7/com/waze/navigate/Moto2RemoveWaypoint.smali) schedules recalculation on the native queue. [Moto2WaypointRequest](../moto2/Moto2WaypointRequest.java) allows one consumption on the same thread. The [ARM64 patch](../moto2/tools/patch-waypoint-native.js) advances only if the native routine detects a waypoint and `consumeMoto2WaypointJNI` confirms the request. The original recalculation runs on every path. Verify that ordinary rerouting retains the waypoint and skipping preserves the final destination. Repeat with replacement and no active waypoint.
 - **CON-06 and GPS-01.** Check `NativeManagerBase`, `WazeAppService` and `isMoto2ConnectedJNI`. Reschedule the inactivity timer while connected or while the service is active. Otherwise retain Waze behavior. Test screen lock, BLE loss, reconnection and explicit disconnection. Local branch checks do not execute ARM64 code on a device.

@@ -4,6 +4,12 @@ Maintain one supported version at a time. Commit and tag the working state befor
 
 The [analyzer](../moto2/tests/migration.py) compares integration points in the supported release and the candidate. It leaves APKs and patches unchanged and installs nothing. Run the commands from the repository root with Python 3.9+, JDK 17+ and Apktool 3.0.3. Set `APKTOOL_JAR` or pass `--apktool path/to/apktool.jar`.
 
+## Review notes for the 5.30.0.0 baseline
+
+Use tag `pre-upgrade-5.29.5.0-0029f4b43d4e` for the previous integration and its historical adaptation examples. Keep the older fixtures separate. On 5.30.0.0, verify all 22 edits and 13 native offsets. The original final arrival B.LT jumps to continued guidance. Arrival falls through to the next instruction. Check both edges independently of the intermediate stop branch. Check the timer callback and its callers together.
+
+For waypoint state follow `modules/navigation/y` to `du.P().d()`. A same-type getter such as `du.D()` can pass descriptor checks while reading a different flow. Check category inheritance, the favorite address and display name, and the new native dispatch queue separately. Compare the original and installed signing certificates before planning any installation.
+
 ## Map popup actions (MAP-07)
 
 Trace both usages of MAP_POPUP_MENU_SET_PARKED together with MAP_POPUP_MENU_PREVIEW. Check the Views list and dispatch by action ID as well as the Compose DetailsOverflowSheet row and callback. Confirm the copy drawable with `aapt2 dump resources base.apk`, check that action 3 is free and verify the selected AddressItem still uses signed microdegrees. Paste two different points in another map. Verify dismissal, the original actions and optional reporting on each renderer. A successful build alone cannot identify the active renderer.
@@ -178,8 +184,8 @@ Use `adapt` for selected insertions and the historical benchmark. Use `stage` fo
 First rehearse against the supported release from the repository root.
 
 ```sh
-python moto2/tools/upgrade.py stage moto2/build/original-5.29.5.0 --control
-python moto2/tools/upgrade.py stage moto2/build/original-5.29.5.0 --control --approve <stage-sha256>
+python moto2/tools/upgrade.py stage moto2/build/original-5.30.0.0 --control
+python moto2/tools/upgrade.py stage moto2/build/original-5.30.0.0 --control --approve <stage-sha256>
 ```
 
 For a candidate, run the comparison first. Supply the comparison index and proposed site responses for every edit in each changed source class. Omit the responses for classes carried over intact. Keep manual, method and native decisions out of this command.
@@ -221,7 +227,7 @@ Edit [dependencies.json](../moto2/dependencies.json) in place for the single sup
 
 ## 1. Compare releases before editing patches
 
-Keep the supported originals in `waze-apks/5.29.5.0/`. Put the next release in a separate directory such as `waze-apks/candidate/`. Each directory must contain `waze.apk` or `base.apk` and a matching `split_config.arm64_v8a.apk`. If both base names exist, the tool uses `waze.apk`.
+Keep the supported originals in `waze-apks/5.30.0.0/`. Put the next release in a separate directory such as `waze-apks/candidate/`. Each directory must contain `waze.apk` or `base.apk` and a matching `split_config.arm64_v8a.apk`. If both base names exist, the tool uses `waze.apk`.
 
 ```sh
 python moto2/tests/migration.py --candidate waze-apks/candidate

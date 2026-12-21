@@ -1,12 +1,12 @@
 # Building the Moto II integration locally
 
-The supported release is **Waze 5.29.5.0**. Use Python 3.9+, Node.js, Apktool 3.0.3, JDK 17+, Android SDK Build Tools 36.0.0 and the [JVM prerequisites](#run-the-jvm-tests). Set `JAVA_HOME`, `ANDROID_HOME` and `APKTOOL_JAR`.
+The supported release is **Waze 5.30.0.0**. Use Python 3.9+, Node.js, Apktool 3.0.3, JDK 17+, Android SDK Build Tools 36.0.0 and the [JVM prerequisites](#run-the-jvm-tests). Set `JAVA_HOME`, `ANDROID_HOME` and `APKTOOL_JAR`.
 
 The [dependency catalog](dependencies.json) defines the supported release and its integration contracts. See the [maintenance guide](../docs/upgrade-waze.md#maintain-the-dependency-catalog).
 
-Place the five [original APKs](apks.sha256) in `waze-apks/5.29.5.0/` and reuse `moto2/moto2-test.p12` across checkouts. From the repository root, run `python moto2/build.py`. The build checks all inputs, decodes the base in a fresh directory, validates smali and reflection contracts, runs JVM tests, rebuilds DEX 4–7, adds DEX 11 and patches the manifest and ARM64 library. It prints the final `signed` directory after verifying signatures and alignment. It never installs apps or creates keys.
+Place the five [original APKs](apks.sha256) in `waze-apks/5.30.0.0/` and reuse `moto2/moto2-test.p12` across checkouts. From the repository root, run `python moto2/build.py`. The build checks all inputs, decodes the base in a fresh directory, validates smali and reflection contracts, runs JVM tests, rebuilds DEX 4–7, adds DEX 11 and patches the manifest and ARM64 library. It prints the final `signed` directory after verifying signatures and alignment. It never installs apps or creates keys.
 
-To experiment with smali, decode the original APK with `apktool d -r --no-assets -o <folder> waze-apks/5.29.5.0/base.apk` and run `python moto2/patch-waze.py <folder>`. The script verifies the SHA-256 digests before and after applying the specified edits. Patch ranges use zero-based line indices with an exclusive end. Within a replacement, a number refers to a line in the original smali generated locally.
+To experiment with smali, decode the original APK with `apktool d -r --no-assets -o <folder> waze-apks/5.30.0.0/base.apk` and run `python moto2/patch-waze.py <folder>`. The script verifies the SHA-256 digests before and after applying the specified edits. Patch ranges use zero-based line indices with an exclusive end. Within a replacement, a number refers to a line in the original smali generated locally.
 
 The standard build regenerates smali in a temporary directory. To make a change permanent, edit the integration code or the patches. Keep APKs, decompiled smali, local diffs, and the signing key out of the public repository.
 
@@ -26,13 +26,13 @@ The runner compiles production sources against the Android SDK first. Android te
 
 ## Check compatibility before upgrading
 
-To rehearse a complete isolated smali patch set against the supported decode, run `python moto2/tools/upgrade.py stage moto2/build/original-5.29.5.0 --control`. Follow the [staging guide](../docs/upgrade-waze.md#stage-the-smali-port) to inspect pending feature IDs and approve a separate assembly.
+To rehearse a complete isolated smali patch set against the supported decode, run `python moto2/tools/upgrade.py stage moto2/build/original-5.30.0.0 --control`. Follow the [staging guide](../docs/upgrade-waze.md#stage-the-smali-port) to inspect pending feature IDs and approve a separate assembly.
 
 Use the [offline reviewer benchmark](../docs/upgrade-waze.md#offline-reviewer-benchmark) to prepare and score historical method choices without running a model.
 
 Start with the [unified upgrade workflow](../docs/upgrade-waze.md#unified-upgrade-workflow). Run `python moto2/tools/upgrade.py --help` for checkpoint, comparison, [review validation](../docs/upgrade-waze.md#validate-structured-review-responses), [correction rounds](../docs/upgrade-waze.md#retry-invalid-or-missing-responses), verification and build commands. The individual tools remain available for diagnostics.
 
-To compare the current original APKs in `waze-apks/5.29.5.0/` against a second release, run `python moto2/tests/migration.py --candidate waze-apks/candidate`. The [migration guide](../docs/upgrade-waze.md) explains the ranked suggestions, JSON report, and post-patch checks. Keep the reference version and its patches together until the comparison is complete.
+To compare the current original APKs in `waze-apks/5.30.0.0/` against a second release, run `python moto2/tests/migration.py --candidate waze-apks/candidate`. The [migration guide](../docs/upgrade-waze.md) explains the ranked suggestions, JSON report, and post-patch checks. Keep the reference version and its patches together until the comparison is complete.
 
 From the repository root, run `python moto2/tests/compatibility.py` with Python 3.9+, JDK 17+ and `APKTOOL_JAR` set to Apktool 3.0.3. Use `--apks <folder>` to check a candidate release and `--json` for machine-readable output. The checker continues after a hash mismatch and reports affected [inventory IDs](../docs/features.md#automated-compatibility-checks). It does not sign or install anything.
 

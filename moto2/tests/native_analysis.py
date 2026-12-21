@@ -184,11 +184,12 @@ def compare(reference, candidate, offsets, exports):
                 cache_query_count=candidate.data.count(c.CACHE_QUERY), exports=symbols, routines=routines)
 
 
-def arrival_matches(data, decision, stop):
-    # The generic matcher masks branch distances. Check the actual B.GE destination too.
+def arrival_matches(data, decision, stop, guidance):
+    # B.LT continues guidance. Arrival falls through to the next instruction.
     word, = struct.unpack_from("<I", data, decision)
     displacement = ((word >> 5 & 0x7ffff) ^ 0x40000) - 0x40000
-    return word & 0xff00001f == 0x5400000a and decision + 4 * displacement == stop
+    return (word & 0xff00001f == 0x5400000b and decision + 4 * displacement == guidance
+            and stop == decision + 4 and guidance > stop)
 
 
 def analyze(folder, reference_folder=c.APKS):
@@ -215,7 +216,7 @@ def analyze(folder, reference_folder=c.APKS):
             errors.append(f"{key}: {row['status']}")
         elif key in report["exports"] and row["candidates"][0]["offset"] != report["exports"][key]["candidate"]:
             errors.append(f"JNI offset disagrees with instruction match: {key}")
-    arrival = [report["routines"][k] for k in ("arrivalDecision", "arrivalStop")]
+    arrival = [report["routines"][k] for k in ("arrivalDecision", "arrivalStop", "continueGuidance")]
     if all(row["status"] == "unique" for row in arrival):
         sites = [int(row["candidates"][0]["offset"], 16) for row in arrival]
         if not arrival_matches(candidate.data, *sites):

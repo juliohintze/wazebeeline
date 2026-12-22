@@ -1,4 +1,9 @@
 {
+  "PAUSE": "Pause",
+  "RESUME": "Resume",
+  "COPY_COORDINATES": "Copy latitude and longitude",
+  "COORDINATES": "Latitude and longitude",
+  "COPY_COORDINATES_FAILED": "Couldn’t copy coordinates",
   "FUEL": "Fuel stations",
   "PARKING": "Parking",
   "SAVED_PLACES": "Saved places",

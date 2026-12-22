@@ -54,7 +54,7 @@
   },
   "packages": {
     "navigation.pause_panel": {
-      "ids": "NAV-11",
+      "ids": "NAV-11 UI-02",
       "review": "Check both orientations. The native stop and go buttons must be adjacent in a horizontal LinearLayout with a weighted go button.",
       "layout": "layout/eta_control_panel_layout",
       "views": {
@@ -92,8 +92,8 @@
   "smali": {
     "map.coordinates_views": {
       "stem": "h",
-      "ids": "MAP-07",
-      "review": "Follow MAP_POPUP_MENU_PREVIEW and MAP_POPUP_MENU_SET_PARKED in view/popups/a/h.q. Verify drawable/list_copy_link (0x7f0805ab), action 3 after parking, and b passing the selected AddressItem latitude then longitude in microdegrees to Moto2Waze.copyCoordinates(II)V.",
+      "ids": "MAP-07 UI-02",
+      "review": "Resolve COPY_COORDINATES through LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;. Follow MAP_POPUP_MENU_PREVIEW and MAP_POPUP_MENU_SET_PARKED in view/popups/a/h.q. Verify drawable/list_copy_link (0x7f0805ab), action 3 after parking, and b passing the selected AddressItem latitude then longitude in microdegrees to Moto2Waze.copyCoordinates(II)V.",
       "hooks": {
         "q": ":moto2_copy_coordinates",
         "b": "copyCoordinates"
@@ -101,8 +101,8 @@
     },
     "map.coordinates_compose": {
       "stem": "bt",
-      "ids": "MAP-07",
-      "review": "Trace DetailsOverflowSheet in map/main/bt.a to cc.t. Verify the drawable, composer, dismiss callback and bo selection after the optional report row.",
+      "ids": "MAP-07 UI-02",
+      "review": "Resolve COPY_COORDINATES through LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;. Trace DetailsOverflowSheet in map/main/bt.a to cc.t. Verify the drawable, composer, dismiss callback and bo selection after the optional report row.",
       "hooks": {
         "a": ":moto2_copy_coordinates"
       }
@@ -325,14 +325,14 @@
       ]
     },
     "settings.language": {
-      "ids": "UI-02",
+      "ids": "UI-02 NAV-11 MAP-07",
       "review": "Trace the settings locale query to the language fallback.",
       "contracts": [
         "com/waze/settings/SettingsNativeManager getLanguagesLocaleNTV()Ljava/lang/String;"
       ]
     },
     "services.resolve": {
-      "ids": "UI-02 DST-01 DST-02 DST-04 DST-05 DST-06 DBG-04",
+      "ids": "UI-02 NAV-11 MAP-07 DST-01 DST-02 DST-04 DST-05 DST-06 DBG-04",
       "review": "Find the static resolver returning a service by Class.",
       "contracts": [
         "g/a/c +bh(Ljava/lang/Class;)Ljava/lang/Object;"

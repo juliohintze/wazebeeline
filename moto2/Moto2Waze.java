@@ -178,9 +178,9 @@ public final class Moto2Waze {
         if (application == null) return;
         boolean copied = Moto2Coordinates.copy(latitude, longitude, text ->
                 application.getSystemService(android.content.ClipboardManager.class)
-                        .setPrimaryClip(android.content.ClipData.newPlainText("Latitude e longitude", text)));
+                        .setPrimaryClip(android.content.ClipData.newPlainText(Moto2Strings.Text.COORDINATES.get(), text)));
         if (!copied) {
-            android.widget.Toast.makeText(application, "Não foi possível copiar as coordenadas",
+            android.widget.Toast.makeText(application, Moto2Strings.Text.COPY_COORDINATES_FAILED.get(),
                     android.widget.Toast.LENGTH_SHORT).show();
         }
     }

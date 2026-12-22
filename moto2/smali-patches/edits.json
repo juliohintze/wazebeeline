@@ -323,14 +323,16 @@
   },
   "smali_classes6/com/waze/map/main/bt.smali": {
     "inputSha256": "02364989f89c190e0814fa8b0c70499cd3aeac1421e8f283d50783505eb753a3",
-    "outputSha256": "2f426e608c292ba23a63769f652b134c29d0f24933c3c706e3ec633f94268548",
+    "outputSha256": "6ad4ae3c21fb5638c5e7a54f246b509ef0b7456f2ffda5d769ffc48f584bf246",
     "edits": [
       {
         "start": 693,
         "end": 693,
         "replacement": [
           "    :moto2_copy_coordinates\n",
-          "    const-string v8, \"Copiar latitude e longitude\"\n",
+          "    const-string v8, \"COPY_COORDINATES\"\n",
+          "    invoke-static {v8}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;\n",
+          "    move-result-object v8\n",
           "    const v9, 0x7f0805ab\n",
           "    const/4 v10, 0x0\n",
           "    new-instance v11, LMoto2CopyCoordinates;\n",
@@ -344,7 +346,7 @@
   },
   "smali_classes7/com/waze/view/popups/a/h.smali": {
     "inputSha256": "75da93dd87226f393cb8ee0098a09c4bd94b0cb9a423d337c71e887c11d92fbc",
-    "outputSha256": "4226031e26f3ed439d29d700275993b8c0fd8610d413eff8e204679b785b354b",
+    "outputSha256": "677e57797edd2fdb84c57daafadedad8d03ed19c750f14edfcf978607a6c08d8",
     "edits": [
       {
         "start": 1597,
@@ -372,7 +374,9 @@
           "    move-result-object v1\n",
           "    new-instance v2, Lcom/waze/sharedui/g/s;\n",
           "    const/4 v3, 0x3\n",
-          "    const-string v10, \"Copiar latitude e longitude\"\n",
+          "    const-string v10, \"COPY_COORDINATES\"\n",
+          "    invoke-static {v10}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;\n",
+          "    move-result-object v10\n",
           "    invoke-direct {v2, v3, v10, v1}, Lcom/waze/sharedui/g/s;-><init>(ILjava/lang/String;Landroid/graphics/drawable/Drawable;)V\n",
           "    invoke-virtual {v9, v2}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z\n",
           "\n"

@@ -76,7 +76,7 @@ final class Moto2PauseButton implements Runnable {
 
     private void render() {
         boolean paused = Moto2Waze.isTripPaused();
-        label.setText(paused ? "Despausar" : "Pausar");
+        label.setText((paused ? Moto2Strings.Text.RESUME : Moto2Strings.Text.PAUSE).get());
         try {
             // OvalButton.t sets the shadow tint and q sets the fill on Waze 5.30.
             button.getClass().getMethod("t", int.class).invoke(button, paused ? 0xff208c27 : 0xffd36500);

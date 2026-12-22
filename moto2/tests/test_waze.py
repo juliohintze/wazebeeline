@@ -18,6 +18,25 @@ ARM = checks.APKS / "split_config.arm64_v8a.apk"
 
 class WazeTests(unittest.TestCase):
     @unittest.skipUnless(DECODED.is_dir(), "requires a clean local decode")
+    def test_UI02_NAV11_MAP07_language_getter_migration(self):
+        import migration
+        ids, contract = checks.REFLECTION["settings.language"]
+        owner, member = contract.strip().split()
+        affected = {"UI-02", "NAV-11", "MAP-07"}
+        self.assertTrue(affected.issubset(ids.split()))
+        source = next(DECODED.glob("smali*/" + owner + ".smali"))
+        with tempfile.TemporaryDirectory() as tmp:
+            candidate = Path(tmp)
+            target = candidate / source.relative_to(DECODED)
+            target.parent.mkdir(parents=True)
+            target.write_text(source.read_text(encoding="utf8").replace(
+                member, "renamed" + member), encoding="utf8")
+            self.assertTrue(checks.Smali(candidate).validate(owner, member, False, True))
+            _, changes = migration.compare(migration.Tree(DECODED), migration.Tree(candidate),
+                                           {(owner, member): affected})
+            self.assertEqual("ausente", changes[0]["change"])
+
+    @unittest.skipUnless(DECODED.is_dir(), "requires a clean local decode")
     def test_DST05_DST06_waypoint_flow_cannot_be_replaced_by_another_flow(self):
         import migration
         owner = "com/waze/navigate/du"
@@ -47,12 +66,15 @@ class WazeTests(unittest.TestCase):
         edits = json.loads((checks.PATCHES / "edits.json").read_bytes())
         views, compose = [next(p for p in edits if p.endswith(suffix))
                           for suffix in ("/view/popups/a/h.smali", "/map/main/bt.smali")]
-        for path in (views, compose):
+        for path, register in ((views, "v10"), (compose, "v8")):
             source = (DECODED / path).read_text(encoding="utf8")
             patched = checks.PATCH["patched_text"](source, edits[path])
             self.assertLess(patched.index("0x7f120816"), patched.index("0x7f120817"))
-            self.assertLess(patched.index("0x7f120817"), patched.index("Copiar latitude e longitude"))
-            self.assertEqual(1, patched.count("Copiar latitude e longitude"))
+            self.assertLess(patched.index("0x7f120817"), patched.index("COPY_COORDINATES"))
+            self.assertEqual(1, patched.count("COPY_COORDINATES"))
+            self.assertIn(f'const-string {register}, "COPY_COORDINATES"\n'
+                          f"    invoke-static {{{register}}}, LMoto2Waze;->beelineText(Ljava/lang/String;)Ljava/lang/String;\n"
+                          f"    move-result-object {register}", patched)
             self.assertIn("0x7f0805ab", patched)
         callback = next((checks.PATCHES / "added").rglob("Moto2CopyCoordinates.smali"))
         for source in (callback.read_text(encoding="utf8"),

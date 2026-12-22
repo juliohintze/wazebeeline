@@ -422,6 +422,29 @@ public class AndroidBoundaryTest {
         assertEquals("Fuel stations", Moto2Strings.Text.FUEL.get());
     }
 
+    @Test public void UI02_NAV11_MAP07_labelsFollowWazeLanguage() {
+        try {
+            com.waze.settings.SettingsNativeManager.locale = "pt_BR";
+            assertLabels("Pausar", "Despausar", "Copiar latitude e longitude",
+                    "Latitude e longitude", "Não foi possível copiar as coordenadas");
+            for (String locale : new String[]{"en-US", "fr", null}) {
+                com.waze.settings.SettingsNativeManager.locale = locale;
+                assertLabels("Pause", "Resume", "Copy latitude and longitude",
+                        "Latitude and longitude", "Couldn’t copy coordinates");
+            }
+        } finally {
+            com.waze.settings.SettingsNativeManager.locale = null;
+        }
+    }
+
+    private void assertLabels(String pause, String resume, String copy, String clip, String error) {
+        assertEquals(pause, Moto2Strings.Text.PAUSE.get());
+        assertEquals(resume, Moto2Strings.Text.RESUME.get());
+        assertEquals(copy, Moto2Waze.beelineText("COPY_COORDINATES"));
+        assertEquals(clip, Moto2Strings.Text.COORDINATES.get());
+        assertEquals(error, Moto2Strings.Text.COPY_COORDINATES_FAILED.get());
+    }
+
     @Test public void UI03_preferences() {
         Map<String,Boolean> saved = new HashMap<>(), pending = new HashMap<>();
         context.prefs = (SharedPreferences) Proxy.newProxyInstance(getClass().getClassLoader(),

@@ -12,7 +12,7 @@ The standard build regenerates smali in a temporary directory. To make a change 
 
 ## Copy a point from the Waze map
 
-Long-press a point, open the three-dot menu next to the location and tap **Copiar latitude e longitude**. Paste the plain text into a map search, for example `-23.550520, -46.633308`. Android provides clipboard feedback. The Portuguese label is fixed in both menu variants. This action needs no pairing or additional permissions and adds no settings, backup data or Moto II messages.
+Long-press a point, open the three-dot menu next to the location and tap **Copy latitude and longitude** (Portuguese **Copiar latitude e longitude**). Paste the plain text into a map search, for example `-23.550520, -46.633308`. Android provides clipboard feedback. Both menus, the clipboard label and the copy error follow the Waze language and default to English. This action needs no pairing or additional permissions and adds no settings, backup data or Moto II messages.
 
 ## Run all local checks
 

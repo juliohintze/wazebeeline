@@ -15,6 +15,7 @@ Use two stages for small, focused features and bug fixes unless the user explici
 
 # Required workflow for features and bug fixes
 
+- Always use the existing i18n system for new fixed text shown to users on the phone or Moto II. Reuse a matching translation key or add a new key with translations in every catalog under `moto2/locales/`. Never hardcode user-facing text in Java, smali or other UI code.
 - Before implementing a feature, review the existing IDs in `docs/features.md`. Reuse IDs for existing behavior and assign stable new IDs to distinct scenarios. Record expected outcomes, failure cases, assumptions and hardware checks in English.
 - Trace new or changed Waze dependencies and update `moto2/dependencies.json` in the same change. Link affected IDs to smali hooks, reflection (including fields and bridge signatures), JNI, native offsets, manifest, packaging and map cache contracts as applicable. Keep patch details in the referenced patch files. For features without new dependencies, check the existing ID mappings.
 - Add behavioral regression tests for success and failure paths. Verify that the compatibility and migration tools detect changes to new contracts. Extend the checks when a dependency falls outside their existing coverage. Preserve historical fixtures and review visual changes before updating references.

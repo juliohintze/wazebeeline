@@ -20,6 +20,8 @@ Check the native route list during guidance. Confirm that `RtAlertItem$Type.PERS
 
 ## Map popup actions (MAP-07)
 
+Check that both menu variants resolve `COPY_COORDINATES` through `Moto2Waze.beelineText(String)`. Switch Waze between Portuguese, English and an unsupported language. Check the menu, clipboard label, copy failure and both pause states (NAV-11). If all remain in English, verify the settings resolver and `getLanguagesLocaleNTV()` (UI-02).
+
 Trace both usages of MAP_POPUP_MENU_SET_PARKED together with MAP_POPUP_MENU_PREVIEW. Check the Views list and dispatch by action ID as well as the Compose DetailsOverflowSheet row and callback. Confirm the copy drawable with `aapt2 dump resources base.apk`, check that action 3 is free and verify the selected AddressItem still uses signed microdegrees. Paste two different points in another map. Verify dismissal, the original actions and optional reporting on each renderer. A successful build alone cannot identify the active renderer.
 
 ## Synthetic migration checks

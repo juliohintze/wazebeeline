@@ -1,4 +1,9 @@
 {
+  "PAUSE": "Pausar",
+  "RESUME": "Despausar",
+  "COPY_COORDINATES": "Copiar latitude e longitude",
+  "COORDINATES": "Latitude e longitude",
+  "COPY_COORDINATES_FAILED": "Não foi possível copiar as coordenadas",
   "FUEL": "Postos",
   "PARKING": "Estacionamentos",
   "SAVED_PLACES": "Locais salvos",

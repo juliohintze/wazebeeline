@@ -90,7 +90,7 @@ Fuel and parking results use the same `1C` window for the entire label, for exam
 
 ### Ride pause (NAV-11)
 
-The phone button and device requests share a single trip state. The official app sent a 17-byte `14` snapshot before each transition. The integration freezes elapsed time and both distance counters, skips periodic 13-byte statistics during pause and resumes speed integration from the first new GPS fix. Other navigation updates continue. On reconnect the paused display is restored without a resume icon. Repeated requests have no effect.
+The phone shows Pause and Resume in English or Pausar and Despausar in Portuguese. These labels stay on the phone. The phone button and device requests share a single trip state. The official app sent a 17-byte `14` snapshot before each transition. The integration freezes elapsed time and both distance counters, skips periodic 13-byte statistics during pause and resumes speed integration from the first new GPS fix. Other navigation updates continue. On reconnect the paused display is restored without a resume icon. Repeated requests have no effect.
 
 The official trace paired `1D 06 0A` and `1D 05 0A` with replies `04 09 06 00` and `04 09 05 00` respectively. The integration omits the redundant pause alert and keeps the brief resume icon. These replies do not request state changes. During pause, pending and new route alert writes (`23` and `26`) are suppressed. Pressure emergency packets stay eligible even when their payload matches a police alert.
 

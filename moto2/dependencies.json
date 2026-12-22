@@ -334,7 +334,11 @@
     },
     "search.nearby": {
       "ids": "DST-04 DST-05",
-      "review": "Trace category to result list and coordinates. Verify the name getter reads field g. C reads another field.",
+      "review": "Verify GAS_STATION is a categoryId for bb/c/e, not a category group. Trace results and coordinates. Verify D reads name field g. C reads another field.",
+      "requiredStrings": {
+        "com/waze/search/b/e": ["GAS_STATION", "categoryId"],
+        "com/waze/bb/c/e": ["categoryId"]
+      },
       "contracts": [
         "com/waze/search/bd h(Lcom/waze/map/h/r;Ljava/util/Set;Lcom/waze/cq/d;Lg/d/e;)Ljava/lang/Object;",
         "com/waze/bb/d/x",

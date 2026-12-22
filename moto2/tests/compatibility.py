@@ -235,6 +235,7 @@ def missing_roundabouts(enum, contract):
 def check_smali(decoded, report, *, patched=False, project=None, inputs=None):
     index = Smali(decoded, inputs)
     if project is None:
+        catalog = CATALOG
         patches, contracts, reflection = PATCHES, CATALOG["smali"], REFLECTION
     else:
         catalog = json.loads((project / "dependencies.json").read_bytes(), object_pairs_hook=unique_keys)
@@ -300,6 +301,13 @@ def check_smali(decoded, report, *, patched=False, project=None, inputs=None):
 
     for title, (ids, contracts) in reflection.items():
         errors = set()
+        row = catalog["reflection"].get(title, {})
+        for owner, values in row.get("requiredStrings", {}).items():
+            source = index.original(owner) or ""
+            literals = set(re.findall(r'^\s*const-string(?:/jumbo)?\s+[vp]\d+,\s*"([^"]*)"', source, re.M))
+            for value in values:
+                if value not in literals:
+                    errors.add(f'Missing string "{value}" in {owner}')
         for line in contracts.strip().splitlines():
             name, *members = line.split()
             for member in members or [""]:

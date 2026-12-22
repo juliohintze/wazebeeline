@@ -84,6 +84,8 @@ One observed frame from the official app was `14 00 00 01 67 00 00 00 00 00 00 0
 
 Moto2Navigation appends up to 15 printable ASCII bytes to the current `1C` indicator and parameter. Clearing text preserves the maneuver. Outside the stop menu, right (`04 05 05 06 02`) and left (`04 05 05 06 08`) cycle through clock with ETA, matched street and configured pressures. A new street restarts the window. Hold the first and last windows for two seconds each and advance one character per second in between. The handset formats the text. No additional BLE opcode is needed.
 
+Fuel results use the same `1C` window for the entire label, for example `10 3km Posto Central`. Labels up to 15 characters stay still. Longer labels follow the street timing above. Selecting another station restarts at its number. The idle timeout is the greater of 10 seconds and the number of excess characters plus three seconds.
+
 ## Minimap (protobuf-encoded fields)
 
 - `1F 00 18 0A` opens a frame and `1F 20 08 01` applies it. Between them, `1F 10` introduces a record. In `08 <type> 12 <len> <data>`, `08` is the tag for field 1 (varint) and `12` the tag for field 2 (length-delimited). In `18 0A`, `18` is the tag for field 3 (varint), with value 10. [UNCONFIRMED] The name and meaning of that field and the full .proto schema.

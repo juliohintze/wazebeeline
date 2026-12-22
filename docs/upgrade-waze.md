@@ -6,6 +6,8 @@ The [analyzer](../moto2/tests/migration.py) compares integration points in the s
 
 ## Review notes for the 5.30.0.0 baseline
 
+For DST-04, check the case-sensitive `GAS_STATION` category ID in the fuel search path. The compatibility and migration checks flag missing strings in the classes listed under `search.nearby.requiredStrings`. Verify the query still takes a category ID and compare the Moto II list with Waze in an area with stations. A matching string alone cannot verify server behavior.
+
 Use tag `pre-upgrade-5.29.5.0-0029f4b43d4e` for the previous integration and its historical adaptation examples. Keep the older fixtures separate. On 5.30.0.0, verify all 22 edits and 13 native offsets. The original final arrival B.LT jumps to continued guidance. Arrival falls through to the next instruction. Check both edges independently of the intermediate stop branch. Check the timer callback and its callers together.
 
 For waypoint state follow `modules/navigation/y` to `du.P().d()`. A same-type getter such as `du.D()` can pass descriptor checks while reading a different flow. Check category inheritance, the favorite address and display name, and the new native dispatch queue separately. Compare the original and installed signing certificates before planning any installation.

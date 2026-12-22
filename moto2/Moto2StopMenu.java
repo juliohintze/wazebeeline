@@ -22,6 +22,7 @@ abstract class Moto2StopMenu {
     final boolean selecting() { return choosingCategory || !stops.isEmpty(); }
 
     private void show(String text) {
+        cancel(scrollResult);
         stopTextVisible = true;
         display(text);
     }
@@ -36,7 +37,7 @@ abstract class Moto2StopMenu {
     private boolean confirmingReplacement;
 
     private enum SearchOption {
-        FUEL(Moto2Strings.Text.FUEL, "gas_station"),
+        FUEL(Moto2Strings.Text.FUEL, Moto2StopSearch.FUEL_CATEGORY),
         PARKING(Moto2Strings.Text.PARKING, "parking"),
         SAVED_PLACES(Moto2Strings.Text.SAVED_PLACES, null);
 
@@ -84,7 +85,7 @@ abstract class Moto2StopMenu {
             }
             stops = results;
             stopIndex = 0;
-            showStopText(stops.get(stopIndex).label(stopIndex + 1));
+            showResult();
         });
         if (searchOption == SearchOption.SAVED_PLACES) {
             loadSavedPlaces(complete);
@@ -174,7 +175,29 @@ abstract class Moto2StopMenu {
             return;
         }
         stopIndex = Math.floorMod(stopIndex + direction, stops.size());
-        showStopText(stops.get(stopIndex).label(stopIndex + 1));
+        showResult();
+    }
+
+    private String resultLabel;
+    private long resultSince;
+    private final Runnable scrollResult = this::advanceResult;
+
+    private void showResult() {
+        resultLabel = stops.get(stopIndex).label(stopIndex + 1);
+        resultSince = now();
+        int extra = resultLabel.length() - Moto2Strings.DISPLAY_LIMIT;
+        if (extra <= 0) {
+            showStopText(resultLabel);
+            return;
+        }
+        cancel(closeStopMenu);
+        advanceResult();
+        delay(closeStopMenu, Math.max(10_000L, (extra + 3L) * 1_000));
+    }
+
+    private void advanceResult() {
+        show(Moto2Info.scroll(resultLabel, now() - resultSince));
+        delay(scrollResult, 1_000);
     }
 
     private void showStopText(String text) {
@@ -184,6 +207,7 @@ abstract class Moto2StopMenu {
     }
 
     final void close() {
+        cancel(scrollResult);
         cancel(closeStopMenu);
         cancel(stopCalculationTimeout);
         stopRequest++;

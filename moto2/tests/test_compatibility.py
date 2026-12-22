@@ -70,6 +70,18 @@ class CompatibilityTests(unittest.TestCase):
                                   "invoke-static {}, Lcom/waze/Test;->go()V")
         self.assertEqual(2, len(errors))
 
+    def test_DST04_fuel_category_is_case_sensitive_during_upgrade(self):
+        self.write_class("com/waze/bb/c/e", 'const-string v1, "categoryId"')
+        for category in ("GAS_STATION", "gas_station"):
+            self.write_class("com/waze/search/b/e", f'const-string/jumbo v0, "{category}"\n'
+                             'const-string v1, "categoryId"')
+            rows = {}
+            c.check_smali(self.folder, lambda label, ids, errors: rows.update({label: (ids, errors)}))
+            ids, errors = rows["search.nearby"]
+            self.assertIn("DST-04", ids)
+            self.assertEqual(category != "GAS_STATION",
+                             'Missing string "GAS_STATION" in com/waze/search/b/e' in errors)
+
     def test_changed_favorites_and_collision_are_reported_together(self):
         self.write_class("com/waze/favorites/j", ".method public a(I)V")
         self.write_class("com/waze/settings/TpmsPage", ".super Ljava/lang/Object;")

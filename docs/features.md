@@ -83,8 +83,8 @@ For upgrades, start with the [migration guide](upgrade-waze.md) and consult the 
 |---|---|---|
 | DST-01 | Compare firmware 4.2 and 4.3. From 4.3 onward, query favorites every 2 s, preserve order, normalize names and send only changes in names or order, including an empty list. Switch selection to the new list when GATT accepts the final fragment. Use up to 18 data bytes per fragment. | U/R/H · Moto2Gatt.syncSavedPlaces, Moto2Destinations |
 | DST-02 | Select a favorite on the native screen and start navigation by index in the published list. Ignore invalid indices, distinguish duplicate names by index and update addresses even when display names stay unchanged. | U/R/A/H · Moto2Gatt, Moto2Destinations.Sync, Moto2StopSearch.startSavedPlaceRoute |
-| DST-03 | During navigation, hold the left button to open or confirm. Tap left or right to cycle through categories and results. After 10 s of inactivity, hide menu text and restore guidance. | U/H · Moto2StopMenu.confirm, move, showStopText |
-| DST-04 | Search for fuel stations, parking and saved places. Show up to nine numbered nearby results with rounded straight-line distance in km or `?km`. Omit distance for favorites. Test long names, accents, empty names, errors and empty lists. | U/A/H · Moto2StopSearch.Stop, nearbyResults, searchNearby, loadSavedPlaces |
+| DST-03 | During navigation, hold the left button to open or confirm. Tap left or right to cycle through categories and results. Restore guidance after 10 s of inactivity or one full station label cycle, whichever takes longer. | U/H · Moto2StopMenu.confirm, move, showResult, showStopText |
+| DST-04 | Query `GAS_STATION` and retain all stations with coordinates in Waze order. Show position, rounded straight-line distance in km (or `?km`) and name. Scroll beyond 15 characters like NAV-10. Restart on selection change and stop on confirmation or dismissal. Keep parking limited to nine with distance last and omit distance for favorites. Check missing names, accents, errors and empty lists. | U/A/H · Moto2StopSearch.Stop, nearbyResults, searchNearby, loadSavedPlaces, Moto2Info.scroll |
 | DST-05 | Confirm a waypoint and wait for the Waze coordinator. Show calculation in progress, a green LED on success or a red LED and error on failure. Time out after 60 s and ignore late responses from older requests. | U/R/A/H · Moto2StopMenu.calculateStop, Moto2StopSearch.navigate |
 | DST-06 | Request extra confirmation before replacing an existing waypoint. On confirmation, remove the old waypoint. If it remains or the coordinator is unavailable, query again 250 ms after the response. Reject responses at or beyond 10 s. With no response, the overall 60 s timeout applies. Check the final destination and failure after removal because the previous waypoint is not explicitly restored. | U/A/H · Moto2StopMenu.awaitWaypointRemoval, Moto2StopSearch.canAddWaypoint |
 | DST-07 | Skip a waypoint from the device. During recalculation, tolerate transient inactivity for up to 10 s without splitting the trip. If navigation actually ends, finalize the summary. | U/R/A/H · Moto2RemoveWaypoint, Moto2Waze.onWaypointSkipStarted, ARM64 patch, Moto2WaypointRequest |
@@ -226,6 +226,8 @@ The report lists groups with the checked integration point (`check`), potentiall
 To test the checker itself without APKs, run `python -m unittest discover -s moto2/tests -v`. When adding a patch or reflection dependency, update the corresponding `smali` or `reflection` group in the catalog and the corresponding tests.
 
 ## Manual validation
+
+**DST-03, DST-04 · Waze 5.30.0.0.** The rider confirmed that the uppercase fuel category restored results and approved the uncapped station list, distance-first labels and scrolling on Moto II. The number of results depends on Waze. Separate hardware checks remain for adding a station past position nine, missing GPS, and disconnecting while a long label scrolls.
 
 ### Waze 5.30.0.0 on Galaxy A54, 2026-12-21
 

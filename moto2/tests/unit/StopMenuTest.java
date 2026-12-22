@@ -98,7 +98,7 @@ public class StopMenuTest {
         menu.confirm();
         menu.move(1);
         assertEquals("Searching...", menu.text);
-        assertEquals("gas_station", menu.category);
+        assertEquals("GAS_STATION", menu.category);
         assertEquals(1, menu.searches);
     }
 
@@ -130,26 +130,77 @@ public class StopMenuTest {
         assertNull(menu.text);
     }
 
-    @Test public void DST04_nearbyAndSavedLabelsFitTheDisplay() {
+    @Test public void DST04_fuelKeepsFullNameAndOtherLabelsFitTheDisplay() {
         var longName = new Moto2StopSearch.Stop(null, "Árvore da cidade", 12L, Moto2Strings.Text.FUEL_STOP);
         var noGps = new Moto2StopSearch.Stop(null, "<> ", -1L, Moto2Strings.Text.PARKING_STOP);
-        assertEquals("9 Arvore d 12km", longName.label(9));
+        assertEquals("9 12km Arvore da cidade", longName.label(9));
+        assertEquals("10 ?km Fuel station",
+                new Moto2StopSearch.Stop(null, "<>", -1L, Moto2Strings.Text.FUEL_STOP).label(10));
         assertEquals("1 Parking ?km", noGps.label(1));
         assertEquals("Saved place", saved(null).label(1));
         assertEquals("123456789012345", saved("1234567890123456").label(1));
     }
 
-    @Test public void DST04_skipInvalidVenuesBeforeCountingNine() throws ReflectiveOperationException {
+    @Test public void DST04_tenthStationWrapsAndCanBeSelected() throws ReflectiveOperationException {
+        var results = Moto2StopSearch.nearbyResults(List.of(0,1,2,3,4,5,6,7,8,9,10), true,
+                i -> (int) i == 0 ? null : new Moto2StopSearch.Stop(i, "Fuel", 3L, Moto2Strings.Text.FUEL_STOP));
+        assertEquals(10, results.size());
+        menu.confirm();
+        menu.confirm();
+        menu.results.accept(results);
+        menu.move(-1);
+        assertEquals("10 3km Fuel", menu.text);
+        menu.move(1);
+        assertEquals("1 3km Fuel", menu.text);
+        menu.move(-1);
+        menu.confirm();
+        menu.waypoint.accept(false);
+        assertEquals(10, menu.additions.get(0).place());
+    }
+
+    @Test public void DST04_longResultScrollsUntilTheLastWindowThenCloses() {
+        menu.confirm();
+        menu.confirm();
+        menu.results.accept(List.of(
+                new Moto2StopSearch.Stop(null, "ABCDEFGHIJKLMNOPQRST", 2L, Moto2Strings.Text.FUEL_STOP),
+                new Moto2StopSearch.Stop(null, "123456789", 1L, Moto2Strings.Text.FUEL_STOP)));
+        menu.advance(1999);
+        assertEquals("1 2km ABCDEFGHI", menu.text);
+        menu.advance(1);
+        assertEquals(" 2km ABCDEFGHIJ", menu.text);
+        menu.move(1);
+        menu.advance(3000);
+        assertEquals("2 1km 123456789", menu.text);
+        menu.move(-1);
+        assertEquals("1 2km ABCDEFGHI", menu.text);
+        menu.advance(12000);
+        assertEquals("FGHIJKLMNOPQRST", menu.text);
+        menu.advance(2000);
+        assertNull(menu.text);
+        assertTrue(menu.jobs.isEmpty());
+    }
+
+    @Test public void DST04_confirmCancelsScrolling() {
+        menu.confirm();
+        menu.confirm();
+        menu.results.accept(List.of(new Moto2StopSearch.Stop(null, "Central Station", 2L,
+                Moto2Strings.Text.FUEL_STOP)));
+        menu.confirm();
+        menu.advance(3000);
+        assertEquals("Calculating...", menu.text);
+    }
+
+    @Test public void DST04_skipInvalidParkingVenuesBeforeCountingNine() throws ReflectiveOperationException {
         var venues = List.of(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
-        var results = Moto2StopSearch.nearbyResults(venues, item -> {
+        var results = Moto2StopSearch.nearbyResults(venues, false, item -> {
             int index = (int) item;
             if (index == 0) return null;
             if (index == 10) fail("Read beyond ninth valid result");
-            return new Moto2StopSearch.Stop(item, "Fuel", (long) index, Moto2Strings.Text.FUEL_STOP);
+            return new Moto2StopSearch.Stop(item, "Lot", (long) index, Moto2Strings.Text.PARKING_STOP);
         });
         assertEquals(9, results.size());
-        assertEquals("1 Fuel 1km", results.get(0).label(1));
-        assertEquals("9 Fuel 9km", results.get(8).label(9));
+        assertEquals("1 Lot 1km", results.get(0).label(1));
+        assertEquals("9 Lot 9km", results.get(8).label(9));
     }
 
     @Test public void DST04_failureEmptyAndExpiredSearch() {

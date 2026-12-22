@@ -9,7 +9,8 @@ import java.util.function.Consumer;
 
 /** Adapter for the nearby search, saved places and waypoint coordinator in the test Waze build. */
 final class Moto2StopSearch {
-    private static final int MAX_NEARBY_RESULTS = 9;
+    private static final int MAX_PARKING_RESULTS = 9;
+    static final String FUEL_CATEGORY = "GAS_STATION";
 
     record Stop(Object place, String name, Long kilometers, Moto2Strings.Text fallback) {
         String label(int number) {
@@ -23,6 +24,9 @@ final class Moto2StopSearch {
             String suffix = " " + (kilometers < 0 ? "?km" : kilometers + "km");
             if (asciiName.isEmpty()) {
                 asciiName = fallback.get();
+            }
+            if (fallback == Moto2Strings.Text.FUEL_STOP) {
+                return number + suffix + " " + asciiName;
             }
             int nameLimit = Moto2Strings.DISPLAY_LIMIT - prefix.length() - suffix.length();
             return prefix + asciiName.substring(0, Math.min(asciiName.length(), nameLimit)) + suffix;
@@ -63,13 +67,13 @@ final class Moto2StopSearch {
         Stop read(Object item) throws ReflectiveOperationException;
     }
 
-    static List<Stop> nearbyResults(List<?> venues, NearbyReader reader) throws ReflectiveOperationException {
+    static List<Stop> nearbyResults(List<?> venues, boolean fuel, NearbyReader reader) throws ReflectiveOperationException {
         List<Stop> stops = new ArrayList<>();
         for (Object item : venues) {
             Stop stop = reader.read(item);
             if (stop == null) continue;
             stops.add(stop);
-            if (stops.size() == MAX_NEARBY_RESULTS) break;
+            if (!fuel && stops.size() == MAX_PARKING_RESULTS) break;
         }
         return List.copyOf(stops);
     }
@@ -92,7 +96,8 @@ final class Moto2StopSearch {
             var latitude = coordinate.getMethod("a");
             var longitude = coordinate.getMethod("b");
             float[] distance = new float[1];
-            complete.accept(nearbyResults(venues, item -> {
+            boolean fuel = FUEL_CATEGORY.equals(categoryId);
+            complete.accept(nearbyResults(venues, fuel, item -> {
                 Object point = position.invoke(item);
                 if (point == null) {
                     return null;
@@ -104,7 +109,7 @@ final class Moto2StopSearch {
                     kilometers = Math.round(distance[0] / 1000.0);
                 }
                 String title = (String) name.invoke(item);
-                Moto2Strings.Text fallback = categoryId.equals("gas_station")
+                Moto2Strings.Text fallback = fuel
                         ? Moto2Strings.Text.FUEL_STOP : Moto2Strings.Text.PARKING_STOP;
                 return new Stop(item, title, kilometers, fallback);
             }));

@@ -14,6 +14,14 @@ final class Moto2Info {
     private long since;
     private String previous;
 
+    static String scroll(String label, long elapsed) {
+        int extra = label.length() - Moto2Strings.DISPLAY_LIMIT;
+        if (extra <= 0) return label;
+        int second = (int) ((elapsed / 1000) % (extra + 3));
+        int start = Math.max(0, Math.min(extra, second - 1));
+        return label.substring(start, start + Moto2Strings.DISPLAY_LIMIT);
+    }
+
     void reset() {
         page = 0;
         previous = null;
@@ -63,11 +71,7 @@ final class Moto2Info {
                         .replaceFirst("(?i)^Estrada ", "Estr. ");
             }
             if (label.isEmpty()) return "---";
-            int extra = label.length() - Moto2Strings.DISPLAY_LIMIT;
-            if (extra <= 0) return label;
-            int second = (int) (((now - since) / 1000) % (extra + 3));
-            int start = Math.max(0, Math.min(extra, second - 1));
-            return label.substring(start, start + Moto2Strings.DISPLAY_LIMIT);
+            return scroll(label, now - since);
         }
         if (previous == null) {
             previous = "";

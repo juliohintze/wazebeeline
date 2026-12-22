@@ -70,7 +70,7 @@ final class Moto2RenderLog {
             double latitude, double longitude, float bearing, boolean moving,
             android.location.Location gpsFix, boolean estimatingPosition,
             List<Moto2Route.Camera> cameras, Moto2Route.Camera alert, int routeDistanceRemaining,
-            List<int[]> branches, List<Moto2Route.Police> police, List<byte[]> packets) {
+            List<int[]> branches, List<Moto2Route.RouteReport> reports, List<byte[]> packets) {
         Context app = context.getApplicationContext();
         long timestampMillis = System.currentTimeMillis();
         // Route data and packets are built before publication and only read afterwards.
@@ -122,11 +122,14 @@ final class Moto2RenderLog {
                     }
                     json.endArray();
                 }
-                json.endArray().key("policeOnRouteE6").array();
-                for (Moto2Route.Police report : police) {
-                    json.object().key("id").value(report.id())
-                            .key("latitude").value(report.latitude())
-                            .key("longitude").value(report.longitude()).endObject();
+                for (boolean safety : new boolean[]{false, true}) {
+                    json.endArray().key(safety ? "personalSafetyOnRouteE6" : "policeOnRouteE6").array();
+                    for (Moto2Route.RouteReport report : reports) {
+                        if (report.personalSafety() != safety) continue;
+                        json.object().key("id").value(report.id())
+                                .key("latitude").value(report.latitude())
+                                .key("longitude").value(report.longitude()).endObject();
+                    }
                 }
                 json.endArray().key("packetsHex").array();
                 for (byte[] packet : packets) {

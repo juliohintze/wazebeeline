@@ -165,8 +165,8 @@ public final class Moto2Waze {
     private static int lastRadarSnapshotTotal = -1;
     private static final java.util.Set<String> radarItemDiagnostics = new java.util.HashSet<>();
     private static java.util.List<Moto2Route.Camera> camerasOnRoute = java.util.List.of();
-    private static java.util.List<Moto2Route.Police> policeOnRoute = java.util.List.of();
-    private static final java.util.Set<Moto2Route.Police> alertedPolice = new java.util.HashSet<>();
+    private static java.util.List<Moto2Route.RouteReport> reportsOnRoute = java.util.List.of();
+    private static final java.util.Set<Moto2Route.RouteReport> alertedReports = new java.util.HashSet<>();
     private static Location routeFix;
     private static long lastWazeFixMillis = -1;
     private static final Moto2Branches branches = new Moto2Branches();
@@ -818,8 +818,8 @@ public final class Moto2Waze {
             guidance.resetManeuverAlerts();
             alertedCameras.clear();
             camerasOnRoute = java.util.List.of();
-            policeOnRoute = java.util.List.of();
-            alertedPolice.clear();
+            reportsOnRoute = java.util.List.of();
+            alertedReports.clear();
             if (controls != null) {
                 controls.finishTrip(tripMeters, durationMillis);
             }
@@ -1072,14 +1072,14 @@ public final class Moto2Waze {
     }
 
     public static void onRadarSnapshot(java.util.List<Moto2Route.Camera> cameras,
-            java.util.List<Moto2Route.Police> police, int total) {
+            java.util.List<Moto2Route.RouteReport> reports, int total) {
         main.post(() -> {
             if (tripStartMillis >= 0) {
                 camerasOnRoute = cameras;
-                if (!policeOnRoute.equals(police)) {
-                    android.util.Log.i("Moto2Police", "Waze route reports=" + police.size());
+                if (!reportsOnRoute.equals(reports)) {
+                    android.util.Log.i("Moto2Police", "Waze route reports=" + reports.size());
                 }
-                policeOnRoute = police;
+                reportsOnRoute = reports;
                 if (cameras.size() != lastRadarSnapshotCount || total != lastRadarSnapshotTotal) {
                     lastRadarSnapshotCount = cameras.size();
                     lastRadarSnapshotTotal = total;
@@ -1102,7 +1102,7 @@ public final class Moto2Waze {
     }
 
     static java.util.List<byte[]> minimapFrame(java.util.function.BooleanSupplier sendRadarAlert,
-            java.util.function.BooleanSupplier sendPoliceAlert, float speedMetersPerSecond) {
+            java.util.function.Predicate<Moto2Route.RouteReport> sendReportAlert, float speedMetersPerSecond) {
         long now = SystemClock.elapsedRealtime();
         if (radarQuery != null && now >= nextRadarQuery) {
             nextRadarQuery = now + 5_000;
@@ -1128,17 +1128,17 @@ public final class Moto2Waze {
                                 && sendRadarAlert.getAsBoolean()) {
                             alertedCameras.add(camera);
                         }
-                    }, visibleBranches, policeOnRoute, (police, meters) -> {
+                    }, visibleBranches, reportsOnRoute, (report, meters) -> {
                         if (!minimapPosition.isEstimating()
-                                && !alertedPolice.contains(police) && sendPoliceAlert.getAsBoolean()) {
-                            alertedPolice.add(police);
-                            android.util.Log.i("Moto2Police", "Alert triggered at " + meters + " m along route");
+                                && !alertedReports.contains(report) && sendReportAlert.test(report)) {
+                            alertedReports.add(report);
+                            android.util.Log.i(report.personalSafety() ? "Moto2Safety" : "Moto2Police", "Alert triggered at " + meters + " m along route");
                         }
                     }, viewport);
             if (owner != null) {
                 Moto2RenderLog.record(owner, now, route, routeMarkers, latitude, longitude, routeBearing,
                         moving, routeFix, minimapPosition.isEstimating(), camerasOnRoute, cameraAlert, routeDistanceRemaining,
-                        visibleBranches, policeOnRoute, frame);
+                        visibleBranches, reportsOnRoute, frame);
             }
         }
         long radarCount = frame.stream().filter(Moto2Route::isCameraRecord).count();

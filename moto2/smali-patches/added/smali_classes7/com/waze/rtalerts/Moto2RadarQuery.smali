@@ -74,6 +74,9 @@
     if-eqz v8, :next
     const/4 v7, 0x1
     if-eq v4, v7, :police
+    # RtAlertItem.Type.PERSONAL_SAFETY
+    const/16 v7, 0x18
+    if-eq v4, v7, :personal_safety
     invoke-static {v4, v5, v6}, LMoto2Waze;->isRadarListItem(ILjava/lang/String;Ljava/lang/String;)Z
     move-result v4
     if-eqz v4, :next
@@ -85,15 +88,20 @@
     invoke-direct {v6, v4, v5}, LMoto2Route$Camera;-><init>(II)V
     invoke-interface {v0, v6}, Ljava/util/List;->add(Ljava/lang/Object;)Z
     goto :next
+    :personal_safety
+    const/4 v8, 0x1
+    goto :report
     :police
+    const/4 v8, 0x0
+    :report
     invoke-virtual {v3}, Lcom/waze/jni/protos/rtalerts/RtAlertItem;->getId()I
     move-result v4
     invoke-virtual {v3}, Lcom/waze/jni/protos/rtalerts/RtAlertItem;->getLatitude()I
     move-result v5
     invoke-virtual {v3}, Lcom/waze/jni/protos/rtalerts/RtAlertItem;->getLongitude()I
     move-result v6
-    new-instance v7, LMoto2Route$Police;
-    invoke-direct {v7, v4, v5, v6}, LMoto2Route$Police;-><init>(III)V
+    new-instance v7, LMoto2Route$RouteReport;
+    invoke-direct {v7, v4, v5, v6, v8}, LMoto2Route$RouteReport;-><init>(IIIZ)V
     invoke-interface {v9, v7}, Ljava/util/List;->add(Ljava/lang/Object;)Z
     :next
     add-int/lit8 v2, v2, 0x1

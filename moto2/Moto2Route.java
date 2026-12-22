@@ -5,7 +5,7 @@ import java.util.List;
 /** Builds one minimap frame from Waze coordinates in millionths of a degree. */
 public final class Moto2Route {
     private static final double METERS_PER_DEGREE = 111_195;
-    private static final int POLICE_ALERT_DISTANCE_METERS = 300;
+    private static final int REPORT_ALERT_DISTANCE_METERS = 300;
     private static final double BRANCH_HALF_WIDTH_METERS = 4;
     private static final double BRANCH_DRAW_LENGTH_METERS = 40;
     private static final double BRANCH_MIN_ANGLE = Math.toRadians(30);
@@ -17,7 +17,7 @@ public final class Moto2Route {
     private static final int FINISH = -55;
     private static final int TURN = -54;
     private static final int OFF_ROUTE_TARGET = -53;
-    private static final int POLICE = -51; // Native sad face, encoded as CD FF ... 01.
+    private static final int SAD_FACE = -51; // Native sad face, encoded as CD FF ... 01.
     private static final int CAMERA = -48;
     private static final int FIRST_STOP = 0x65;
 
@@ -123,7 +123,11 @@ public final class Moto2Route {
     private record Marker(int type, int latitude, int longitude) {}
     private record TurnAnchor(double fraction, int latitude, int longitude) {}
     public record Camera(int latitude, int longitude) {}
-    public record Police(int id, int latitude, int longitude) {}
+    public record RouteReport(int id, int latitude, int longitude, boolean personalSafety) {
+        public RouteReport(int id, int latitude, int longitude) {
+            this(id, latitude, longitude, false);
+        }
+    }
 
     static boolean sameCamera(Camera first, Camera second) {
         double latitude = first.latitude / 1e6;
@@ -491,19 +495,19 @@ public final class Moto2Route {
     static List<byte[]> frame(int[] route, Markers markers, double latitude, double longitude,
             float bearing, boolean moving, List<Camera> camerasOnRoute, Camera cameraAlert,
             int distanceRemainingMeters, java.util.function.Consumer<Camera> radarAhead,
-            List<int[]> branches, List<Police> policeOnRoute,
-            java.util.function.ObjIntConsumer<Police> policeAhead) {
+            List<int[]> branches, List<RouteReport> reportsOnRoute,
+            java.util.function.ObjIntConsumer<RouteReport> reportAhead) {
         long speed = moving ? 556L : 0L;
         return frame(route, markers, latitude, longitude, bearing, speed,
-                camerasOnRoute, cameraAlert, distanceRemainingMeters, radarAhead, branches, policeOnRoute,
-                policeAhead, new MapViewport(Math.floorMod(Math.round(bearing), 360), speed));
+                camerasOnRoute, cameraAlert, distanceRemainingMeters, radarAhead, branches, reportsOnRoute,
+                reportAhead, new MapViewport(Math.floorMod(Math.round(bearing), 360), speed));
     }
 
     static List<byte[]> frame(int[] route, Markers markers, double latitude, double longitude,
             float bearing, long speedCmPerSecond, List<Camera> camerasOnRoute, Camera cameraAlert,
             int distanceRemainingMeters, java.util.function.Consumer<Camera> radarAhead,
-            List<int[]> branches, List<Police> policeOnRoute,
-            java.util.function.ObjIntConsumer<Police> policeAhead, MapViewport viewport) {
+            List<int[]> branches, List<RouteReport> reportsOnRoute,
+            java.util.function.ObjIntConsumer<RouteReport> reportAhead, MapViewport viewport) {
         var packets = new ArrayList<byte[]>();
         int heading = Math.floorMod(Math.round(bearing), 360);
         packets.add(new byte[]{0x12, (byte) (heading >>> 8), (byte) heading, 0x00, 0x01,
@@ -590,17 +594,20 @@ public final class Moto2Route {
                 }
             }
             double progress = offsets[segment] + points[segment].distanceTo(split);
-            for (Police police : policeOnRoute) {
-                addMarker(packets, POLICE,
-                        project(police.latitude, police.longitude, latitude, longitude, eastScale), viewport);
+            for (RouteReport report : reportsOnRoute) {
+                Point position = project(report.latitude, report.longitude, latitude, longitude, eastScale);
+                if (report.personalSafety) {
+                    addMarker(packets, FINISH, position, viewport);
+                }
+                addMarker(packets, SAD_FACE, position, viewport);
             }
-            if (policeAhead != null && nearest <= 50) {
-                for (Police police : policeOnRoute) {
-                    Point position = project(police.latitude, police.longitude, latitude, longitude, eastScale);
+            if (reportAhead != null && nearest <= 50) {
+                for (RouteReport report : reportsOnRoute) {
+                    Point position = project(report.latitude, report.longitude, latitude, longitude, eastScale);
                     if (Math.hypot(position.x, position.y) <= 330) {
                         double ahead = routeOffset(points, offsets, position) - progress;
-                        if (ahead > 0 && ahead <= POLICE_ALERT_DISTANCE_METERS) {
-                            policeAhead.accept(police, (int) Math.round(ahead));
+                        if (ahead > 0 && ahead <= REPORT_ALERT_DISTANCE_METERS) {
+                            reportAhead.accept(report, (int) Math.round(ahead));
                         }
                     }
                 }

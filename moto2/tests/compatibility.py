@@ -283,6 +283,13 @@ def missing_roundabouts(enum, contract):
     return [name for name in contract["roundaboutNames"] if f'"{name}"' not in enum]
 
 
+def check_alert_values(index, contract):
+    source = index.original(contract["alertEnum"]) or ""
+    fields = dict(re.findall(r"^\.field public static final (\w+):I = (0x[0-9a-fA-F]+|[0-9]+)$", source, re.M))
+    return [f"Expected {name} = {value}" for name, value in contract["alertValues"].items()
+            if name not in fields or int(fields[name], 0) != value]
+
+
 def check_smali(decoded, report, *, patched=False, project=None, inputs=None):
     index = Smali(decoded, inputs)
     if project is None:
@@ -336,6 +343,8 @@ def check_smali(decoded, report, *, patched=False, project=None, inputs=None):
             enum = index.original(cases[1]) if cases else None
             missing = missing_roundabouts(enum or "", contracts["navigation.instructions"])
             errors.extend("Missing route maneuver: " + turn for turn in missing)
+        if "alertValues" in by_stem[path.stem]:
+            errors.extend(check_alert_values(index, by_stem[path.stem]))
         bridge = by_stem[path.stem].get("publicStaticBridge")
         if bridge:
             errors.extend(check_bridge(index.local[name], bridge))

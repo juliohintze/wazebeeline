@@ -23,6 +23,13 @@ class CompatibilityTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f".class public L{name};\n" + source, encoding="utf8")
 
+    def test_ALT06_personal_safety_enum_drift(self):
+        contract = c.CATALOG["smali"]["alerts.query"]
+        for value, valid in [("0x18", True), ("0x19", False), ("", False)]:
+            field = ".field public static final PERSONAL_SAFETY_VALUE:I = " + value if value else ""
+            self.write_class(contract["alertEnum"], field)
+            self.assertEqual(valid, not c.check_alert_values(c.Smali(self.folder), contract))
+
     def test_inventory_links_and_patch_coverage(self):
         edits = json.loads((c.PATCHES / "edits.json").read_text(encoding="utf8"))
         stems = [Path(k).stem for k in edits]

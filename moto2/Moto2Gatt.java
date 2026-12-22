@@ -413,6 +413,7 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
     }
 
     void cancelRouteAlerts() {
+        queue.removeIf(Moto2Menu.SafetyAlert::isPulse);
         // TPMS writes use dedicated instances, even when the bytes match police alerts.
         queue.removeIf(p -> p != PRESSURE_BEEP && p != PRESSURE_FLASH && p != CLEAR_PRESSURE_FLASH
                 && p.length > 1 && (p[0] == 0x23 || (p[0] == 0x26

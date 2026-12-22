@@ -263,8 +263,10 @@
     },
     "alerts.query": {
       "stem": "Moto2RadarQuery",
-      "ids": "ALT-02 ALT-03 ALT-04 ALT-05",
-      "review": "Follow native camera and police queries to their result lists."
+      "ids": "ALT-02 ALT-03 ALT-04 ALT-05 ALT-06",
+      "alertEnum": "com/waze/jni/protos/rtalerts/RtAlertItem$Type",
+      "alertValues": {"PERSONAL_SAFETY_VALUE": 24},
+      "review": "Trace RtAlertsOnRouteNativeManager to RtAlertItemList and verify getTypeValue, ID, coordinate presence and E6 getters for camera, police and personal safety reports."
     },
     "settings.device_page": {
       "stem": "BeelineDevicePage",

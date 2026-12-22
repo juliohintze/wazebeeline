@@ -18,6 +18,8 @@ public final class Moto2Menu implements AutoCloseable {
     private long nextMapFrame;
     private long nextAlert;
     private long ledPulseUntil;
+    private final Runnable safetyPulse = this::pulsePersonalSafety;
+    private final SafetyAlert safetyAlert = new SafetyAlert();
     private int ledStep;
     private int displayGeneration;
     private final Runnable policeLedStep = this::advancePoliceLedAlert;
@@ -62,6 +64,7 @@ public final class Moto2Menu implements AutoCloseable {
         this.context = context.getApplicationContext();
         gatt = new Moto2Gatt(context, device, waitForDevice, () -> {
             if (!isReady()) {
+                main.removeCallbacks(safetyPulse);
                 displayGeneration++;
                 main.removeCallbacks(clearCaptureSaved);
                 stopMenu.close();
@@ -155,6 +158,35 @@ public final class Moto2Menu implements AutoCloseable {
         gatt.clearPressureEmergency();
     }
 
+    static final class SafetyAlert {
+        static final int INTERVAL_MS = 2_000;
+        static final int PULSES = 4;
+        private static final byte[] ORANGE = {0x26, 0x05, (byte) 0xff, (byte) 0x80, 0, 1, 0};
+        private int remaining;
+
+        static boolean isPulse(byte[] packet) {
+            return java.util.Arrays.equals(packet, ORANGE);
+        }
+
+        void start(Consumer<byte[]> send) {
+            send.accept(new byte[]{0x23, 0x02, (byte) 0xc8, (byte) 0xc8});
+            remaining = PULSES;
+        }
+
+        boolean pulse(Consumer<byte[]> send) {
+            if (remaining == 0) return false;
+            send.accept(ORANGE);
+            return --remaining > 0;
+        }
+    }
+
+    private void pulsePersonalSafety() {
+        if (!navigating || !gatt.isReady() || Moto2Waze.isTripPaused()) return;
+        if (safetyAlert.pulse(gatt::enqueue)) {
+            main.postDelayed(safetyPulse, SafetyAlert.INTERVAL_MS);
+        }
+    }
+
     private boolean alertPolice() {
         if (!gatt.isReady()) {
             return false;
@@ -193,6 +225,9 @@ public final class Moto2Menu implements AutoCloseable {
         info.reset();
         displayGeneration++;
         if (!active) {
+            main.removeCallbacks(safetyPulse);
+            gatt.cancelRouteAlerts();
+            nextAlert = 0;
             main.removeCallbacks(clearCaptureSaved);
             stopMenu.close();
             navigation.clearText();
@@ -214,6 +249,7 @@ public final class Moto2Menu implements AutoCloseable {
 
     void refreshTripState() {
         if (Moto2Waze.isTripPaused()) {
+            main.removeCallbacks(safetyPulse);
             main.removeCallbacks(policeLedStep);
             gatt.cancelRouteAlerts();
             nextAlert = 0;
@@ -252,8 +288,16 @@ public final class Moto2Menu implements AutoCloseable {
                 navigation.alertRadar();
                 nextAlert = now + 1_000;
                 return true;
-            }, () -> {
-                if (paused || now < nextAlert || now < ledPulseUntil || !alertPolice()) {
+            }, report -> {
+                if (paused || now < nextAlert || now < ledPulseUntil || !gatt.isReady()) {
+                    return false;
+                }
+                if (report.personalSafety()) {
+                    safetyAlert.start(gatt::enqueue);
+                    pulsePersonalSafety();
+                    nextAlert = now + SafetyAlert.PULSES * SafetyAlert.INTERVAL_MS;
+                    return true;
+                } else if (!alertPolice()) {
                     return false;
                 }
                 nextAlert = now + 4_500;

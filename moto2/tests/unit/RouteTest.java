@@ -76,15 +76,50 @@ public class RouteTest {
         Moto2Route.frame(north, null, .001, 0, 0, true,
                 List.of(near, new Moto2Route.Camera(2600, 0), new Moto2Route.Camera(900, 0)),
                 null, -1, cameras::add, List.of(),
-                List.of(new Moto2Route.Police(1, 3697, 0), new Moto2Route.Police(2, 3699, 0),
-                        new Moto2Route.Police(3, 900, 0)), (report, distance) -> police.add(report.id()));
+                List.of(new Moto2Route.RouteReport(1, 3697, 0), new Moto2Route.RouteReport(2, 3699, 0),
+                        new Moto2Route.RouteReport(3, 900, 0)), (report, distance) -> police.add(report.id()));
         assertEquals(List.of(near), cameras);
         assertEquals(List.of(1), police);
+    }
+
+    @Test public void ALT06_safetyMarkerAndRange() {
+        var near = new Moto2Route.RouteReport(1, 1500, 0, true);
+        assertNotEquals(near, new Moto2Route.RouteReport(1, 1500, 0));
+        var reports = List.of(near, new Moto2Route.RouteReport(2, 3699, 0, true),
+                new Moto2Route.RouteReport(3, 900, 0, true));
+        var alerts = new ArrayList<Integer>();
+        var packets = Moto2Route.frame(north, null, .001, 0, 0, true, List.of(), null, -1,
+                null, List.of(), reports, (r, d) -> alerts.add(r.id()));
+        assertEquals(List.of(1), alerts);
+        var markers = packets.stream().map(HexFormat.of()::formatHex)
+                .filter(p -> p.startsWith("1f1008c9") || p.startsWith("1f1008cd")).toList();
+        assertTrue(markers.size() >= 2);
+        assertTrue(markers.get(0).startsWith("1f1008c9"));
+        assertEquals(markers.get(0).replaceFirst("08c9", "08cd"), markers.get(1));
+        Moto2Route.frame(north, null, .001, .0005, 0, true, List.of(), null, -1,
+                null, List.of(), reports, (r, d) -> fail("off route"));
+    }
+
+    @Test public void ALT06_NAV11_combinedSignalsAndCancellationFilter() {
+        var alert = new Moto2Menu.SafetyAlert();
+        var sent = new ArrayList<byte[]>();
+        assertFalse(alert.pulse(sent::add));
+        alert.start(sent::add);
+        assertEquals(2000, Moto2Menu.SafetyAlert.INTERVAL_MS);
+        for (int i = 0; i < 4; i++) assertEquals(i < 3, alert.pulse(sent::add));
+        assertFalse(alert.pulse(sent::add));
+        assertEquals(5, sent.size());
+        assertEquals("2302c8c8", HexFormat.of().formatHex(sent.get(0)));
+        for (var packet : sent.subList(1, 5)) {
+            assertEquals("2605ff80000100", HexFormat.of().formatHex(packet));
+            assertTrue(Moto2Menu.SafetyAlert.isPulse(packet.clone()));
+        }
+        assertFalse(Moto2Menu.SafetyAlert.isPulse(HexFormat.of().parseHex("260500ff000100")));
     }
 
     @Test public void ALT05_offRouteSuppressesBothAlerts() {
         Moto2Route.frame(north, null, .001, .0005, 0, true,
                 List.of(new Moto2Route.Camera(1500, 0)), null, -1, camera -> fail("radar"),
-                List.of(), List.of(new Moto2Route.Police(1, 1500, 0)), (p, distance) -> fail("police"));
+                List.of(), List.of(new Moto2Route.RouteReport(1, 1500, 0)), (p, distance) -> fail("police"));
     }
 }

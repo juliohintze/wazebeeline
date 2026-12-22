@@ -76,7 +76,8 @@ For upgrades, start with the [migration guide](upgrade-waze.md) and consult the 
 | ALT-02 | Cross-check route events, native queries every 5 s during map generation and type 10 camera popups with coordinates valid for 60 s. Verify one icon for equivalent positions and refresh after recalculation. | R/A · Moto2RouteMarkers, Moto2RadarQuery, Moto2Waze.onRadarPopup |
 | ALT-03 | A speed camera ahead within 150 m both along the route and in a straight line triggers five beeps and a red flash. Check deduplication within 15 m, cameras behind and cameras on parallel roads. | R/H · Moto2Route.sameCamera, frame, Moto2Navigation.alertRadar |
 | ALT-04 | Police reports from the native list have a dedicated icon. Within 300 m ahead along the route, verify an audible alert and eight alternating blue/red LED steps at 500 ms intervals. Avoid repeating the same report. | R/H · Moto2RadarQuery, Moto2Route, Moto2Menu.alertPolice |
-| ALT-05 | Suppress camera and police alerts during position estimation or when more than 50 m off route. Check competing alerts, the shared interval of 1 s or 4.5 s after police alerts and renewed eligibility on the next trip. | R/H · Moto2Waze.minimapFrame, Moto2Menu.refreshDisplay |
+| ALT-06 | For PERSONAL_SAFETY (24) with both coordinates, draw finish then sad face at the same point. Once per report per trip within 300 m ahead, start two 2 s tones separated by 2 s and orange pulses at 0, 2, 4 and 6 s. Reserve 8 s for the sequence. Apply ALT-05 position checks. Cancel pending pulses on pause, disconnect or trip end. | R/H · Moto2RadarQuery, Moto2Route.frame, Moto2Menu.SafetyAlert, Moto2Gatt |
+| ALT-05 | Suppress camera, personal safety and police alerts during position estimation or when more than 50 m off route. Check competing alerts, the shared interval of 1 s or 4.5 s after police alerts and renewed eligibility on the next trip. | R/H · Moto2Waze.minimapFrame, Moto2Menu.refreshDisplay |
 
 ## Destinations and Moto II controls
 
@@ -107,7 +108,7 @@ For upgrades, start with the [migration guide](upgrade-waze.md) and consult the 
 
 | ID | Scenario and expected result | Verification and source |
 |---|---|---|
-| DBG-01 | Check TX/RX in Moto2Ble and events in Moto2Radar, Moto2Police and Moto2Render. With an attached activity and an available position, retain up to 50 frames in `moto2-render`. | A · Moto2Gatt.logCommand, Moto2Waze.minimapFrame, Moto2RenderLog |
+| DBG-01 | Check TX/RX in Moto2Ble and events in Moto2Radar, Moto2Police, Moto2Safety and Moto2Render. With an attached activity and an available position, retain up to 50 frames in `moto2-render`. | A · Moto2Gatt.logCommand, Moto2Waze.minimapFrame, Moto2RenderLog |
 | DBG-02 | During navigation with all three information options disabled and the menu closed, a right tap saves up to 20 recent trip frames in `moto2-debug`. Show confirmation for 3 s if the session remains valid. Inside the list, the tap advances selection. | A/H · Moto2Menu.captureMinimap, Moto2RenderLog.capture |
 | DBG-03 | After opening Waze, send SEND_BLE over ADB with 1 to 20 hexadecimal bytes. Reject invalid input or an unavailable session. Distinguish queue acceptance, TX and physical effect. | A/H · Moto2Waze.diagnosticReceiver, [example](../README.md#diagnostics) |
 | DBG-04 | START_SAVED_ROUTE requests the third favorite even without BLE, with a delay of 0 to 60000 ms. Reject delays outside that range. Verify actual navigation start and route receipt in addition to the broadcast result. Both commands require DUMP and a running process. | A · Moto2Waze, [example](../moto2/README.md#start-a-saved-route-over-adb) |
@@ -168,7 +169,7 @@ Test names identify scenarios. For example, `ALT01` maps to ALT-01. A test may c
 | [GuidanceTest](../moto2/tests/unit/GuidanceTest.java) | Arrows and roundabouts, upcoming maneuvers on straight roads, alert levels and repetition, trip stages, speed limits and distance between samples. |
 | [RoadTypesTest](../moto2/tests/unit/RoadTypesTest.java) | MAP-06 road type decoding and rejection of invalid synthetic caches. |
 | [WaypointRequestTest](../moto2/tests/unit/WaypointRequestTest.java) | DST-06 and DST-07 on the supported release, single consumption on the same thread and cleanup on error. |
-| [RouteTest](../moto2/tests/unit/RouteTest.java) | Progress with simulated fixes, loss of accuracy, ambiguity, map packet framing and proximity to cameras and police. |
+| [RouteTest](../moto2/tests/unit/RouteTest.java) | Progress with simulated fixes, loss of accuracy, ambiguity, map packet framing and proximity to cameras, police and personal safety reports, marker order and safety packets. |
 | [ProtocolTest](../moto2/tests/unit/ProtocolTest.java) | Bytes and order of transport writes, timing, reconnection on the same navigation instance, summary, text and favorites fragmentation. |
 | [PressureTest](../moto2/tests/unit/PressureTest.java) | Sensor codes, Spedal advertisement bytes, conversions, thresholds, range change confirmation and grouped emergencies until acknowledgment. |
 | [MinimapTest](../moto2/tests/unit/MinimapTest.java) | Speed profiles, BLE fragment reassembly, road clipping and marker placement across four reference drawings. |
@@ -227,6 +228,8 @@ The report lists groups with the checked integration point (`check`), potentiall
 To test the checker itself without APKs, run `python -m unittest discover -s moto2/tests -v`. When adding a patch or reflection dependency, update the corresponding `smali` or `reflection` group in the catalog and the corresponding tests.
 
 ## Manual validation
+
+**ALT-06, ALT-05 · Waze 5.30.0.0 on Galaxy A54, 2026-12-22.** The native list supplied type 24 with coordinates and icon `icon_alerter_personal_safety_b`. The first approach triggered at 106 m. Mode 03 flashed instead of pulsing. The rider confirmed a smooth pulse with mode 05, then approved four individual pulses and the two long tones together over ADB. The rider approved the integrated preview. All 410 local checks passed, including four linked to ALT-06. The five signed APKs updated in place and Android reported Waze MainActivity in the foreground. Check a competing maneuver, pause during the sequence, disconnect and reconnect, and a repeat approach on another trip on hardware. Pending pulses can be cancelled but the device completes an already submitted tone command. Alert state is per trip and excluded from backups.
 
 **NAV-11, VIA-01, VIA-02 · Waze 5.30.0.0.** The rider approved the revised preview on the Galaxy A54 after the native button, remote controls, resume icon and alert filtering were added. The first preview used a standard Android button with mismatched height and shadow. The rider confirmed that 24 02 alone covers the display. The final build passed 407 local checks, including nine linked to NAV-11. The five signed APKs updated in place and Android reported Waze MainActivity in the foreground. The approval did not separately establish on-road distance accuracy, landscape layout, reconnection while paused or simultaneous TPMS and police alerts. Check those on hardware. End a paused ride and verify the summary stops at pause time. Resume a second ride after moving and verify the first fresh fix sets the new baseline. The pause flag and timestamps live only in the current trip and are excluded from backup. Only existing cumulative mileage persists. A packet already sent to the device cannot be recalled.
 
@@ -293,6 +296,7 @@ The [patch catalog](../moto2/smali-patches/edits.json) contains 22 edits across 
 | **DST-04** | `search/bd.h` receives category `bb/c/e` through `map/h/r`. The result of `search/bc.a` exposes places through `bb/c/l.d`. In `bb/d/n`, the venue name remains in field `g`, now read by `D()`. `C()` still exists and reads a different field. |
 | DST-05, DST-06 | Waze queries `navigate/du.P().d()` during waypoint validation in `modules/navigation/y`. Other flows have the same signature. Verify the caller before selecting a getter. The integration reads it to detect an existing waypoint. |
 | MAP-05, MAP-06 | The resolver implements `map/s`. `map/z.i` forwards to `findNearestLineNTV` and the `MapLine` decoder. Internal map cache types still require runtime validation. |
+| ALT-06 | The route list supplies personal safety reports through Moto2RadarQuery. Check the enum value, coordinates and report ID on upgrade. |
 | ALT-02 through ALT-05 | The popup moved to `RtAlertsPopupNativeManager.a`, which receives an already decoded item. Revalidate event types and compare alerts against the live map. |
 
 ### Native contracts and packaging

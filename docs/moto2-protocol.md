@@ -66,8 +66,10 @@ Once the connection is ready, Waze checks the phone's local month. In December i
 | `14 [D:4] [X:4] [V:4]` | Navigation update (13 bytes). `D` is distance traveled in meters and `V` is average speed in cm/s, both big-endian uint32 values. The official app sends this about once a second. |
 | `14 [D:4] [X:4] [V:4] [T:4]` | Pause, resume and final snapshot (17 bytes). Adds `T`, the duration in seconds, as a big-endian uint32. |
 | `16 FF FF FF FF` | Opens the summary after `14`. |
+| `23 02 C8 C8` | ALT-06. Two 2 s tones separated by 2 s. The rider confirmed this timing on the Moto II. |
+| `26 05 FF 80 00 01 00` | One smooth orange pulse. Send immediately after the tone command and repeat at 2, 4 and 6 s. Mode 03 flashes instead. |
 | `23 05 0A 05` and `26 07 FF 00 00 01 00` | Five beeps and one red flash when approaching a speed camera. Send as separate writes. |
-| `23 01 0A 0A` and `26 03 FF FF FF 01 00` | Short turn alert. The second alert level uses a count of 2 in both commands. [UNCONFIRMED] The beep duration unit and the final field of each command. |
+| `23 01 0A 0A` and `26 03 FF FF FF 01 00` | Short turn alert. The second alert level uses a count of 2 in both commands. [UNCONFIRMED] Whether the observed 10 ms tone timing applies to all values and what the last LED byte controls. |
 | `15 [D:4] [X:4]` | Total distance traveled. The first field is a big-endian uint32 in meters. The second field is unknown (zeros). Shows on the Moto II home screen. |
 | `1D 0F 0A` / `1D 00 00` | Shows the dog icon / clears the alert. |
 | `1E [D:4] [X:4]` | Remaining route distance in meters, as a big-endian uint32. [UNCONFIRMED] The meaning of `X`. |

@@ -76,7 +76,7 @@ public class MinimapTest {
         markers.addCamera(350, 0);
         var frames = Moto2Route.frame(route, markers, 0, longitude, heading, speed,
                 List.of(new Moto2Route.Camera(355, 0)), null, 345, null,
-                List.of(new int[]{500,0,500,-500}), List.of(new Moto2Route.Police(1,800,550)),
+                List.of(new int[]{500,0,500,-500}), List.of(new Moto2Route.RouteReport(1,800,550)),
                 null, new Moto2Route.MapViewport(heading, speed));
         render(frames);
         Path expected = ROOT.resolve("tests/minimap/" + name + ".svg");

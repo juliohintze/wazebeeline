@@ -14,6 +14,10 @@ Use tag `pre-upgrade-5.29.5.0-0029f4b43d4e` for the previous integration and its
 
 For waypoint state follow `modules/navigation/y` to `du.P().d()`. A same-type getter such as `du.D()` can pass descriptor checks while reading a different flow. Check category inheritance, the favorite address and display name, and the new native dispatch queue separately. Compare the original and installed signing certificates before planning any installation.
 
+## Personal safety reports (ALT-06)
+
+Check the native route list during guidance. Confirm that `RtAlertItem$Type.PERSONAL_SAFETY_VALUE` still equals 24 and that `getTypeValue()` returns it for a personal safety report. The compatibility and migration checks read the enum field from the original DEX. If it changes, review the branch in `Moto2RadarQuery.smali` and the catalog together. Keep `DANGER_ZONE` separate. Verify both coordinate flags, E6 units and report IDs. Compare the overlay with the Waze map and check the sound and LED timing in the protocol guide.
+
 ## Map popup actions (MAP-07)
 
 Trace both usages of MAP_POPUP_MENU_SET_PARKED together with MAP_POPUP_MENU_PREVIEW. Check the Views list and dispatch by action ID as well as the Compose DetailsOverflowSheet row and callback. Confirm the copy drawable with `aapt2 dump resources base.apk`, check that action 3 is free and verify the selected AddressItem still uses signed microdegrees. Paste two different points in another map. Verify dismissal, the original actions and optional reporting on each renderer. A successful build alone cannot identify the active renderer.

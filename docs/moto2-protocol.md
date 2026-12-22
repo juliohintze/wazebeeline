@@ -82,9 +82,9 @@ One observed frame from the official app was `14 00 00 01 67 00 00 00 00 00 00 0
 
 ### Navigation information line
 
-Moto2Navigation appends up to 15 printable ASCII bytes to the current `1C` indicator and parameter. Clearing text preserves the maneuver. Outside the stop menu, right (`04 05 05 06 02`) and left (`04 05 05 06 08`) cycle through clock with ETA, matched street and configured pressures. A new street restarts the window. Hold the first and last windows for two seconds each and advance one character per second in between. The handset formats the text. No additional BLE opcode is needed.
+Moto2Navigation appends up to 15 printable ASCII bytes to the current `1C` indicator and parameter. Clearing text preserves the maneuver. Outside the stop menu, right (`04 05 05 06 02`) and left (`04 05 05 06 08`) cycle through clock with ETA, matched street and configured pressures. A new street restarts the window. Hold the first and last windows for two seconds each and advance one character every 500 ms in between. On an open navigation display each changed window queues a fresh `1C` with the current maneuver, independently of the periodic navigation frame. BLE queue latency and device rendering can affect the visible timing. The handset formats the text. No additional BLE opcode is needed.
 
-Fuel results use the same `1C` window for the entire label, for example `10 3km Posto Central`. Labels up to 15 characters stay still. Longer labels follow the street timing above. Selecting another station restarts at its number. The idle timeout is the greater of 10 seconds and the number of excess characters plus three seconds.
+Fuel and parking results use the same `1C` window for the entire label, for example `10 3km Posto Central`. Labels up to 15 characters stay still. Longer labels follow the street timing above. Selecting another result restarts at its number. The idle timeout is the greater of 10 seconds and one full cycle. For E excess characters (E ≥ 1), the cycle takes 4000 + (E − 1) × 500 ms.
 
 ## Minimap (protobuf-encoded fields)
 

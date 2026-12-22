@@ -22,7 +22,6 @@ abstract class Moto2StopMenu {
     final boolean selecting() { return choosingCategory || !stops.isEmpty(); }
 
     private void show(String text) {
-        cancel(scrollResult);
         stopTextVisible = true;
         display(text);
     }
@@ -38,7 +37,7 @@ abstract class Moto2StopMenu {
 
     private enum SearchOption {
         FUEL(Moto2Strings.Text.FUEL, Moto2StopSearch.FUEL_CATEGORY),
-        PARKING(Moto2Strings.Text.PARKING, "parking"),
+        PARKING(Moto2Strings.Text.PARKING, "PARKING_LOT"),
         SAVED_PLACES(Moto2Strings.Text.SAVED_PLACES, null);
 
         private final Moto2Strings.Text label;
@@ -178,36 +177,17 @@ abstract class Moto2StopMenu {
         showResult();
     }
 
-    private String resultLabel;
-    private long resultSince;
-    private final Runnable scrollResult = this::advanceResult;
-
     private void showResult() {
-        resultLabel = stops.get(stopIndex).label(stopIndex + 1);
-        resultSince = now();
-        int extra = resultLabel.length() - Moto2Strings.DISPLAY_LIMIT;
-        if (extra <= 0) {
-            showStopText(resultLabel);
-            return;
-        }
-        cancel(closeStopMenu);
-        advanceResult();
-        delay(closeStopMenu, Math.max(10_000L, (extra + 3L) * 1_000));
-    }
-
-    private void advanceResult() {
-        show(Moto2Info.scroll(resultLabel, now() - resultSince));
-        delay(scrollResult, 1_000);
+        showStopText(stops.get(stopIndex).label(stopIndex + 1));
     }
 
     private void showStopText(String text) {
         cancel(closeStopMenu);
         show(text);
-        delay(closeStopMenu, 10_000);
+        delay(closeStopMenu, Math.max(10_000L, Moto2TextScroll.cycleMillis(text)));
     }
 
     final void close() {
-        cancel(scrollResult);
         cancel(closeStopMenu);
         cancel(stopCalculationTimeout);
         stopRequest++;

@@ -7,6 +7,41 @@ public class InfoTest {
     private final BackupTest.Store store = new BackupTest.Store();
     private final Moto2Info info = new Moto2Info();
 
+    @Test public void NAV10_DST03_DST04_scrollTimingAndCancellation() {
+        var handler = new android.os.Handler(null);
+        var frames = new java.util.ArrayList<String>();
+        var scroll = new Moto2TextScroll(handler, frames::add);
+        long start = android.os.SystemClock.now;
+        try {
+            String label = "123456789012345678";
+            scroll.show(label);
+            assertEquals("123456789012345", frames.get(0));
+            android.os.SystemClock.now = start + 1000;
+            scroll.show(label);
+            assertEquals(1, frames.size());
+            android.os.SystemClock.now = start + 2000;
+            assertEquals(1, handler.fireDelay(2000));
+            assertEquals("234567890123456", frames.get(1));
+            android.os.SystemClock.now += 500;
+            assertEquals(1, handler.fireDelay(500));
+            assertEquals("345678901234567", frames.get(2));
+            android.os.SystemClock.now += 500;
+            assertEquals(1, handler.fireDelay(500));
+            assertEquals("456789012345678", frames.get(3));
+            android.os.SystemClock.now += 2000;
+            assertEquals(1, handler.fireDelay(2000));
+            assertEquals(frames.get(0), frames.get(4));
+            scroll.show("123456789012345");
+            assertFalse(handler.hasCallbacks(scroll));
+            scroll.show("1234567890123456");
+            assertEquals(4000, Moto2TextScroll.cycleMillis("1234567890123456"));
+            scroll.stop();
+            assertFalse(handler.hasCallbacks(scroll));
+        } finally {
+            android.os.SystemClock.now = start;
+        }
+    }
+
     @Test public void NAV10_NAV04_DST03_clockAndStreet() {
         try {
             Moto2Waze.onRemainingMinutes(20, "9:05");
@@ -17,11 +52,7 @@ public class InfoTest {
             Moto2Waze.onCurrentStreet(null);
             assertEquals("---", info.text(store, 0));
             Moto2Waze.onCurrentStreet("Avenida das Nações Unidas");
-            assertEquals("Av. das Nacoes ", info.text(store, 0));
-            assertEquals("Av. das Nacoes ", info.text(store, 1999));
-            assertEquals("v. das Nacoes U", info.text(store, 2000));
-            assertEquals("s Nacoes Unidas", info.text(store, 8000));
-            assertEquals("Av. das Nacoes ", info.text(store, 9000));
+            assertEquals("Av. das Nacoes Unidas", info.text(store, 0));
             Moto2Waze.onCurrentStreet("Rua São João");
             assertEquals("Rua Sao Joao", info.text(store, 11000));
             info.move(store, 1);

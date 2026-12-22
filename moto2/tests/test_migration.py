@@ -34,6 +34,18 @@ class MigrationTests(unittest.TestCase):
         self.target = {("example/cg", "a(I)V"): {"NAV-02"}}
         self.write(self.old, "cg", source())
 
+    def test_DST04_parking_category_change_requires_review(self):
+        owner = self.new / "smali/com/waze/search/v2/fl.smali"
+        owner.parent.mkdir(parents=True)
+        args = Namespace(post_patch=self.new)
+        for category in ("PARKING_LOT", "parking"):
+            owner.write_text(f'.class public Lcom/waze/search/v2/fl;\nconst-string v9, "{category}"\n')
+            data = m.run(args)
+            row = next(r for r in data["checks"] if r["check"] == "search.nearby")
+            self.assertIn("DST-04", row["ids"])
+            self.assertEqual(category == "parking",
+                             'Missing string "PARKING_LOT" in com/waze/search/v2/fl' in row["errors"])
+
     def test_DST05_DST06_rank_the_flow_read_by_the_caller(self):
         for root, owner, method in [(self.old, "Old", "a"), (self.new, "New", "P")]:
             base = root / "smali/com/waze"

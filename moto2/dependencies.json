@@ -334,9 +334,10 @@
     },
     "search.nearby": {
       "ids": "DST-04 DST-05",
-      "review": "Verify GAS_STATION is a categoryId for bb/c/e, not a category group. Trace results and coordinates. Verify D reads name field g. C reads another field.",
+      "review": "Verify GAS_STATION and PARKING_LOT as category IDs for bb/c/e. Check parking membership in search/v2/fl and confirm live results. Trace results and coordinates. Verify D reads name field g. C reads another field.",
       "requiredStrings": {
         "com/waze/search/b/e": ["GAS_STATION", "categoryId"],
+        "com/waze/search/v2/fl": ["PARKING_LOT"],
         "com/waze/bb/c/e": ["categoryId"]
       },
       "contracts": [

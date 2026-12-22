@@ -155,6 +155,11 @@ public class ProtocolTest {
         tick(0);
         assertTrue(ble.writes.contains("1c010103313233343536373839303132333435"));
         assertThrows(IllegalArgumentException.class, () -> nav.showText("1234567890123456"));
+        ble.writes.clear();
+        nav.showText("ABC");
+        nav.showText("ABC");
+        tick(500);
+        assertEquals(List.of("1c010103414243"), ble.writes);
         nav.clearText();
         assertEquals("1c010103", ble.writes.get(ble.writes.size() - 1));
     }

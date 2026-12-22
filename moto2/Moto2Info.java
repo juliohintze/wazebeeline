@@ -14,14 +14,6 @@ final class Moto2Info {
     private long since;
     private String previous;
 
-    static String scroll(String label, long elapsed) {
-        int extra = label.length() - Moto2Strings.DISPLAY_LIMIT;
-        if (extra <= 0) return label;
-        int second = (int) ((elapsed / 1000) % (extra + 3));
-        int start = Math.max(0, Math.min(extra, second - 1));
-        return label.substring(start, start + Moto2Strings.DISPLAY_LIMIT);
-    }
-
     void reset() {
         page = 0;
         previous = null;
@@ -65,13 +57,12 @@ final class Moto2Info {
             String street = Moto2Waze.currentStreet;
             if (!street.equals(previous)) {
                 previous = street;
-                since = now;
                 label = ascii(street).replaceFirst("(?i)^Avenida ", "Av. ")
                         .replaceFirst("(?i)^Rodovia ", "Rod. ")
                         .replaceFirst("(?i)^Estrada ", "Estr. ");
             }
             if (label.isEmpty()) return "---";
-            return scroll(label, now - since);
+            return label;
         }
         if (previous == null) {
             previous = "";

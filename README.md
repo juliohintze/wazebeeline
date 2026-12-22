@@ -27,9 +27,9 @@ During navigation, **tap right** to cycle through the current time and arrival e
 
 During navigation, **hold the left button** on the Moto II to open the **search menu**. It offers **Fuel stations**, **Parking**, and **Saved places**. Use the left and right buttons to move between categories or results. Hold the left button to confirm a result and add it as a stop. If the route already has a stop, the display asks you to confirm the replacement. Hold the left button again to confirm.
 
-Fuel stations appear in Waze order, for example `10 3km Posto Central`. The number is the position in the list. Distance is rounded in a straight line and `?km` means the starting location was unavailable. You can browse all valid stations Waze returns.
+Fuel stations and parking lots appear in Waze order, for example `10 3km Posto Central`. The number is the position in the list. Distance is rounded in a straight line and `?km` means the starting location was unavailable. You can browse all results with coordinates that Waze returns.
 
-To leave the menu, wait 10 seconds without pressing a button. Longer station labels scroll like the current street. The menu stays open long enough to show the whole label.
+To leave the menu, wait 10 seconds without pressing a button. Labels longer than 15 characters scroll like the current street, with a two-second pause at each end and a half-second per step. The menu stays open long enough to show the whole label.
 
 The Moto II also has a **built-in saved places screen**. The integration syncs the Waze list to the device when it detects firmware version **4.3** or later. Selecting a destination on that screen asks Waze to start the route.
 

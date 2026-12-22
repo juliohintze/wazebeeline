@@ -237,7 +237,7 @@ public final class Moto2Navigation {
         }
         if (java.util.Arrays.equals(navigationText, encoded)) return;
         navigationText = encoded;
-        nextFrame = 0;
+        if (displayOpen && navigates && transport.isReady()) sendJunctionIndicator();
     }
 
     void clearText() {

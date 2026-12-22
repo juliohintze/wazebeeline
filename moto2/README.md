@@ -49,7 +49,7 @@ Pair the Moto II and enable automatic connection in Waze. Open Waze with Bluetoo
 Under **Settings → Beeline**, enable any combination of **Show clock**, **Show street name** and **Show tire pressure**. All default to on. Each trip starts on the first available item. Tap right or left to cycle. Opening the stop menu takes over the line and buttons until it closes. Turn all three off for a blank line and the right-button capture shortcut.
 
 - The clock shows local time and Waze arrival time together, for example `15:30 - 15:50`. If the arrival label cannot be used, the display estimates it from remaining minutes when available. Otherwise only the clock appears.
-- The street follows the matched vehicle position. An unnamed street shows `---`. Long names scroll after accent removal and common Portuguese abbreviations.
+- The street follows the matched vehicle position. An unnamed street shows `---`. After accent removal and common Portuguese abbreviations, names longer than 15 characters scroll one character every 500 ms with two seconds at each end. Fuel and parking searches use the same timing and show all results with coordinates in Waze order.
 - Save sensors in **TPMS** and grant Bluetooth scan permission. The pressure page rotates every three seconds in sensor code order. Give sensors short, distinct names. Values use each sensor’s psi or bar setting. Missing readings and those older than five minutes show `--`. Display scanning while connected requires no alert thresholds.
 
 ## Configure TPMS alerts

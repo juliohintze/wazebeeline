@@ -12,6 +12,7 @@ public final class Moto2Menu implements AutoCloseable {
     private final Context context;
     private final Moto2Gatt gatt;
     private final Moto2Navigation navigation;
+    private final Moto2TextScroll scroll;
     private boolean navigating;
     private boolean tickScheduled;
     private long nextMapFrame;
@@ -34,10 +35,13 @@ public final class Moto2Menu implements AutoCloseable {
         @Override void cancel(Runnable task) { main.removeCallbacks(task); }
         @Override void display(String text) {
             main.removeCallbacks(clearCaptureSaved);
-            navigation.showText(text);
-            refreshDisplay();
+            scroll.stop();
+            scroll.show(text);
         }
-        @Override void clearText() { navigation.clearText(); }
+        @Override void clearText() {
+            scroll.stop();
+            navigation.clearText();
+        }
         @Override void pulseLed(boolean green) { Moto2Menu.this.pulseLed(green); }
         @Override void searchNearby(String category, Consumer<List<Moto2StopSearch.Stop>> complete) {
             Moto2StopSearch.searchNearby(category, Moto2Waze.fuelSearchOrigin(), complete);
@@ -74,6 +78,7 @@ public final class Moto2Menu implements AutoCloseable {
             }
         }, () -> move(1), () -> move(-1), stopMenu::confirm);
         navigation = new Moto2Navigation(gatt, clearPreviousRideOnConnect);
+        scroll = new Moto2TextScroll(main, navigation::showText);
     }
 
     private final Moto2Info info = new Moto2Info();
@@ -95,7 +100,7 @@ public final class Moto2Menu implements AutoCloseable {
         Moto2RenderLog.capture(context, Moto2Gatt.CAPTURE_MINIMAP_HEX, () -> main.post(() -> {
             if (generation == displayGeneration && navigating && gatt.isReady()
                     && !stopMenu.visible()) {
-                navigation.showText(Moto2Strings.Text.CAPTURE_SAVED.get());
+                scroll.show(Moto2Strings.Text.CAPTURE_SAVED.get());
                 main.removeCallbacks(clearCaptureSaved);
                 main.postDelayed(clearCaptureSaved, 3_000);
                 refreshDisplay();
@@ -198,6 +203,7 @@ public final class Moto2Menu implements AutoCloseable {
     }
 
     private void clearCaptureSaved() {
+        scroll.stop();
         navigation.clearText();
     }
 
@@ -213,8 +219,14 @@ public final class Moto2Menu implements AutoCloseable {
         double totalMeters = Moto2Waze.totalMeters();
         if (navigating && gatt.isReady() && !stopMenu.visible() && !main.hasCallbacks(clearCaptureSaved)) {
             String text = info.text(context, now);
-            if (text.isEmpty()) navigation.clearText();
-            else navigation.showText(text);
+            if (text.isEmpty()) {
+                scroll.stop();
+                navigation.clearText();
+            } else {
+                scroll.show(text);
+            }
+        } else if (!navigating || !gatt.isReady()) {
+            scroll.stop();
         }
         navigation.update(now, instruction, Moto2Settings.read(context, Moto2Settings.SHOW_SPEED_LIMIT),
                 Moto2Waze.speedLimitCmPerSecond(),

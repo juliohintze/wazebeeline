@@ -34,8 +34,15 @@ public class StopMenuTest {
         @Override void post(Runnable action) { action.run(); }
         @Override void delay(Runnable action, long ms) { jobs.add(new Task(clock + ms, action)); }
         @Override void cancel(Runnable action) { jobs.removeIf(job -> job.action() == action); }
-        @Override void display(String value) { text = value; }
-        @Override void clearText() { text = null; }
+        final Moto2TextScroll scroll = new Moto2TextScroll(new android.os.Handler(null) {
+            @Override public boolean postDelayed(Runnable action, long ms) {
+                Menu.this.delay(action, ms);
+                return true;
+            }
+            @Override public void removeCallbacks(Runnable action) { cancel(action); }
+        }, value -> text = value);
+        @Override void display(String value) { scroll.stop(); scroll.show(value); }
+        @Override void clearText() { scroll.stop(); text = null; }
         @Override void pulseLed(boolean green) { leds.add(green); }
         @Override void searchNearby(String id, Consumer<List<Moto2StopSearch.Stop>> complete) {
             searches++;
@@ -61,13 +68,17 @@ public class StopMenuTest {
             while (!jobs.isEmpty() && jobs.peek().at() <= end) {
                 Task next = jobs.remove();
                 clock = next.at();
+                android.os.SystemClock.now = 10000 + clock;
                 next.action().run();
             }
             clock = end;
+            android.os.SystemClock.now = 10000 + clock;
         }
     }
 
     private final Menu menu = new Menu();
+
+    @org.junit.After public void resetClock() { android.os.SystemClock.now = 10000; }
 
     private void openSaved() {
         menu.confirm();
@@ -130,19 +141,19 @@ public class StopMenuTest {
         assertNull(menu.text);
     }
 
-    @Test public void DST04_fuelKeepsFullNameAndOtherLabelsFitTheDisplay() {
+    @Test public void DST04_nearbyKeepsFullNamesAndSavedLabelsFitTheDisplay() {
         var longName = new Moto2StopSearch.Stop(null, "Árvore da cidade", 12L, Moto2Strings.Text.FUEL_STOP);
         var noGps = new Moto2StopSearch.Stop(null, "<> ", -1L, Moto2Strings.Text.PARKING_STOP);
         assertEquals("9 12km Arvore da cidade", longName.label(9));
         assertEquals("10 ?km Fuel station",
                 new Moto2StopSearch.Stop(null, "<>", -1L, Moto2Strings.Text.FUEL_STOP).label(10));
-        assertEquals("1 Parking ?km", noGps.label(1));
+        assertEquals("1 ?km Parking", noGps.label(1));
         assertEquals("Saved place", saved(null).label(1));
         assertEquals("123456789012345", saved("1234567890123456").label(1));
     }
 
     @Test public void DST04_tenthStationWrapsAndCanBeSelected() throws ReflectiveOperationException {
-        var results = Moto2StopSearch.nearbyResults(List.of(0,1,2,3,4,5,6,7,8,9,10), true,
+        var results = Moto2StopSearch.nearbyResults(List.of(0,1,2,3,4,5,6,7,8,9,10),
                 i -> (int) i == 0 ? null : new Moto2StopSearch.Stop(i, "Fuel", 3L, Moto2Strings.Text.FUEL_STOP));
         assertEquals(10, results.size());
         menu.confirm();
@@ -162,7 +173,7 @@ public class StopMenuTest {
         menu.confirm();
         menu.confirm();
         menu.results.accept(List.of(
-                new Moto2StopSearch.Stop(null, "ABCDEFGHIJKLMNOPQRST", 2L, Moto2Strings.Text.FUEL_STOP),
+                new Moto2StopSearch.Stop(null, "ABCDEFGHIJKLMNOPQRSTUVWX", 2L, Moto2Strings.Text.FUEL_STOP),
                 new Moto2StopSearch.Stop(null, "123456789", 1L, Moto2Strings.Text.FUEL_STOP)));
         menu.advance(1999);
         assertEquals("1 2km ABCDEFGHI", menu.text);
@@ -173,8 +184,8 @@ public class StopMenuTest {
         assertEquals("2 1km 123456789", menu.text);
         menu.move(-1);
         assertEquals("1 2km ABCDEFGHI", menu.text);
-        menu.advance(12000);
-        assertEquals("FGHIJKLMNOPQRST", menu.text);
+        menu.advance(9000);
+        assertEquals("JKLMNOPQRSTUVWX", menu.text);
         menu.advance(2000);
         assertNull(menu.text);
         assertTrue(menu.jobs.isEmpty());
@@ -190,24 +201,32 @@ public class StopMenuTest {
         assertEquals("Calculating...", menu.text);
     }
 
-    @Test public void DST04_skipInvalidParkingVenuesBeforeCountingNine() throws ReflectiveOperationException {
+    @Test public void DST04_skipInvalidParkingVenuesAndSelectTenth() throws ReflectiveOperationException {
         var venues = List.of(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
-        var results = Moto2StopSearch.nearbyResults(venues, false, item -> {
+        var results = Moto2StopSearch.nearbyResults(venues, item -> {
             int index = (int) item;
             if (index == 0) return null;
-            if (index == 10) fail("Read beyond ninth valid result");
             return new Moto2StopSearch.Stop(item, "Lot", (long) index, Moto2Strings.Text.PARKING_STOP);
         });
-        assertEquals(9, results.size());
-        assertEquals("1 Lot 1km", results.get(0).label(1));
-        assertEquals("9 Lot 9km", results.get(8).label(9));
+        assertEquals(10, results.size());
+        assertEquals("1 1km Lot", results.get(0).label(1));
+        menu.confirm();
+        menu.move(1);
+        menu.confirm();
+        assertEquals("PARKING_LOT", menu.category);
+        menu.results.accept(results);
+        menu.move(-1);
+        assertEquals("10 10km Lot", menu.text);
+        menu.confirm();
+        menu.waypoint.accept(false);
+        assertEquals(10, menu.additions.get(0).place());
     }
 
     @Test public void DST04_failureEmptyAndExpiredSearch() {
         menu.confirm();
         menu.move(1);
         menu.confirm();
-        assertEquals("parking", menu.category);
+        assertEquals("PARKING_LOT", menu.category);
         menu.results.accept(null);
         assertEquals("Search failed", menu.text);
         menu.confirm();

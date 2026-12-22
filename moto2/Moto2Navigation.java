@@ -71,6 +71,13 @@ public final class Moto2Navigation {
         }
     }
 
+    private boolean paused;
+    private boolean displayedPaused;
+
+    void setPaused(boolean value) {
+        paused = value;
+    }
+
     public void setNavigating(boolean active) {
         if (navigates == active) {
             return;
@@ -152,11 +159,18 @@ public final class Moto2Navigation {
                 send(0x16, 0x00, 0x00, 0x00, 0x00);
                 initializedTrip = true;
             }
-            send(0x24, 0x00);
+            displayedPaused = false;
+            if (!paused) send(0x24, 0x00);
             displayOpen = true;
             nextWake = nowMillis + 120_000;
             nextFrame = nowMillis;
             nextMetrics = nowMillis;
+        }
+        if (paused != displayedPaused) {
+            transport.enqueue(rideStats(tripMeters, tripDurationMillis, true));
+            send(0x24, paused ? 0x02 : 0x00);
+            if (!paused) send(0x1d, 0x05, 0x0a);
+            displayedPaused = paused;
         }
         if (nowMillis >= nextWake) {
             send(0x28, 0x00);
@@ -178,7 +192,7 @@ public final class Moto2Navigation {
             if (showSpeedLimit) {
                 sendSpeedLimit(speedLimitCmPerSecond);
             }
-            transport.enqueue(rideStats(tripMeters, tripDurationMillis, false));
+            if (!paused) transport.enqueue(rideStats(tripMeters, tripDurationMillis, false));
             if (remainingMeters >= 0) {
                 transport.enqueue(ByteBuffer.allocate(5)
                         .put((byte) 0x1e)

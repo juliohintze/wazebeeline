@@ -34,6 +34,18 @@ class MigrationTests(unittest.TestCase):
         self.target = {("example/cg", "a(I)V"): {"NAV-02"}}
         self.write(self.old, "cg", source())
 
+    def test_NAV11_missing_or_private_tint_methods_require_review(self):
+        owner = self.new / "smali/com/waze/sharedui/views/OvalButton.smali"
+        owner.parent.mkdir(parents=True)
+        for methods, expected in [("public q", True), ("private t", True), ("public t", False)]:
+            owner.write_text(".class public Lcom/waze/sharedui/views/OvalButton;\n"
+                             ".method public q(I)V\n.end method\n"
+                             f".method {methods}(I)V\n.end method\n")
+            data = m.run(Namespace(post_patch=self.new))
+            row = next(r for r in data["checks"] if r["check"] == "navigation.pause_colors")
+            self.assertIn("NAV-11", row["ids"])
+            self.assertEqual(expected, bool(row["errors"]), row)
+
     def test_DST04_parking_category_change_requires_review(self):
         owner = self.new / "smali/com/waze/search/v2/fl.smali"
         owner.parent.mkdir(parents=True)

@@ -242,6 +242,63 @@ public class AndroidBoundaryTest {
         assertFalse(Moto2Waze.shouldKeepWazeAlive());
     }
 
+    @Test public void NAV11_VIA01_VIA02_remotePauseIgnoresDuplicatesAndPausedTravel() throws Exception {
+        var g = readyTransport();
+        byte[] pause = {4,8,0}, resume = {4,7,0};
+        long saved = android.os.SystemClock.now;
+        Map<Field,Object> previous = new HashMap<>();
+        for (String key : List.of("tripStartMillis", "pausedAt", "pausedMillis", "activeSince",
+                "lastFixMillis", "lastSpeed", "routeFix", "lastWazeFixMillis", "totalMeters", "tripMeters")) {
+            Field f = field(Moto2Waze.class, key);
+            previous.put(f, f.get(null));
+        }
+        try {
+            g.onCharacteristicChanged(link, notifier, pause);
+            assertFalse(Moto2Waze.isTripPaused());
+            field(Moto2Waze.class, "tripStartMillis").setLong(null, 1000);
+            field(Moto2Waze.class, "activeSince").setLong(null, 1000);
+            field(Moto2Waze.class, "routeFix").set(null, null);
+            field(Moto2Waze.class, "lastFixMillis").setLong(null, -1);
+            double start = Moto2Waze.tripMeters(), total = Moto2Waze.totalMeters();
+            Moto2Waze.onLocation(new Location(1000, 0, 10, 1));
+            Moto2Waze.onLocation(new Location(2000, 0, 10, 1));
+            android.os.SystemClock.now = 2000;
+            g.onCharacteristicChanged(link, notifier, pause);
+            android.os.SystemClock.now = 3000;
+            g.onCharacteristicChanged(link, notifier, pause);
+            g.onCharacteristicChanged(link, notifier, new byte[]{4,7,1});
+            Moto2Waze.onLocation(new Location(3000, 0, 10, 1));
+            assertEquals(1000, Moto2Waze.tripDurationMillis(4000));
+            assertEquals(start + 10, Moto2Waze.tripMeters(), 0.001);
+            android.os.SystemClock.now = 4000;
+            g.onCharacteristicChanged(link, notifier, resume);
+            g.onCharacteristicChanged(link, notifier, resume);
+            for (long t : new long[]{3500, 4100, 5100}) Moto2Waze.onLocation(new Location(t, 0, 10, 1));
+            assertEquals(2100, Moto2Waze.tripDurationMillis(5100));
+            assertEquals(start + 20, Moto2Waze.tripMeters(), 0.001);
+            assertEquals(total + 20, Moto2Waze.totalMeters(), 0.001);
+        } finally {
+            android.os.SystemClock.now = saved;
+            for (var entry : previous.entrySet()) entry.getKey().set(null, entry.getValue());
+        }
+    }
+
+    @Test public void NAV11_ALT01_ALT03_ALT04_TPM07_cancelOnlyQueuedRouteAlerts() throws Exception {
+        var g = readyTransport();
+        g.enqueue(new byte[]{0x24,0});
+        var nav = new Moto2Navigation(g, false);
+        nav.alertManeuver(2);
+        nav.alertRadar();
+        g.enqueue(new byte[]{0x23,1,20,5});
+        g.enqueue(new byte[]{0x26,1,-1,0,0,1,0});
+        g.pulsePressureEmergency(true);
+        g.cancelRouteAlerts();
+        var queue = (Deque<?>)field(Moto2Gatt.class, "queue").get(g);
+        assertEquals(2, queue.size());
+        assertSame(field(Moto2Gatt.class, "PRESSURE_FLASH").get(null), queue.getFirst());
+        assertSame(field(Moto2Gatt.class, "PRESSURE_BEEP").get(null), queue.getLast());
+    }
+
     @Test public void GPS01_fallbackWindow() {
         assertFalse(Moto2Waze.acceptsFallback(0,4000,1000,true,true));
         assertTrue(Moto2Waze.acceptsFallback(0,4001,1000,true,true));

@@ -53,6 +53,16 @@
     ]
   },
   "packages": {
+    "navigation.pause_panel": {
+      "ids": "NAV-11",
+      "review": "Check both orientations. The native stop and go buttons must be adjacent in a horizontal LinearLayout with a weighted go button.",
+      "layout": "layout/eta_control_panel_layout",
+      "views": {
+        "id/btnStopNav": "com.waze.sharedui.views.OvalButton",
+        "id/lblStopNav": "com.waze.sharedui.views.WazeTextView",
+        "id/btnGo": "com.waze.sharedui.views.OvalButton"
+      }
+    },
     "map.popup_resources": {
       "ids": "MAP-07",
       "review": "Verify both original menu strings and the copy icon against the base resource table.",
@@ -104,7 +114,7 @@
     },
     "location.fix": {
       "stem": "br",
-      "ids": "GPS-01 GPS-02 VIA-01 VIA-02 MAP-01 MAP-04",
+      "ids": "GPS-01 GPS-02 VIA-01 VIA-02 NAV-11 MAP-01 MAP-04",
       "review": "Trace the Android location passed to onLocation.",
       "hooks": {
         "r": "onLocation"
@@ -180,7 +190,7 @@
     },
     "navigation.state": {
       "stem": "NavigationSessionEtaNativeManagerBase",
-      "ids": "NAV-01 NAV-08 VIA-01 VIA-02 DST-07",
+      "ids": "NAV-01 NAV-08 VIA-01 VIA-02 NAV-11 DST-07",
       "review": "Trace state JNI transitions through start and finish.",
       "hooks": {
         "onNavigationStateChangedJNI": "onNavigationStateChanged"
@@ -298,6 +308,11 @@
     }
   },
   "reflection": {
+    "navigation.pause_colors": {
+      "ids": "NAV-11",
+      "review": "Confirm OvalButton.q sets the fill and t sets the shadow tint. Verify both redraw and retain the native press effect.",
+      "contracts": ["com/waze/sharedui/views/OvalButton q(I)V t(I)V"]
+    },
     "map.nearest_line": {
       "ids": "MAP-05 MAP-06",
       "review": "Follow map/z.i from map/s to the native line lookup and MapLine decoder.",

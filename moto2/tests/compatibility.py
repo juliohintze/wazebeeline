@@ -84,6 +84,44 @@ def check_popup_resources(dump):
             raise ValueError(f"Expected {key} {name}, found {resources.get(key)}")
 
 
+def check_pause_panel(dump, read_layout):
+    panel = PACKAGES["navigation.pause_panel"]
+    ids = {name: value for value, name in re.findall(r"^\s*resource (0x[0-9a-f]+) (\S+)", dump, re.M)}
+    for name in [panel["layout"], *panel["views"]]:
+        if name not in ids:
+            raise ValueError(f"Missing pause panel resource {name}")
+    block = dump.split("resource " + ids[panel["layout"]] + " ")[1].split("resource ")[0]
+    files = re.findall(r"\(file\) (\S+\.xml)", block)
+    if not files:
+        raise ValueError("Missing ETA layout XML")
+    for path in files:
+        stack, views, children, types = [], {}, {}, {}
+        for line in read_layout(path).splitlines():
+            element = re.match(r"^(\s*)E: (\S+)", line)
+            if element:
+                depth = len(element[1])
+                while stack and stack[-1][0] >= depth:
+                    stack.pop()
+                parent = stack[-1][1] if stack else None
+                node = len(children)
+                children[node] = []
+                types[node] = element[2]
+                if parent is not None:
+                    children[parent].append(node)
+                stack.append((depth, node, element[2], parent))
+            elif stack and ":id(" in line:
+                views[line.split("=@")[-1].strip()] = stack[-1]
+        for name, expected in panel["views"].items():
+            if ids[name] not in views or views[ids[name]][2] != expected:
+                raise ValueError(f"{path}: missing or changed {name}")
+        _, stop, _, row = views[ids["id/btnStopNav"]]
+        _, go, _, other = views[ids["id/btnGo"]]
+        if (types.get(row) != "LinearLayout" or row != other
+                or children[row].index(go) != children[row].index(stop) + 1
+                or views[ids["id/lblStopNav"]][3] != stop):
+            raise ValueError(f"{path}: changed ETA button hierarchy")
+
+
 def check_packages(folder, report, popup_ids=None):
     base = folder / "waze.apk"
     if not base.exists():
@@ -117,6 +155,18 @@ def check_packages(folder, report, popup_ids=None):
                     popup_ids.setdefault(name, []).append(value)
         check_popup_resources(result.stdout)
 
+    def check_pause():
+        tool = Path(os.environ["ANDROID_HOME"]) / "build-tools/36.0.0/aapt2"
+
+        def dump(*args):
+            result = subprocess.run([tool, "dump", *args, base], capture_output=True,
+                                    encoding="utf8", errors="replace")
+            if result.returncode:
+                raise ValueError(result.stderr)
+            return result.stdout
+
+        check_pause_panel(dump("resources"), lambda path: dump("xmltree", "--file", path))
+
     def check_arm():
         with ZipFile(arm) as apk, apk.open(NATIVE["library"]) as lib:
             validate_library(lib.read())
@@ -127,6 +177,7 @@ def check_packages(folder, report, popup_ids=None):
         ("DEX / build.py", PACKAGES["package.dex"]["ids"], check_dex),
         ("libwaze.so / patch-waypoint-native.js", PACKAGES["native.arm64"]["ids"], check_arm),
         ("Map popup resources", PACKAGES["map.popup_resources"]["ids"], check_popup),
+        ("ETA pause panel", PACKAGES["navigation.pause_panel"]["ids"], check_pause),
     ]:
         try:
             check()

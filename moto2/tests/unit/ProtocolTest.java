@@ -41,6 +41,30 @@ public class ProtocolTest {
                 "1e00000258", "22010f", "1a08000800"), ble.writes);
     }
 
+    @Test public void NAV11_NAV01_VIA02_pauseResumeAndReconnect() {
+        nav.setNavigating(true);
+        tick(0);
+        ble.writes.clear();
+        nav.setPaused(true);
+        tick(10);
+        String summary = "140000003200000000000003e800000005";
+        assertEquals(List.of(summary, "2402"), ble.writes);
+        ble.writes.clear();
+        tick(1100);
+        assertFalse(ble.writes.stream().anyMatch(p -> p.matches("(14|24|1d).*")));
+        ble.ready = false;
+        tick(1200);
+        ble.ready = true;
+        tick(1300);
+        assertTrue(ble.writes.contains("2402"));
+        assertFalse(ble.writes.contains("2400"));
+        ble.writes.clear();
+        nav.setPaused(false);
+        tick(1310);
+        tick(1320);
+        assertEquals(List.of(summary, "2400", "1d050a"), ble.writes);
+    }
+
     @Test public void NAV01_cadenceAndWake() {
         nav.setNavigating(true);
         tick(0);

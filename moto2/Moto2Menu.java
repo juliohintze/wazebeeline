@@ -212,6 +212,15 @@ public final class Moto2Menu implements AutoCloseable {
         navigation.sendTripSummary(meters, durationMillis);
     }
 
+    void refreshTripState() {
+        if (Moto2Waze.isTripPaused()) {
+            main.removeCallbacks(policeLedStep);
+            gatt.cancelRouteAlerts();
+            nextAlert = 0;
+        }
+        if (navigating) refreshDisplay();
+    }
+
     private void refreshDisplay() {
         long now = SystemClock.elapsedRealtime();
         boolean sendMap = navigating && now >= nextMapFrame && gatt.canQueueMinimap();
@@ -228,6 +237,8 @@ public final class Moto2Menu implements AutoCloseable {
         } else if (!navigating || !gatt.isReady()) {
             scroll.stop();
         }
+        boolean paused = Moto2Waze.isTripPaused();
+        navigation.setPaused(paused);
         navigation.update(now, instruction, Moto2Settings.read(context, Moto2Settings.SHOW_SPEED_LIMIT),
                 Moto2Waze.speedLimitCmPerSecond(),
                 totalMeters, Moto2Waze.tripMeters(), Moto2Waze.tripDurationMillis(now), Moto2Waze.remainingMinutes(),
@@ -235,14 +246,14 @@ public final class Moto2Menu implements AutoCloseable {
                 Moto2Waze.routeStageIndex(), Moto2Waze.routeStageCount());
         if (sendMap) {
             var frame = Moto2Waze.minimapFrame(() -> {
-                if (now < nextAlert) {
+                if (paused || now < nextAlert) {
                     return false;
                 }
                 navigation.alertRadar();
                 nextAlert = now + 1_000;
                 return true;
             }, () -> {
-                if (now < nextAlert || now < ledPulseUntil || !alertPolice()) {
+                if (paused || now < nextAlert || now < ledPulseUntil || !alertPolice()) {
                     return false;
                 }
                 nextAlert = now + 4_500;
@@ -257,7 +268,7 @@ public final class Moto2Menu implements AutoCloseable {
             nextMapFrame = now + 1_000;
         }
         if (navigating && gatt.isReady()) {
-            int alert = Moto2Waze.maneuverAlert(instruction, now >= nextAlert);
+            int alert = paused ? 0 : Moto2Waze.maneuverAlert(instruction, now >= nextAlert);
             if (alert > 0) {
                 navigation.alertManeuver(alert);
                 nextAlert = now + 1_000;

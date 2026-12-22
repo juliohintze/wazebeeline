@@ -128,10 +128,31 @@ class CompatibilityTests(unittest.TestCase):
             apk.writestr("lib/arm64-v8a/libwaze.so", b"changed")
         rows = []
         c.check_packages(self.folder, lambda label, ids, errors: rows.append(errors))
-        self.assertEqual(5, len(rows))
+        self.assertEqual(6, len(rows))
         self.assertTrue(all(rows))
         self.assertIn("classes11.dex", rows[2][0])
         self.assertIn("SHA-256", rows[3][0])
+
+    def test_NAV11_pause_panel_requires_native_buttons_in_both_layouts(self):
+        dump = """resource 0x01 layout/eta_control_panel_layout
+          () (file) res/a.xml
+          (land) (file) res/b.xml
+        resource 0x02 id/btnStopNav
+        resource 0x03 id/lblStopNav
+        resource 0x04 id/btnGo"""
+        xml = """E: LinearLayout
+          E: com.waze.sharedui.views.OvalButton
+            A: android:id(0x0)=@0x02
+            E: com.waze.sharedui.views.WazeTextView
+              A: android:id(0x0)=@0x03
+          E: com.waze.sharedui.views.OvalButton
+            A: android:id(0x0)=@0x04"""
+        c.check_pause_panel(dump, lambda path: xml)
+        for change in ("LinearLayout", "OvalButton", "WazeTextView", "@0x04"):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "res/b.xml"):
+                c.check_pause_panel(dump, lambda p: xml if p == "res/a.xml" else xml.replace(change, "other"))
+        with self.assertRaisesRegex(ValueError, "btnGo"):
+            c.check_pause_panel(dump.replace("btnGo", "next"), lambda p: xml)
 
     def test_MAP07_changed_popup_resource_is_detected(self):
         dump = "\n".join(f"resource {key} {name}" for key, name in

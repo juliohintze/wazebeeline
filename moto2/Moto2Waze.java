@@ -138,6 +138,9 @@ public final class Moto2Waze {
     }
 
     private static long tripStartMillis = -1;
+    private static long pausedAt = -1;
+    private static long pausedMillis;
+    private static long activeSince;
     private static long lastFixMillis = -1;
     private static float lastSpeed;
     private static double tripMeters;
@@ -779,11 +782,16 @@ public final class Moto2Waze {
         }
         if (active) {
             tripStartMillis = now;
+            activeSince = now;
+            pausedMillis = 0;
+            Moto2PauseButton.start(main);
             Moto2RenderLog.startNavigation();
             tripMeters = 0;
             lastFixMillis = -1;
         } else {
-            long durationMillis = Math.max(0, now - tripStartMillis);
+            long durationMillis = tripDurationMillis(now);
+            pausedAt = -1;
+            Moto2PauseButton.stop(main);
             saveMileage(now);
             tripStartMillis = -1;
             currentStreet = "";
@@ -869,7 +877,26 @@ public final class Moto2Waze {
     }
 
     static long tripDurationMillis(long now) {
-        return tripStartMillis < 0 ? 0 : Math.max(0, now - tripStartMillis);
+        long end = isTripPaused() ? Math.min(now, pausedAt) : now;
+        return tripStartMillis < 0 ? 0 : Math.max(0, end - tripStartMillis - pausedMillis);
+    }
+
+    static boolean isTripPaused() {
+        return pausedAt >= 0;
+    }
+
+    static void setTripPaused(boolean paused) {
+        if (tripStartMillis < 0 || deferredTripEnd >= 0 || paused == isTripPaused()) return;
+        long now = SystemClock.elapsedRealtime();
+        if (isTripPaused()) {
+            pausedMillis += now - pausedAt;
+            pausedAt = -1;
+            activeSince = now;
+        } else {
+            pausedAt = now;
+        }
+        if (controls != null) controls.refreshTripState();
+        Moto2PauseButton.refresh();
     }
 
     public static void onLocation(Location fix) {
@@ -911,7 +938,8 @@ public final class Moto2Waze {
                 return;
             }
             double meters = Moto2Guidance.distance(lastFixMillis, lastSpeed, fixMillis, speed);
-            if (Double.isFinite(meters)) {
+            // Keep live speed and map position, but never integrate across a pause.
+            if (!isTripPaused() && lastFixMillis >= activeSince && Double.isFinite(meters)) {
                 tripMeters += meters;
                 totalMeters += meters;
                 if (fixMillis >= nextMileageSave) {

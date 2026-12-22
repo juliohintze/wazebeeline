@@ -51,7 +51,7 @@ Once the connection is ready, Waze checks the phone's local month. In December i
 | `28 00` | Wakes the display. Sent on start, resume, and reconnection, and every 120 s while connected during a route. |
 | `0D 05 06` | Opens navigation once. If the firmware reply is already available, send immediately. When waiting for firmware, cancel on route end or disconnect. No retries or timeout fallback. |
 | `16 00 00 00 00` | Initializes the ride. The reconnect message was observed when this initialization was sent. |
-| `24 00` / `24 02` | Running / paused. Send `1D 06 0A` before pausing. To resume, send `28 00 → 24 00 → 1D 05 0A`. |
+| `24 00` / `24 02` | Running / paused. Pause with `24 02` alone after the statistics snapshot. Resume with `24 00 → 1D 05 0A` after the snapshot. No extra wake is needed. |
 | `1B 02` / `1B 00` | Shows / clears **Recalculating route**. |
 | `08 DD DD DD DD` | Distance in meters to the current target, as a big-endian uint32. |
 | `0C XX` | Sets the phone battery level shown on the Moto II. `XX` is a one-byte percentage (`0x00` through `0x64`). For example, `0C 4B` indicates 75%. Verified on the Moto II. |
@@ -64,7 +64,7 @@ Once the connection is ready, Waze checks the phone's local month. In December i
 | `1C 10 07 00 [text:15]` | Shows up to 15 ASCII characters on the navigation screen, one per byte. `1C 10 07 00` alone clears the text. The official app uses this to announce highways. |
 | `1C 01 00 01 41 31` / `1C 01 00 02 41 31` | The official app sends a navigation indication with the ASCII text **A1** and repeats the command with each frame, about once a second. [UNCONFIRMED] The meaning of the fourth byte in these variants. |
 | `14 [D:4] [X:4] [V:4]` | Navigation update (13 bytes). `D` is distance traveled in meters and `V` is average speed in cm/s, both big-endian uint32 values. The official app sends this about once a second. |
-| `14 [D:4] [X:4] [V:4] [T:4]` | Final summary (17 bytes). Adds `T`, the duration in seconds, as a big-endian uint32. |
+| `14 [D:4] [X:4] [V:4] [T:4]` | Pause, resume and final snapshot (17 bytes). Adds `T`, the duration in seconds, as a big-endian uint32. |
 | `16 FF FF FF FF` | Opens the summary after `14`. |
 | `23 05 0A 05` and `26 07 FF 00 00 01 00` | Five beeps and one red flash when approaching a speed camera. Send as separate writes. |
 | `23 01 0A 0A` and `26 03 FF FF FF 01 00` | Short turn alert. The second alert level uses a count of 2 in both commands. [UNCONFIRMED] The beep duration unit and the final field of each command. |
@@ -85,6 +85,12 @@ One observed frame from the official app was `14 00 00 01 67 00 00 00 00 00 00 0
 Moto2Navigation appends up to 15 printable ASCII bytes to the current `1C` indicator and parameter. Clearing text preserves the maneuver. Outside the stop menu, right (`04 05 05 06 02`) and left (`04 05 05 06 08`) cycle through clock with ETA, matched street and configured pressures. A new street restarts the window. Hold the first and last windows for two seconds each and advance one character every 500 ms in between. On an open navigation display each changed window queues a fresh `1C` with the current maneuver, independently of the periodic navigation frame. BLE queue latency and device rendering can affect the visible timing. The handset formats the text. No additional BLE opcode is needed.
 
 Fuel and parking results use the same `1C` window for the entire label, for example `10 3km Posto Central`. Labels up to 15 characters stay still. Longer labels follow the street timing above. Selecting another result restarts at its number. The idle timeout is the greater of 10 seconds and one full cycle. For E excess characters (E ≥ 1), the cycle takes 4000 + (E − 1) × 500 ms.
+
+### Ride pause (NAV-11)
+
+The phone button and device requests share a single trip state. The official app sent a 17-byte `14` snapshot before each transition. The integration freezes elapsed time and both distance counters, skips periodic 13-byte statistics during pause and resumes speed integration from the first new GPS fix. Other navigation updates continue. On reconnect the paused display is restored without a resume icon. Repeated requests have no effect.
+
+The official trace paired `1D 06 0A` and `1D 05 0A` with replies `04 09 06 00` and `04 09 05 00` respectively. The integration omits the redundant pause alert and keeps the brief resume icon. These replies do not request state changes. During pause, pending and new route alert writes (`23` and `26`) are suppressed. Pressure emergency packets stay eligible even when their payload matches a police alert.
 
 ## Minimap (protobuf-encoded fields)
 

@@ -7,6 +7,10 @@ public final class Location {
     private final float speed;
     private final float accuracy;
 
+    public Location(Location other) {
+        this(other.millis, other.latitude, other.speed, other.accuracy);
+    }
+
     public Location(long millis, double latitude, float speed, float accuracy) {
         this.millis = millis;
         this.latitude = latitude;

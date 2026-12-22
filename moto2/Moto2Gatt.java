@@ -412,6 +412,13 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
         }
     }
 
+    void cancelRouteAlerts() {
+        // TPMS writes use dedicated instances, even when the bytes match police alerts.
+        queue.removeIf(p -> p != PRESSURE_BEEP && p != PRESSURE_FLASH && p != CLEAR_PRESSURE_FLASH
+                && p.length > 1 && (p[0] == 0x23 || (p[0] == 0x26
+                && (p[1] == 1 || p[1] == 3 || p[1] == 7))));
+    }
+
     void pulsePressureEmergency(boolean ledOn) {
         if (!ready) {
             return;
@@ -519,7 +526,9 @@ public final class Moto2Gatt extends BluetoothGattCallback implements Moto2Navig
                         int index = ((value[3] & 0xff) << 8) | (value[4] & 0xff);
                         Moto2StopSearch.startSavedPlaceRoute(destinations.available(), index);
                     } else if (value.length == 3 && value[0] == 0x04) {
-                        if (value[1] == 0x04 && value[2] == 0x00) {
+                        if ((value[1] == 0x08 || value[1] == 0x07) && value[2] == 0x00) {
+                            Moto2Waze.setTripPaused(value[1] == 0x08);
+                        } else if (value[1] == 0x04 && value[2] == 0x00) {
                             stopNavigation.run();
                         } else if (value[1] == 0x0a && value[2] == 0x01) {
                             removeWaypoint.run();

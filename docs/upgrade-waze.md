@@ -6,6 +6,8 @@ The [analyzer](../moto2/tests/migration.py) compares integration points in the s
 
 ## Review notes for the 5.30.0.0 baseline
 
+For NAV-11, run the APK resource checks for both variants of `eta_control_panel_layout`. Confirm that `btnStopNav` contains `lblStopNav` and directly precedes the weighted `btnGo` in a horizontal LinearLayout. Inspect OvalButton.q(I)V for fill and t(I)V for shadow tint. A name match cannot verify paint behavior. Check both colors, shadow, press effect and text fit in portrait and landscape. Trace the navigation state and location callbacks for VIA-01 and VIA-02. Exercise both remote requests and verify TPMS still alerts during pause.
+
 For DST-04, check the case-sensitive category IDs `GAS_STATION` and `PARKING_LOT`. Trace the latter through the category membership check in `com/waze/search/v2/fl`. The compatibility and migration checks flag missing strings in the classes listed under `search.nearby.requiredStrings`. Verify the query still takes a category ID and compare the Moto II list with Waze in an area with stations and parking lots. Check selection beyond item nine and verify that scrolling preserves the current maneuver. A matching string alone cannot verify server behavior.
 
 Use tag `pre-upgrade-5.29.5.0-0029f4b43d4e` for the previous integration and its historical adaptation examples. Keep the older fixtures separate. On 5.30.0.0, verify all 22 edits and 13 native offsets. The original final arrival B.LT jumps to continued guidance. Arrival falls through to the next instruction. Check both edges independently of the intermediate stop branch. Check the timer callback and its callers together.

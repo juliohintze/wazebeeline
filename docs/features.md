@@ -13,6 +13,7 @@ For upgrades, start with the [migration guide](upgrade-waze.md) and consult the 
 | UI-01 | Open Waze settings. Beeline and TPMS should each have their own icon. Open each page, go back and reopen it. Check for duplicate rows and verify header spacing on TPMS and original pages. | A · BeelineSetting, TpmsPage, Moto2Settings |
 | UI-02 | Switch Waze between Portuguese, English and a language without a catalog. Check the pause and resume buttons (NAV-11), both coordinate menus, the clipboard label and the copy error (MAP-07). Follow the app language and fall back to English when unavailable. Compilation must fail for incomplete catalogs or display strings exceeding 15 bytes or containing characters outside printable ASCII. Extra keys trigger warnings. | U/A · Moto2Language, locales, tools/compile-locales.js |
 | UI-03 | With fresh preferences, automatic connection and speed limit display start disabled. Change both settings, close and reopen. Each choice must take effect during the session and persist. | A · Moto2Settings, BeelinePage |
+| UI-04 | During active guidance, dismiss Waze from Recents, reopen it and tap the gear on the expanded ETA bar. Settings must open once and Back must return to guidance. A panel collapse alone is a failure. Initialize the coordinator when the previous child fragment manager is absent or destroyed. Preserve the existing guard for a live manager. | U/A · app_nav/a/s.onCreate, FragmentManager.aL |
 | CON-01 | Deny and then grant Bluetooth access, disable the adapter and repeat the scan. Show guidance and allow retries. Scan for 12 s, accept names starting with `Moto II` even in advertisements, remove duplicates and stop on exit. | A/H · Moto2PairingList, Moto2Waze.scanName |
 | CON-02 | Select a new device, then a paired device. Wait for Android bonding when needed. Handle cancellation, failure and timeout. Manual connections allow up to three attempts. | U/A/H · Moto2Waze.pairAndConnect, Moto2Reconnect.attempts |
 | CON-03 | Open the paired device list and individual device page. Check status, name, battery, hardware and firmware versions, unavailable fields and live updates. Disconnecting stops the service and pauses reconnection. | U/A/H · BeelineDevices, BeelineDeviceRow, BeelinePairedDevice, BeelineDevicePage, Moto2Waze, Moto2Reconnect.pause |
@@ -242,6 +243,12 @@ To test the checker itself without APKs, run `python -m unittest discover -s mot
 
 **DST-03, DST-04 · Waze 5.30.0.0.** The rider confirmed that the uppercase fuel category restored results and approved the uncapped station list, distance-first labels and scrolling on Moto II. The number of results depends on Waze. Separate hardware checks remain for adding a station past position nine, missing GPS, and disconnecting while a long label scrolls.
 
+### UI-04 · Waze 5.30.0.0 on Galaxy A54, 2026-12-24
+
+All 419 local checks passed, including four linked to UI-04. The five signed APKs updated in place. Android displayed the launcher activity behind the lock screen. The final map launch remains unconfirmed.
+
+Before the fix, two gear taps after activity recreation reached the settings callback but found no coordinator. The rider reproduced this by closing and reopening Waze during guidance and reported that the preview worked. The final patch removes temporary touch logging. Recheck repeated reopen cycles, Back, rotation with a live manager and BLE continuity on hardware. No backup, protocol or map cache changes.
+
 ### Waze 5.30.0.0 on Galaxy A54, 2026-12-21
 
 The rider confirmed the Moto II connection, navigation during a ride, intermediate stops and final arrival. Instructions, maps, speed and alerts appeared correct in ordinary use. This ride did not isolate every maneuver, alert type, waypoint replacement, manual stop or arrival with a disconnected device.
@@ -287,7 +294,7 @@ The replacement assumes the firmware reply indicates readiness. In three active-
 
 The [dependency catalog](../moto2/dependencies.json) links each integration group to inventory IDs and review instructions. Its stable keys identify roles across obfuscation changes. The migration report uses these keys for edit sites and changed methods. The following observations explain how to check the meaning of a match.
 
-The [patch catalog](../moto2/smali-patches/edits.json) contains 22 edits across 15 files. Check the 14 [added classes](../moto2/smali-patches/added/), [reflection contracts](../moto2/tests/compatibility.py) and native dependencies as well. Locate equivalent behavior before updating obfuscated names.
+The [patch catalog](../moto2/smali-patches/edits.json) contains 23 edits across 16 files. Check the 14 [added classes](../moto2/smali-patches/added/), [reflection contracts](../moto2/tests/compatibility.py) and native dependencies as well. Locate equivalent behavior before updating obfuscated names.
 
 | Inventory scenarios | Integration points in Waze 5.30.0.0 |
 |---|---|

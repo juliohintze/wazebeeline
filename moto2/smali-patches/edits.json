@@ -383,5 +383,23 @@
         ]
       }
     ]
+  },
+  "smali_classes5/com/waze/app_nav/a/s.smali": {
+    "inputSha256": "97b9ae19e4c959143e84188c512485a951ce60bee689fb37c728f533b61d3c1e",
+    "outputSha256": "dcd5a986de56143da783d422f85d26fee2088c8fce71ad0a5d50ac5dceecced8",
+    "edits": [
+      {
+        "start": 241,
+        "end": 242,
+        "replacement": [
+          "    if-eqz v0, :init_coordinator\n",
+          "    invoke-virtual {v0}, Landroid/support/v4/app/bv;->aL()Z\n",
+          "    move-result v0\n",
+          "    if-eqz v0, :cond_0\n",
+          "\n",
+          "    :init_coordinator\n"
+        ]
+      }
+    ]
   }
 }

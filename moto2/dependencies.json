@@ -128,6 +128,14 @@
         "updateSpeedometerJNI": "onSpeedLimit"
       }
     },
+    "settings.coordinator": {
+      "stem": "s",
+      "ids": "UI-04",
+      "review": "In app_nav/a/s.onCreate check the previous child manager from ax.e before the coordinator assignment. Verify android/support/v4/app/bv.aL still reads mDestroyed and a live manager still skips initialization.",
+      "hooks": {
+        "onCreate": ":init_coordinator"
+      }
+    },
     "activity.lifecycle": {
       "stem": "MainActivity",
       "ids": "MAP-07 CON-01 CON-04 CON-05 CON-06 ALT-02 TPM-05 TPM-06 TPM-07 TPM-08 TPM-09 DBG-01 DBG-03 DBG-04 APK-03",

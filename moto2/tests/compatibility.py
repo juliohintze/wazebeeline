@@ -53,6 +53,11 @@ REFERENCE = re.compile(r"L([\w$/]+);->([^\s,]+)")
 EXTERNAL = ("java/", "android/", "javax/", "Moto2")
 
 
+def external(owner):
+    # Waze ships this obfuscated FragmentManager in its own DEX.
+    return owner.startswith(EXTERNAL) and owner != "android/support/v4/app/bv"
+
+
 def check_signers(output):
     digests = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\S+)", output, re.M)
     if digests != [CERT]:
@@ -230,7 +235,7 @@ class Smali:
         pending, seen = [name], set()
         while pending:
             current = pending.pop()
-            if current in seen or current.startswith(EXTERNAL):
+            if current in seen or external(current):
                 continue
             seen.add(current)
             members, parents = self.definition(current)
@@ -252,11 +257,11 @@ class Smali:
             if line.startswith((".super ", ".implements ", "const-class ", "check-cast ",
                                 "new-instance ", "instance-of ")):
                 name = line.split()[-1].lstrip("[")
-                if name.startswith("L") and not name[1:].startswith(EXTERNAL):
+                if name.startswith("L") and not external(name[1:]):
                     name = name[1:-1]
                     errors.add(self.validate(name))
             for name, member in REFERENCE.findall(line):
-                if name.startswith(EXTERNAL):
+                if external(name):
                     continue
                 static = line.startswith(("invoke-static", "sget", "sput"))
                 errors.add(self.validate(name, member, static))

@@ -105,7 +105,7 @@ class Tree:
     def lookup(self, owner, signature, seen=None):
         if seen is None:
             seen = set()
-        if owner in seen or owner.startswith(c.EXTERNAL):
+        if owner in seen or c.external(owner):
             return None
         seen.add(owner)
         table, parents = self.load(owner)
@@ -157,7 +157,7 @@ def collect(reference, edits, additions, reflection, sites_out=None, origins=Non
 
     def bridge(source, ids, key):
         for owner, signature in c.REFERENCE.findall(source):
-            if "(" in signature and not owner.startswith(c.EXTERNAL):
+            if "(" in signature and not c.external(owner):
                 track(owner, signature, ids, key)
 
     inserted_methods = set()

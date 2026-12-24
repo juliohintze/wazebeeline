@@ -85,6 +85,8 @@ The modified build uses the official app's `com.waze` package ID and a local sig
 
 Open Waze and go to **Settings → Beeline → Pair device**. Grant Bluetooth access, put the Moto II in pairing mode, and select it. If the device is already paired, tap it on the **Beeline** page to connect. Start a route to see instructions on the display.
 
+To check settings after a restart, dismiss Waze from Recents during guidance while parked. Reopen Waze, expand the arrival time panel and tap the gear. Settings should open and Back should return to the active route.
+
 ## Diagnostics
 
 Use Logcat to monitor Bluetooth packets sent and received by the app.

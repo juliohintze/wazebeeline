@@ -17,6 +17,51 @@ ARM = checks.APKS / "split_config.arm64_v8a.apk"
 
 
 class WazeTests(unittest.TestCase):
+    def test_UI04_coordinator_lifecycle(self):
+        edits = json.loads((checks.PATCHES / "edits.json").read_bytes())
+        edit, = edits["smali_classes5/com/waze/app_nav/a/s.smali"]["edits"]
+        # Execute the actual guard. v0 first holds a manager, then isDestroyed().
+        def branch(manager):
+            value = manager
+            for line in map(str.strip, edit["replacement"]):
+                if not line:
+                    continue
+                if line.startswith("if-eqz v0, "):
+                    if not value:
+                        return line.split()[-1]
+                elif line == "invoke-virtual {v0}, Landroid/support/v4/app/bv;->aL()Z":
+                    self.assertIsNotNone(value)
+                    result = value["destroyed"]
+                elif line == "move-result v0":
+                    value = result
+                elif line.startswith(":"):
+                    return line
+                else:
+                    self.fail(line)
+
+        self.assertEqual(":init_coordinator", branch(None))
+        self.assertEqual(":init_coordinator", branch({"destroyed": True}))
+        self.assertEqual(":cond_0", branch({"destroyed": False}))
+
+    @unittest.skipUnless(DECODED.is_dir(), "requires a clean local decode")
+    def test_UI04_manager_migration(self):
+        from migration import Tree, collect, compare
+        edits = json.loads((checks.PATCHES / "edits.json").read_bytes())
+        reference = Tree(DECODED)
+        targets = collect(reference, edits, [], {})
+        key = ("android/support/v4/app/bv", "aL()Z")
+        self.assertIn("UI-04", targets[key])
+        call = f"invoke-virtual {{v0}}, L{key[0]};->{key[1]}"
+        self.assertFalse(checks.Smali(DECODED).references(call))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "smali_classes2" / (key[0] + ".smali")
+            source.parent.mkdir(parents=True)
+            source.write_text(f".class public L{key[0]};\n.method public aL()I\n.end method\n")
+            self.assertTrue(checks.Smali(root).references(call))
+            _, changes = compare(reference, Tree(root), {key: targets[key]})
+            self.assertIn("UI-04", changes[0]["ids"])
+
     @unittest.skipUnless(DECODED.is_dir(), "requires a clean local decode")
     def test_UI02_NAV11_MAP07_language_getter_migration(self):
         import migration
@@ -249,7 +294,7 @@ class WazeTests(unittest.TestCase):
 
     def test_catalog_covers_each_rebuilt_dex(self):
         edits = json.loads((checks.PATCHES / "edits.json").read_text(encoding="utf8"))
-        self.assertEqual(22, sum(len(patch["edits"]) for patch in edits.values()))
+        self.assertEqual(23, sum(len(patch["edits"]) for patch in edits.values()))
         self.assertEqual({f"smali_classes{i}" for i in checks.DEX},
                          {Path(path).parts[0] for path in edits})
 
@@ -268,7 +313,7 @@ class WazeTests(unittest.TestCase):
         sites = []
         _, changes = analyze(DECODED, DECODED, sites)
         self.assertFalse(changes)
-        self.assertEqual(22, len(sites))
+        self.assertEqual(23, len(sites))
         for site in sites:
             with self.subTest(file=site["file"], index=site["index"]):
                 self.assertEqual("review", site["status"])

@@ -17,6 +17,16 @@ def describe(body, index, end=None):
 
 
 class PatchSiteTests(unittest.TestCase):
+    def test_UI04_only_replace_unchanged_coordinator_guard(self):
+        source = ".locals 6\nif-nez v0, :cond_0\ninvoke-static {}, Lx;->create()V"
+        site = describe(source, 2, 3)
+        site["dependency"] = "settings.coordinator"
+        hit, = sites.positions(site, method(source), {})
+        self.assertEqual((2, 3), (hit["index"], hit["end"]))
+        for changed in ("if-eqz v0, :cond_0", "if-nez v1, :other"):
+            self.assertFalse(sites.positions(site, method(source.replace("if-nez v0, :cond_0", changed)), {}))
+        self.assertFalse(sites.positions(site, method(source.replace("create", "dispose")), {}))
+
     def test_NAV10_GPS02_street_before_provider_conversion(self):
         provider = "Lcom/waze/jni/protos/location/ProviderPosition;"
         body = ('.locals 1\nconst-string v0, "providerPosition"\n'

@@ -151,7 +151,8 @@ def positions(site, method, bindings):
     """Return all best ties. Never infer an arbitrary replacement or split an invoke/result pair."""
     ops = body(method)
     anchor = site["anchor"]
-    if anchor in ("replace", "outside") or not ops:
+    coordinator = anchor == "replace" and site.get("dependency") == "settings.coordinator"
+    if not ops or anchor == "outside" or (anchor == "replace" and not coordinator):
         return []
     matches = []
 
@@ -162,6 +163,12 @@ def positions(site, method, bindings):
         registers = sorted(set(REGISTER.findall("\n".join(context["before"] + context["after"]))))
         matches.append(dict(index=index, end=end, reason=reason, context=context,
                             nearby_registers=registers, score=score))
+
+    if coordinator:
+        for n, (idx, op) in enumerate(ops):
+            if op == "if-nez v0, :cond_0" and window(ops, n) == site["context"]:
+                add(n, idx, idx + 1, "previous FragmentManager guard")
+        return matches
 
     if bindings:
         used = [bindings[r] for r in site["patch_registers"] if r in bindings]

@@ -26,7 +26,7 @@ import java.util.TreeSet;
 /** Settings UI and monitoring for Spedal broadcast sensors. */
 public final class Moto2Tpms {
     private static final int MANUFACTURER = 0x00ac;
-    private static final HashMap<String, Moto2Pressure.Reading> LATEST_READINGS = new HashMap<>();
+    private static final TreeSet<String> warned = new TreeSet<>();
     private static final HashMap<String, Moto2Pressure.PressureAlert> PRESSURE_ALERTS = new HashMap<>();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static BluetoothLeScanner beelineScanner;
@@ -61,7 +61,9 @@ public final class Moto2Tpms {
         }
         SharedPreferences settings = prefs(context);
         var monitored = new HashMap<String, double[]>();
+        boolean batteryMonitoring = false;
         for (String code : codes(context)) {
+            batteryMonitoring |= settings.contains(code + ".battery");
             double[] limits = thresholds(settings, code);
             if (limits != null) {
                 monitored.put(code, limits);
@@ -74,7 +76,7 @@ public final class Moto2Tpms {
         boolean display = Moto2Waze.isBeelineConnected()
                 && Moto2Settings.read(context, Moto2Settings.SHOW_PRESSURE)
                 && codes(context).length > 0;
-        if (PRESSURE_ALERTS.isEmpty() && !display) {
+        if (PRESSURE_ALERTS.isEmpty() && !batteryMonitoring && !display) {
             stopBeelineScan();
             return;
         }
@@ -98,7 +100,7 @@ public final class Moto2Tpms {
                         return;
                     }
                     if (settings.getStringSet("codes", java.util.Collections.emptySet()).contains(reading.code())) {
-                        LATEST_READINGS.put(reading.code(), reading);
+                        remember(context, reading);
                     }
                     Moto2Pressure.PressureAlert pressure = PRESSURE_ALERTS.get(reading.code());
                     if (pressure != null) {
@@ -128,7 +130,8 @@ public final class Moto2Tpms {
 
     static void resetAfterRestore() {
         stopBeelineScan();
-        LATEST_READINGS.clear();
+        warned.clear();
+        Moto2TpmsAlerts.clearBatteryWarnings();
     }
 
     private static void stopBeelineScan() {
@@ -164,13 +167,48 @@ public final class Moto2Tpms {
                 .toArray(new String[0]);
     }
 
-    static String displayPressure(Context context, String code) {
-        boolean bar = prefs(context).getBoolean(code + ".bar", false);
-        var reading = LATEST_READINGS.get(code);
-        long age = reading == null ? -1 : System.currentTimeMillis() - reading.receivedAt();
-        String value = age < 0 || age > 300_000 ? "--" : String.format(java.util.Locale.ROOT,
-                bar ? "%.2f" : "%.0f", reading.kpa() * Moto2Pressure.factor(bar));
-        return value + (bar ? "bar" : "psi");
+    private static void remember(Context context, Moto2Pressure.Reading r) {
+        prefs(context).edit().putString(r.code() + ".reading", r.kpa() + ","
+                + r.celsius() + "," + r.volts() + "," + r.receivedAt()).apply();
+        checkBattery(context, r);
+    }
+
+    private static Moto2Pressure.Reading latest(SharedPreferences settings, String code) {
+        String[] parts = settings.getString(code + ".reading", "").split(",");
+        if (parts.length != 4) return null;
+        try {
+            return new Moto2Pressure.Reading(code, Double.parseDouble(parts[0]), Integer.parseInt(parts[1]),
+                    Double.parseDouble(parts[2]), Long.parseLong(parts[3]));
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+    }
+
+    private static boolean low(SharedPreferences settings, Moto2Pressure.Reading reading) {
+        return Math.round(reading.volts() * 100) <= settings.getInt(reading.code() + ".battery", -1);
+    }
+
+    private static void checkBattery(Context context, Moto2Pressure.Reading reading) {
+        String code = reading.code();
+        if (!low(prefs(context), reading)) {
+            warned.remove(code);
+        } else if (warned.add(code)) {
+            Moto2TpmsAlerts.batteryLow(code, name(context, code) + String.format(" · %.2f V", reading.volts()));
+        }
+    }
+
+    static String displayReading(Context context, String code, String name) {
+        var settings = prefs(context);
+        boolean bar = settings.getBoolean(code + ".bar", false);
+        boolean fahrenheit = settings.getBoolean(code + ".fahrenheit", false);
+        var reading = latest(settings, code);
+        if (reading == null) return name + ": ---";
+        long age = System.currentTimeMillis() - reading.receivedAt();
+        String prefix = age < 0 || age > 300_000 ? "~" : "";
+        return prefix + name + ": " + String.format(java.util.Locale.ROOT,
+                (bar ? "%.2fbar" : "%.0fpsi") + " / %.0f%s / %.2fv",
+                reading.kpa() * Moto2Pressure.factor(bar), reading.temperature(fahrenheit),
+                fahrenheit ? "F" : "C", reading.volts());
     }
 
     public static String name(Context context, String code) {
@@ -245,7 +283,7 @@ public final class Moto2Tpms {
         private final SharedPreferences prefs;
         private final View pressure;
         private final View temperature;
-        private final View battery;
+        private final View battery, batteryLimit;
         private final View updated;
         private final View rename;
         private final View pressureUnit;
@@ -275,6 +313,7 @@ public final class Moto2Tpms {
                     () -> chooseUnit("bar", "psi", "bar", Moto2Strings.Text.TPMS_PRESSURE_UNIT));
             temperatureUnit = row(Moto2Strings.Text.TPMS_TEMPERATURE_UNIT,
                     () -> chooseUnit("fahrenheit", "°C", "°F", Moto2Strings.Text.TPMS_TEMPERATURE_UNIT));
+            batteryLimit = row(Moto2Strings.Text.TPMS_BATTERY_LIMIT, this::editBattery);
             limits = row(Moto2Strings.Text.TPMS_LIMITS, this::editLimits);
             notificationPermission = row(Moto2Strings.Text.TPMS_ALLOW_NOTIFICATIONS, () -> {
                 if (activity != null) {
@@ -361,7 +400,7 @@ public final class Moto2Tpms {
                         }
                         Moto2Pressure.Reading next = sensorReading(result);
                         if (next != null && code.equals(next.code())) {
-                            LATEST_READINGS.put(code, next);
+                            remember(getContext(), next);
                             showReading();
                         }
                     }
@@ -423,7 +462,7 @@ public final class Moto2Tpms {
         }
 
         private void showReading() {
-            Moto2Pressure.Reading reading = LATEST_READINGS.get(code);
+            Moto2Pressure.Reading reading = latest(prefs, code);
             String waiting = text(Moto2Strings.Text.TPMS_WAITING);
             if (reading == null) {
                 rows.subtitle(pressure, waiting);
@@ -447,12 +486,42 @@ public final class Moto2Tpms {
             double degrees = reading.temperature(setting("fahrenheit"));
             rows.subtitle(pressure, value);
             rows.subtitle(temperature, String.format("%.1f %s", degrees, temperatureLabel()));
-            rows.subtitle(battery, String.format("%.2f V", reading.volts()));
+            rows.subtitle(battery, String.format("%.2f V", reading.volts())
+                    + (low(prefs, reading) ? " · " + text(Moto2Strings.Text.TPMS_REPLACE) : ""));
             rows.subtitle(updated, DateFormat.getDateTimeInstance().format(new Date(reading.receivedAt())));
             updated.setVisibility(VISIBLE);
         }
 
+        private void editBattery() {
+            String key = code + ".battery";
+            EditText input = field(getContext(), text(Moto2Strings.Text.TPMS_BATTERY_HINT),
+                    prefs.contains(key) ? String.format(java.util.Locale.ROOT, "%.2f", prefs.getInt(key, 0) / 100.0) : "",
+                    InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            AlertDialog dialog = editor(getContext(), text(Moto2Strings.Text.TPMS_BATTERY_LIMIT), input);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+                String value = input.getText().toString().trim().replace(',', '.');
+                if (value.isEmpty()) {
+                    prefs.edit().remove(key).apply();
+                } else {
+                    if (!value.matches("[0-9](?:[.][0-9]{1,2})?") || Double.parseDouble(value) <= 0) {
+                        input.setError(text(Moto2Strings.Text.TPMS_BATTERY_HINT));
+                        return;
+                    }
+                    prefs.edit().putInt(key, (int) Math.round(Double.parseDouble(value) * 100)).apply();
+                }
+                warned.remove(code);
+                var reading = latest(prefs, code);
+                if (reading != null) checkBattery(getContext(), reading);
+                Moto2Waze.refreshTpmsMonitoring();
+                dialog.dismiss();
+                update();
+            });
+        }
+
         private void update() {
+            rows.subtitle(batteryLimit, prefs.contains(code + ".battery")
+                    ? String.format("%.2f V", prefs.getInt(code + ".battery", 0) / 100.0)
+                    : text(Moto2Strings.Text.TPMS_BATTERY_HINT));
             updateNotificationPermission();
             rows.subtitle(rename, name(getContext(), code));
             rows.subtitle(pressureUnit, pressureLabel());
@@ -549,9 +618,10 @@ public final class Moto2Tpms {
                         TreeSet<String> saved = new TreeSet<>(List.of(codes(getContext())));
                         saved.remove(code);
                         prefs.edit().putStringSet("codes", saved).remove(code + ".name")
-                                .remove(code + ".bar").remove(code + ".fahrenheit").remove(code + ".limits").apply();
+                                .remove(code + ".bar").remove(code + ".fahrenheit").remove(code + ".limits")
+                                .remove(code + ".battery").remove(code + ".reading").apply();
                         stopScan();
-                        LATEST_READINGS.remove(code);
+                        warned.remove(code);
                         Moto2Waze.refreshTpmsMonitoring();
                         if (activity != null) {
                             activity.onBackPressed();

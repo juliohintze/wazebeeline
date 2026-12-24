@@ -13,6 +13,7 @@ import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+import java.util.LinkedHashMap;
 
 /** Presents confirmed pressure alerts and keeps emergencies active until acknowledged. */
 final class Moto2TpmsAlerts {
@@ -25,6 +26,8 @@ final class Moto2TpmsAlerts {
     private static final Runnable REPEAT_MOTO_ALERT = Moto2TpmsAlerts::repeatMotoAlert;
     private static Activity foreground;
     private static AlertDialog popup;
+    private static boolean showingEmergency;
+    private static final LinkedHashMap<String, String> BATTERY_WARNINGS = new LinkedHashMap<>();
     private static Vibrator vibrator;
     private static boolean motoLedOn;
 
@@ -129,23 +132,45 @@ final class Moto2TpmsAlerts {
         }
     }
 
+    static void batteryLow(String code, String message) {
+        BATTERY_WARNINGS.put(code, message);
+        showPopup();
+    }
+
+    static void clearBatteryWarnings() {
+        BATTERY_WARNINGS.clear();
+        if (popup != null && !showingEmergency) popup.dismiss();
+    }
+
     private static void showPopup() {
-        if (!EMERGENCIES.active() || foreground == null || foreground.isFinishing() || foreground.isDestroyed()) {
+        boolean emergency = EMERGENCIES.active();
+        if ((!emergency && BATTERY_WARNINGS.isEmpty()) || foreground == null
+                || foreground.isFinishing() || foreground.isDestroyed()) {
             return;
         }
+        String message = emergency ? EMERGENCIES.message() : String.join("\n", BATTERY_WARNINGS.values());
         if (popup != null && popup.isShowing()) {
-            if (popup.getOwnerActivity() == foreground) {
-                popup.setMessage(EMERGENCIES.message());
+            if (popup.getOwnerActivity() == foreground && showingEmergency == emergency) {
+                popup.setMessage(message);
                 return;
             }
             popup.dismiss();
         }
         Context context = foreground;
         AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle(Moto2Strings.Text.TPMS_EMERGENCY.get())
-                .setMessage(EMERGENCIES.message())
+                .setTitle((emergency ? Moto2Strings.Text.TPMS_EMERGENCY : Moto2Strings.Text.TPMS_REPLACE).get())
+                .setMessage(message)
                 .setCancelable(false)
-                .setPositiveButton(android.R.string.ok, (current, button) -> acknowledge(context))
+                .setPositiveButton(android.R.string.ok, (current, button) -> {
+                    if (popup != current) return;
+                    popup = null;
+                    if (emergency) {
+                        acknowledge(context);
+                        MAIN.post(Moto2TpmsAlerts::showPopup);
+                    } else {
+                        BATTERY_WARNINGS.clear();
+                    }
+                })
                 .create();
         dialog.setOwnerActivity(foreground);
         dialog.setOnDismissListener(current -> {
@@ -153,6 +178,7 @@ final class Moto2TpmsAlerts {
                 popup = null;
             }
         });
+        showingEmergency = emergency;
         popup = dialog;
         dialog.show();
     }

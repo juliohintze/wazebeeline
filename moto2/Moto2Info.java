@@ -11,7 +11,6 @@ final class Moto2Info {
         Moto2Settings.SHOW_CLOCK, Moto2Settings.SHOW_STREET, Moto2Settings.SHOW_PRESSURE
     };
     private int page;
-    private long since;
     private String previous;
 
     void reset() {
@@ -25,13 +24,14 @@ final class Moto2Info {
     }
 
     private boolean available(Context context) {
-        return Moto2Settings.read(context, KEYS[page])
-                && (page != 2 || Moto2Tpms.codes(context).length > 0);
+        return Moto2Settings.read(context, KEYS[Math.min(page, 2)])
+                && (page < 2 || page - 2 < Moto2Tpms.codes(context).length);
     }
 
     void move(Context context, int direction) {
-        for (int i = 0; i < KEYS.length; i++) {
-            page = Math.floorMod(page + direction, KEYS.length);
+        int count = 2 + Moto2Tpms.codes(context).length;
+        for (int i = 0; i < count; i++) {
+            page = Math.floorMod(page + direction, count);
             if (available(context)) break;
         }
         previous = null;
@@ -64,19 +64,9 @@ final class Moto2Info {
             if (label.isEmpty()) return "---";
             return label;
         }
-        if (previous == null) {
-            previous = "";
-            since = now;
-        }
-        String[] codes = Moto2Tpms.codes(context);
-        if (codes.length == 0) return "";
-        String code = codes[(int) (((now - since) / 3000) % codes.length)];
-        String value = Moto2Tpms.displayPressure(context, code);
+        String code = Moto2Tpms.codes(context)[page - 2];
         String name = ascii(Moto2Tpms.name(context, code));
-        if (name.isEmpty()) name = code;
-        int room = Moto2Strings.DISPLAY_LIMIT - value.length() - 1;
-        if (room <= 0) return "---";
-        return name.substring(0, Math.min(room, name.length())) + ":" + value;
+        return Moto2Tpms.displayReading(context, code, name.isEmpty() ? code : name);
     }
 
     private String label;

@@ -46,13 +46,15 @@ Pair the Moto II and enable automatic connection in Waze. Open Waze with Bluetoo
 
 ## Choose navigation information
 
-Under **Settings → Beeline**, enable any combination of **Show clock**, **Show street name** and **Show tire pressure**. All default to on. Each trip starts on the first available item. Tap right or left to cycle. Opening the stop menu takes over the line and buttons until it closes. Turn all three off for a blank line and the right-button capture shortcut.
+Under **Settings → Beeline**, enable any combination of **Show clock**, **Show street name** and **Show tire data**. All default to on. Each trip starts on the first available item. Tap right or left to cycle. Opening the stop menu takes over the line and buttons until it closes. Turn all three off for a blank line and the right-button capture shortcut.
 
 - The clock shows local time and Waze arrival time together, for example `15:30 - 15:50`. If the arrival label cannot be used, the display estimates it from remaining minutes when available. Otherwise only the clock appears.
 - The street follows the matched vehicle position. An unnamed street shows `---`. After accent removal and common Portuguese abbreviations, names longer than 15 characters scroll one character every 500 ms with two seconds at each end. Fuel and parking searches use the same timing and show all results with coordinates in Waze order.
-- Save sensors in **TPMS** and grant Bluetooth scan permission. The pressure page rotates every three seconds in sensor code order. Give sensors short, distinct names. Values use each sensor’s psi or bar setting. Missing readings and those older than five minutes show `--`. Display scanning while connected requires no alert thresholds.
+- Save sensors in **TPMS** and grant Bluetooth scan permission. Each sensor has a separate scrolling page in sensor code order. Tap to change pages. A page such as `Rear: 40psi / 43C / 3.00v` uses the selected pressure and temperature units. The last reading survives a restart. A leading `~` marks readings older than five minutes or dated in the future. Check the timestamp in TPMS before relying on a cached value. A sensor without a reading shows `---`. Display scanning while connected requires no alert thresholds.
 
 ## Configure TPMS alerts
+
+Choose **Battery replacement alert** on each sensor. Enter 0.01–9.99 V or leave blank to disable it. At or below the threshold, Waze shows the sensor name and voltage until you tap OK. The dialog groups sensors and waits for pressure emergencies to be acknowledged. Battery warnings do not trigger vibration or Moto II signals. A reading above the threshold arms the warning again.
 
 Set three increasing limits per sensor. Pressure below the first triggers an emergency. Pressure from the first up to the second triggers a notification. Both require confirmation at least one second later. The third limit controls the high reading label only. High pressure produces no alert. A very-low emergency stays active until acknowledged in Waze.
 
@@ -67,7 +69,7 @@ python moto2/tools/backup.py restore <backup-file>
 python moto2/tools/backup.py restore <backup-file> --apply
 ```
 
-For multiple devices, put `--serial <serial>` before the subcommand. The default save directory is `moto2/backups/`, ignored by Git. Each save creates a new versioned JSON file and verifies it. The snapshot contains all five Beeline switches, saved TPMS codes, names, units and optional thresholds in kPa, and total distance in meters at double precision. Snapshots with all display switches on retain the four-field v1 header. Older JSON and ZIP backups therefore enable all three. Otherwise v2 appends three binary flags in clock, street and pressure order. Bluetooth bonds, the selected display page, live readings, pressure alerts, routes, favorites and Waze account data are outside its scope.
+For multiple devices, put `--serial <serial>` before the subcommand. The default save directory is `moto2/backups/`, ignored by Git. Each save creates a new versioned JSON file and verifies it. The snapshot contains all five Beeline switches, saved TPMS codes, names, units and optional pressure thresholds in kPa and battery thresholds in hundredths of a volt, and total distance in meters at double precision. Snapshots with all display switches on retain the four-field v1 header. Older JSON and ZIP backups therefore enable all three. Otherwise v2 appends three binary flags in clock, street and pressure order. An optional sixth sensor field stores 1–999 hundredths of a volt. Older five-field sensors default to disabled. Restoring clears cached readings. Bluetooth bonds, the selected display page, live readings, pressure alerts, routes, favorites and Waze account data are outside its scope.
 
 `inspect` works offline. Both inspect and restore accept the earlier ZIP with the three preference XML files and `SHA256SUMS.txt`. Backups are **not encrypted**. Checksums detect corruption and do not prove ownership. Keep files private, use only trusted backups and avoid sharing ADB command traces. The encoded snapshot is limited to 16,000 characters.
 

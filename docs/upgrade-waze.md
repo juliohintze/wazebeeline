@@ -351,7 +351,7 @@ Exit code 1 flags a changed detection set, missing target, worse rank than a rec
 
 ### Navigation information (NAV-10)
 
-Trace LocationNativeManager.d through ProviderPosition.getMatcherInfo and MatchedPositionProto.getStreetName. Verify the street before and after a turn. CurrentStreetNameUpdate can anticipate the next road. In NavigationSessionEtaNativeManager.c verify that the duration and arrival string belong to the same EtaUpdate and the temporary register is free. Check the three switches, menu priority and the 15-byte display limit. Check alert thresholds separately from display-only scanning.
+Trace LocationNativeManager.d through ProviderPosition.getMatcherInfo and MatchedPositionProto.getStreetName. Verify the street before and after a turn. CurrentStreetNameUpdate can anticipate the next road. In NavigationSessionEtaNativeManager.c verify that the duration and arrival string belong to the same EtaUpdate and the temporary register is free. Check the three switches, menu priority and the 15-byte display limit. Check alert thresholds separately from display-only scanning. For TPM-03 and TPM-09 verify that each sensor scrolls independently, cached values survive restart and the battery dialog waits for any pressure emergency. Check legacy sensor records and optional battery limits with the desktop and Android backup readers.
 
 ## 3. Validate the port
 

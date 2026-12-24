@@ -10,7 +10,7 @@ See the [feature inventory and upgrade checks](docs/features.md) for implementat
 
 | Area | Integration |
 | --- | --- |
-| Bluetooth and settings | A **Beeline** page in Waze settings lets you pair, connect, and disconnect the device. It offers automatic connection, speed limit, clock, street name and tire pressure options. It also shows the Moto II battery level and hardware and firmware versions when available. |
+| Bluetooth and settings | A **Beeline** page in Waze settings lets you pair, connect, and disconnect the device. It offers automatic connection, speed limit, clock, street name and tire data options. It also shows the Moto II battery level and hardware and firmware versions when available. |
 | Navigation | Turn arrows, numbered roundabout exits or directional roundabout icons when the number is unavailable, distance to the next maneuver, remaining time and distance, route progress, and speed limits. The display stays active during navigation and returns to the route after reconnection. |
 | Minimap | Traveled and remaining route segments, heading-up orientation, side roads, and markers for turns, stops, arrival, speed cameras, and police reports. The renderer can estimate your position along the route between GPS readings. |
 | Alerts | Beeps and LED signals when approaching turns and speed cameras. Personal safety reports within 300 m ahead trigger four orange pulses at 2 s intervals and two 2 s tones with a 2 s gap. Look for a sad face over a destination pin during active guidance. Waze police reports appear as minimap icons and can trigger beeps and a red and blue LED sequence. |
@@ -24,7 +24,7 @@ See the [feature inventory and upgrade checks](docs/features.md) for implementat
 
 ### Search and saved places
 
-During navigation, **tap right** to cycle through the current time and arrival estimate, the current street and tire pressure. **Tap left** to go back. Choose which items appear in **Settings → Beeline**. All three start enabled. The pressure page requires at least one saved sensor. [Display behavior and setup](moto2/README.md#choose-navigation-information).
+During navigation, **tap right** to cycle through the current time and arrival estimate, the current street and one page per TPMS sensor. **Tap left** to go back. Choose which items appear in **Settings → Beeline**. All three start enabled. Tire data requires at least one saved sensor. [Display behavior and setup](moto2/README.md#choose-navigation-information).
 
 During navigation, **hold the left button** on the Moto II to open the **search menu**. It offers **Fuel stations**, **Parking**, and **Saved places**. Use the left and right buttons to move between categories or results. Hold the left button to confirm a result and add it as a stop. If the route already has a stop, the display asks you to confirm the replacement. Hold the left button again to confirm.
 

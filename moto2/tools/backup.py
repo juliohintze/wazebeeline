@@ -52,7 +52,8 @@ def summary(token):
     require(math.isfinite(meters))
     last = ""
     for row in sensors:
-        code, name, bar, fahrenheit, limits = row.split("\t")
+        code, name, bar, fahrenheit, limits, *battery = row.split("\t")
+        require(not battery or (len(battery) == 1 and re.fullmatch("[1-9][0-9]{0,2}", battery[0])))
         require(re.fullmatch("[A-F0-9]{6}", code) and code > last)
         last = code
         require(bar in ("0", "1") and fahrenheit in ("0", "1"))

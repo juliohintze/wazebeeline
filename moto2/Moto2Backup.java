@@ -19,7 +19,7 @@ final class Moto2Backup {
     private boolean auto, speed, clock, street, pressure;
     private long bits;
 
-    private record Sensor(String name, boolean bar, boolean fahrenheit, String limits) {}
+    private record Sensor(String name, boolean bar, boolean fahrenheit, String limits, int battery) {}
 
     Moto2Backup(Context context) {
         settings = context.getSharedPreferences("moto2_settings", Context.MODE_PRIVATE);
@@ -70,6 +70,7 @@ final class Moto2Backup {
                .append('\t').append(tpms.getBoolean(code + ".bar", false) ? 1 : 0)
                .append('\t').append(tpms.getBoolean(code + ".fahrenheit", false) ? 1 : 0)
                .append('\t').append(tpms.getString(code + ".limits", ""));
+            if (tpms.contains(code + ".battery")) out.append('\t').append(tpms.getInt(code + ".battery", 0));
         }
         String result = "M2_" + encode(out.toString());
         parse(result);
@@ -95,7 +96,7 @@ final class Moto2Backup {
         for (int i = 1; i < rows.length; i++) {
             String[] fields = rows[i].split("\t", -1);
             String code = fields[0];
-            if (fields.length != 5 || !code.equals(Moto2Pressure.sensorCode(code))
+            if ((fields.length != 5 && fields.length != 6) || !code.equals(Moto2Pressure.sensorCode(code))
                     || (!sensors.isEmpty() && code.compareTo(sensors.lastKey()) <= 0))
                 throw new IllegalArgumentException();
             String name = decode(fields[1]);
@@ -110,7 +111,12 @@ final class Moto2Backup {
                     last = value;
                 }
             }
-            sensors.put(code, new Sensor(name, flag(fields[2]), flag(fields[3]), fields[4]));
+            int battery = 0;
+            if (fields.length == 6) {
+                if (!fields[5].matches("[1-9][0-9]{0,2}")) throw new IllegalArgumentException();
+                battery = Integer.parseInt(fields[5]);
+            }
+            sensors.put(code, new Sensor(name, flag(fields[2]), flag(fields[3]), fields[4], battery));
         }
     }
 
@@ -121,10 +127,12 @@ final class Moto2Backup {
     private void write() {
         var editor = tpms.edit();
         for (String old : tpms.getStringSet("codes", java.util.Collections.emptySet())) {
+            editor.remove(old + ".battery").remove(old + ".reading");
             editor.remove(old + ".name").remove(old + ".limits").remove(old + ".bar").remove(old + ".fahrenheit");
         }
         editor.putStringSet("codes", new TreeSet<>(sensors.keySet()));
         sensors.forEach((code, sensor) -> {
+            if (sensor.battery > 0) editor.putInt(code + ".battery", sensor.battery);
             if (!sensor.name.isEmpty()) editor.putString(code + ".name", sensor.name);
             if (!sensor.limits.isEmpty()) editor.putString(code + ".limits", sensor.limits);
             editor.putBoolean(code + ".bar", sensor.bar).putBoolean(code + ".fahrenheit", sensor.fahrenheit);

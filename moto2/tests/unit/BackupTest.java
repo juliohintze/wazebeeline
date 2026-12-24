@@ -34,9 +34,9 @@ public class BackupTest {
                 switch (method.getName()) {
                     case "edit": pending.clear(); pending.putAll(saved); return proxy;
                     case "contains": return saved.containsKey(args[0]);
-                    case "getString": case "getLong": case "getStringSet": case "getBoolean":
+                    case "getInt": case "getString": case "getLong": case "getStringSet": case "getBoolean":
                         return saved.getOrDefault(args[0], args[1]);
-                    case "putString": case "putLong": case "putStringSet": case "putBoolean":
+                    case "putInt": case "putString": case "putLong": case "putStringSet": case "putBoolean":
                         pending.put((String)args[0], args[1]); return proxy;
                     case "remove": pending.remove(args[0]); return proxy;
                     case "commit":
@@ -109,8 +109,28 @@ public class BackupTest {
         assertFalse(store.values.get("moto2_tpms").containsKey("ABC123.limits"));
     }
 
-    @Test public void APK03_TPM04_rejectBeforeWriting() {
-        for (String raw : List.of("2\t1\t0\t0\t0\t2\t0", "2\t1\t0\t0\t1\t1\t1", "2\t1\t0\t0", "1\t1\t0\t-1", "1\t1\t0\t9218868437227405312",
+    @Test public void APK03_TPM09_batteryRollbackAndLegacyDefault() {
+        double total = backup.restore(SAMPLE, expected(EMPTY), 0);
+        var prefs = store.values.get("moto2_tpms");
+        prefs.put("ABC123.battery", 250);
+        String token = backup.snapshot(total);
+        assertNotEquals(SAMPLE, token);
+        prefs.put("ABC123.reading", "200,20,2.5,1");
+        assertEquals(token, backup.snapshot(total));
+        store.fail = "moto2_settings";
+        assertThrows(IllegalStateException.class, () -> backup.restore(EMPTY, expected(token), total));
+        assertEquals(token, backup.snapshot(total));
+        backup.restore(SAMPLE, expected(token), total);
+        assertFalse(prefs.containsKey("ABC123.battery"));
+        assertFalse(prefs.containsKey("ABC123.reading"));
+        backup.restore(token, expected(SAMPLE), total);
+        assertEquals(250, prefs.get("ABC123.battery"));
+    }
+
+    @Test public void APK03_TPM09_TPM04_rejectBeforeWriting() {
+        for (String raw : List.of("1\t1\t0\t0\nABC123\t\t0\t0\t\t0",
+                "1\t1\t0\t0\nABC123\t\t0\t0\t\t1000", "1\t1\t0\t0\nABC123\t\t0\t0\t\t2.5",
+                "2\t1\t0\t0\t0\t2\t0", "2\t1\t0\t0\t1\t1\t1", "2\t1\t0\t0", "1\t1\t0\t-1", "1\t1\t0\t9218868437227405312",
                 "1\t1\t0\t0\nABC123\t\t1\t0\t1,NaN,3", "1\t1\t0\t0\nABC123\t\t1\t0\t3,2,1",
                 "1\t1\t0\t0\ninvalid\t\t0\t0\t", "1\t1\t0\t0\nABC123\t\t0\t0\t\nABC123\t\t0\t0\t")) {
             String token = "M2_" + Base64.getUrlEncoder().withoutPadding()

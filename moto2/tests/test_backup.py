@@ -28,6 +28,15 @@ class BackupTests(unittest.TestCase):
         with redirect_stdout(StringIO()):
             self.path = backup.save(SAMPLE, "sample")
 
+    def test_APK03_TPM09_battery(self):
+        raw = backup.decode(SAMPLE[3:]) + "\t"
+        for value in ("1", "250", "999"):
+            token = "M2_" + backup.encode((raw + value).encode())
+            self.assertEqual(backup.summary(SAMPLE), backup.summary(token))
+        for value in ("", "0", "-1", "025", "2.5", "1000", "250\t250"):
+            with self.assertRaises(ValueError):
+                backup.summary("M2_" + backup.encode((raw + value).encode()))
+
     def test_APK03_NAV10_display_preferences(self):
         self.assertIn("clock=1, street=1, pressure=1", backup.summary(EMPTY))
         token = "M2_" + backup.encode(b"2\t0\t0\t0\t0\t1\t0")

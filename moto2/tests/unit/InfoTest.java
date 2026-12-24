@@ -1,4 +1,3 @@
-import java.util.Map;
 import java.util.Set;
 import org.junit.Test;
 import static org.junit.Assert.*;
@@ -63,33 +62,64 @@ public class InfoTest {
         }
     }
 
-    @Test @SuppressWarnings("unchecked")
-    public void NAV10_TPM03_TPM05_DBG02_pressureAndDisabledPages() throws Exception {
-        var field = Moto2Tpms.class.getDeclaredField("LATEST_READINGS");
+    @Test public void TPM09_TPM05_thresholdAndPendingDialog() throws Exception {
+        var sensors = store.values.computeIfAbsent("moto2_tpms", k -> new java.util.HashMap<>());
+        var check = Moto2Tpms.class.getDeclaredMethod("checkBattery", android.content.Context.class,
+                Moto2Pressure.Reading.class);
+        check.setAccessible(true);
+        var field = Moto2TpmsAlerts.class.getDeclaredField("BATTERY_WARNINGS");
         field.setAccessible(true);
-        var readings = (Map<String, Moto2Pressure.Reading>)field.get(null);
+        var pending = (java.util.Map<?, ?>) field.get(null);
+        var limit = new Moto2Pressure.Reading("ABC123", 200, 20, 2.50, 1);
+        var above = new Moto2Pressure.Reading("ABC123", 200, 20, 2.51, 2);
+        try {
+            check.invoke(null, store, limit);
+            sensors.put("ABC123.battery", 250);
+            check.invoke(null, store, above);
+            assertTrue(pending.isEmpty());
+            check.invoke(null, store, limit);
+            assertTrue(pending.containsKey("ABC123"));
+            sensors.put("ABC456.battery", 250);
+            check.invoke(null, store, new Moto2Pressure.Reading("ABC456", 200, 20, 2.49, 3));
+            assertEquals(2, pending.size());
+            assertFalse(Moto2TpmsAlerts.emergencyActive());
+            Moto2TpmsAlerts.clearBatteryWarnings();
+            check.invoke(null, store, limit);
+            assertTrue(pending.isEmpty());
+            check.invoke(null, store, above);
+            check.invoke(null, store, limit);
+            assertEquals(1, pending.size());
+        } finally {
+            Moto2Tpms.resetAfterRestore();
+        }
+    }
+
+    @Test public void NAV10_TPM03_TPM05_DBG02_pressureAndDisabledPages() {
         var sensors = store.values.computeIfAbsent("moto2_tpms", k -> new java.util.HashMap<>());
         sensors.put("codes", Set.of("ABC123", "ABC456"));
-        sensors.put("ABC123.name", "Frente");
+        sensors.put("ABC123.name", "Dianteiro");
+        sensors.put("ABC456.name", "Traseiro");
         sensors.put("ABC123.bar", true);
-        try {
-            info.move(store, -1);
-            assertEquals("Frente:--bar", info.text(store, 0));
-            readings.put("ABC123", new Moto2Pressure.Reading("ABC123", 200, 20, 3, System.currentTimeMillis()));
-            assertEquals("Frente:2.00bar", info.text(store, 1000));
-            assertEquals("ABC456:--psi", info.text(store, 3000));
-            readings.put("ABC123", new Moto2Pressure.Reading("ABC123", 200, 20, 3, 1));
-            assertEquals("Frente:--bar", info.text(store, 6000));
-            var prefs = store.values.get("moto2_settings");
-            prefs.put("show_pressure", false);
-            prefs.put("show_street", false);
-            assertFalse(info.allDisabled(store));
-            assertFalse(info.text(store, 7000).isEmpty());
-            prefs.put("show_clock", false);
-            assertTrue(info.allDisabled(store));
-            assertEquals("", info.text(store, 8000));
-        } finally {
-            readings.remove("ABC123");
-        }
+        sensors.put("ABC123.fahrenheit", true);
+        info.move(store, -1);
+        assertEquals("Traseiro: ---", info.text(store, 0));
+        sensors.put("ABC456.reading", "276,43,3,1");
+        assertEquals("~Traseiro: 40psi / 43C / 3.00v", info.text(store, 6000));
+        info.move(store, -1);
+        sensors.put("ABC123.reading", "200,20,2.5," + System.currentTimeMillis());
+        assertEquals("Dianteiro: 2.00bar / 68F / 2.50v", info.text(store, 9000));
+        assertEquals(info.text(store, 9000), info.text(store, 30000));
+        sensors.put("ABC123.reading", "bad,20,3,1");
+        assertEquals("Dianteiro: ---", info.text(store, 30001));
+        info.move(store, 1);
+        assertTrue(info.text(store, 30002).startsWith("~Traseiro"));
+        var prefs = store.values.get("moto2_settings");
+        prefs.put("show_pressure", false);
+        prefs.put("show_street", false);
+        assertFalse(info.allDisabled(store));
+        assertFalse(info.text(store, 31000).isEmpty());
+        prefs.put("show_clock", false);
+        assertTrue(info.allDisabled(store));
+        assertEquals("", info.text(store, 32000));
     }
 }

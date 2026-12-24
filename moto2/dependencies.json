@@ -130,7 +130,7 @@
     },
     "activity.lifecycle": {
       "stem": "MainActivity",
-      "ids": "MAP-07 CON-01 CON-04 CON-05 CON-06 ALT-02 TPM-05 TPM-06 TPM-07 TPM-08 DBG-01 DBG-03 DBG-04 APK-03",
+      "ids": "MAP-07 CON-01 CON-04 CON-05 CON-06 ALT-02 TPM-05 TPM-06 TPM-07 TPM-08 TPM-09 DBG-01 DBG-03 DBG-04 APK-03",
       "review": "Pair resume and destroy with receiver registration and cleanup.",
       "hooks": {
         "onDestroy": "detach",
@@ -206,7 +206,7 @@
     },
     "settings.header": {
       "stem": "cv",
-      "ids": "UI-01 TPM-01 TPM-03",
+      "ids": "UI-01 TPM-01 TPM-03 TPM-09",
       "review": "Locate the settings header spacing branch.",
       "hooks": {
         "x": ":tpms_header_spacing"
@@ -300,12 +300,12 @@
     },
     "settings.tpms_content": {
       "stem": "TpmsContent",
-      "ids": "UI-01 TPM-01 TPM-03 TPM-04",
+      "ids": "UI-01 TPM-01 TPM-03 TPM-04 TPM-09",
       "review": "Check sensor values and thresholds against the settings renderer."
     },
     "settings.tpms_page": {
       "stem": "TpmsPage",
-      "ids": "UI-01 TPM-01 TPM-03",
+      "ids": "UI-01 TPM-01 TPM-03 TPM-09",
       "review": "Follow the TPMS page through the settings context."
     }
   },
